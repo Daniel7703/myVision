@@ -830,14 +830,14 @@ flowchart TB
 - 可选 Agent Harness：react 或 deep agent，readonly 或 full 模式。
 - MCP 端点、短期 run token、按用户和摄像头范围授权。
 - 技能目录、`SKILL.md`、技能启用列表和用户技能覆盖。
-- 聊天产物：docx、xlsx、pdf、markdown、yaml、json 报告，以及视频导出。
+- 聊天产物：docx、xlsx、pdf、markdown、yaml、json 报告，视频导出，以及事件短片。
 - 摄像头调优技能：读取配置和健康、试运行、结束试运行、生成配置补丁。
 - 实时 VLM 监控：按自然语言条件启动持续观察，支持停止。
-- 聊天工具：对象检索、相似对象、分类名称、摄像头配置、健康、实时上下文、Profile、回顾、导出案例、事件图像、摄像头状态、导出、报告。
+- 聊天工具：对象检索、相似对象、分类名称、摄像头配置、健康、实时上下文、Profile、回顾、导出案例、事件图像、事件短片、摄像头状态、导出、报告。
 - MCP 默认监听 5002，默认地址为 `http://127.0.0.1:5002/mcp`；Agent Harness 默认关闭，支持 react/deep agent 与 readonly/full 模式。
 - Harness 只访问 MCP 端点，不访问内部管理端口；每次运行使用短期 run token，范围限定当前用户、授权摄像头和允许工具。
 - 单次 MCP 工具调用 15 秒超时并允许一次重连，30 秒无事件则超时。
-- 只读工具：`search_objects`、`get_categorized_object_names`、`find_similar_objects`、`get_camera_config`、`get_camera_health`、`get_live_context`、`get_profile_status`、`get_recap`、`get_export_cases`、`get_event_image`。
+- 只读工具：`search_objects`、`get_categorized_object_names`、`find_similar_objects`、`get_camera_config`、`get_camera_health`、`get_live_context`、`get_profile_status`、`get_recap`、`get_export_cases`、`get_event_image`、`get_event_video`。
 - 写入工具：`apply_camera_trial`、`end_camera_trial`、`create_config_patch`、`set_camera_state`、`start_camera_watch`、`stop_camera_watch`、`create_export`、`create_report`。
 - 产物单文件最大 20 MB，默认保留 30 天，每个会话最多 100 个，总量最多 200 MB，视频导出待处理超时 60 分钟。
 - 摄像头调优白名单：`motion.threshold/contour_area/improve_contrast`、`detect.fps/width/height`、`objects.filters.<label>.threshold/min_score/min_area/max_area`、`review.alerts.cutoff_time`、`review.detections.cutoff_time`；width/height 必须成对修改。
@@ -1672,6 +1672,7 @@ flowchart TB
 - `get_recap`：按时间范围生成告警和检测回顾。
 - `get_export_cases`：读取导出案例。
 - `get_event_image`：读取事件缩略图或快照。
+- `get_event_video`：按事件 ID 附加事件短片，可在聊天中播放或下载，只读且不需要审批。
 
 写入工具：
 

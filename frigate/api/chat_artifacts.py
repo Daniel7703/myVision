@@ -6,11 +6,13 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from peewee import DoesNotExist
+from starlette.concurrency import run_in_threadpool
 
 from frigate.api.auth import allow_any_authenticated, get_allowed_cameras_for_filter
 from frigate.api.defs.tags import Tags
+from frigate.api.media import stream_event_clip
 from frigate.chat_artifacts.lifecycle import (
     delete_artifact_record,
     purge_expired_for_conversation,
@@ -21,7 +23,7 @@ from frigate.chat_artifacts.store import (
     resolve_stored_path,
 )
 from frigate.const import EXPORT_DIR
-from frigate.models import ChatArtifact, ChatConversation, Export
+from frigate.models import ChatArtifact, ChatConversation, Event, Export
 
 logger = logging.getLogger(__name__)
 
@@ -178,26 +180,72 @@ def list_artifacts(
     )
 
 
-@router.get(
-    "/chat/artifacts/{artifact_id}/content",
-    dependencies=[Depends(allow_any_authenticated())],
-    summary="Read chat artifact content",
-    description="Returns an artifact inline, or as an attachment with download=1.",
-)
-def get_artifact_content(
+def _resolve_artifact_content(
     request: Request,
     artifact_id: str,
-    download: bool = Query(False, description="Return the artifact as an attachment"),
-    allowed_cameras: list[str] = Depends(get_allowed_cameras_for_filter),
-) -> Any:
-    """Return one artifact file with its registered media type."""
+    allowed_cameras: list[str],
+    config: Any,
+) -> tuple[ChatArtifact, str, Event | None, Path | None]:
+    """Load artifact metadata and resolve blocking content checks."""
     artifact = _artifact_for_access(request, artifact_id, allowed_cameras)
 
     if _is_expired(artifact):
         purge_expired_for_conversation(artifact.conversation_id)
         raise HTTPException(status_code=404, detail="Artifact not found")
 
-    status = resolve_artifact_status(artifact, request.app.frigate_config)
+    status = resolve_artifact_status(artifact, config)
+
+    if artifact.kind == "video":
+        if status != "ready":
+            return artifact, status, None, None
+
+        preview = artifact.preview or {}
+        if preview.get("source") == "event_clip":
+            event_id = preview.get("event_id")
+            event = Event.get_or_none(Event.id == event_id) if event_id else None
+            if event is None or event.camera not in allowed_cameras:
+                raise HTTPException(status_code=404, detail="Artifact not found")
+            return artifact, status, event, None
+
+        path = _video_path(artifact)
+        if path is None:
+            raise HTTPException(status_code=404, detail="Artifact not found")
+        return artifact, status, None, path
+
+    if status == "failed" or not artifact.storage_path:
+        raise HTTPException(status_code=404, detail="Artifact not found")
+
+    try:
+        path = resolve_stored_path(artifact.storage_path)
+    except ArtifactStorageError:
+        raise HTTPException(status_code=404, detail="Artifact not found") from None
+
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Artifact not found")
+
+    return artifact, status, None, path
+
+
+@router.get(
+    "/chat/artifacts/{artifact_id}/content",
+    dependencies=[Depends(allow_any_authenticated())],
+    summary="Read chat artifact content",
+    description="Returns an artifact inline, or as an attachment with download=1.",
+)
+async def get_artifact_content(
+    request: Request,
+    artifact_id: str,
+    download: bool = Query(False, description="Return the artifact as an attachment"),
+    allowed_cameras: list[str] = Depends(get_allowed_cameras_for_filter),
+) -> Any:
+    """Return one artifact file with its registered media type."""
+    artifact, status, event, path = await run_in_threadpool(
+        _resolve_artifact_content,
+        request,
+        artifact_id,
+        allowed_cameras,
+        request.app.frigate_config,
+    )
     disposition = "attachment" if download else "inline"
     headers = {"X-Content-Type-Options": "nosniff"}
 
@@ -214,7 +262,17 @@ def get_artifact_content(
                 headers=headers,
             )
 
-        path = _video_path(artifact)
+        if event is not None:
+            response = await stream_event_clip(request, event)
+            if not isinstance(response, StreamingResponse):
+                raise HTTPException(status_code=404, detail="Artifact not found")
+
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["Content-Disposition"] = (
+                f'{disposition}; filename="{artifact.name}"'
+            )
+            return response
+
         if path is None:
             raise HTTPException(status_code=404, detail="Artifact not found")
 
@@ -226,15 +284,7 @@ def get_artifact_content(
             headers=headers,
         )
 
-    if status == "failed" or not artifact.storage_path:
-        raise HTTPException(status_code=404, detail="Artifact not found")
-
-    try:
-        path = resolve_stored_path(artifact.storage_path)
-    except ArtifactStorageError:
-        raise HTTPException(status_code=404, detail="Artifact not found") from None
-
-    if not path.is_file():
+    if path is None:
         raise HTTPException(status_code=404, detail="Artifact not found")
 
     return FileResponse(

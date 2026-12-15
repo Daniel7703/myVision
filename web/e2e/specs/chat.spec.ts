@@ -319,6 +319,68 @@ test.describe("Chat — streaming @medium", () => {
     ).toBeVisible({ timeout: 5_000 });
   });
 
+  test("get_event_video results render an event thumbnail", async ({
+    frigateApp,
+  }) => {
+    const toolTurn = [
+      { role: "system", content: "sys" },
+      { role: "user", content: "show event video" },
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          {
+            id: "call_video",
+            type: "function",
+            function: {
+              name: "get_event_video",
+              arguments: '{"event_id":"evt-1"}',
+            },
+          },
+        ],
+      },
+      {
+        role: "tool",
+        tool_call_id: "call_video",
+        content: JSON.stringify({
+          id: "evt-1",
+          camera: "front_door",
+          label: "person",
+          clip_available: true,
+          artifact_id: "art-event-video",
+          artifact_name: "front_door-evt-1.mp4",
+          artifact_kind: "video",
+          artifact_status: "ready",
+        }),
+      },
+    ];
+    await installChatStreamOverride(frigateApp, [
+      { type: "conversation", conversation_id: "conv-video" },
+      { type: "messages", messages: toolTurn },
+      { type: "content", delta: "Event video is ready." },
+      {
+        type: "messages",
+        messages: [
+          ...toolTurn,
+          { role: "assistant", content: "Event video is ready." },
+        ],
+      },
+      { type: "done" },
+    ]);
+    await frigateApp.goto("/chat");
+    const input = frigateApp.page.getByPlaceholder(/ask/i);
+    await expect(input).toBeVisible({ timeout: 10_000 });
+    await input.fill("show event video");
+    await input.press("Enter");
+
+    await expect(
+      frigateApp.page.getByText(/event video is ready/i),
+    ).toBeVisible({ timeout: 10_000 });
+    await expect(
+      frigateApp.page.locator('img[src*="/api/events/evt-1/thumbnail.webp"]'),
+    ).toHaveCount(1);
+  });
+
   test("each model call's reasoning renders with its own message", async ({
     frigateApp,
   }) => {
@@ -1978,6 +2040,64 @@ test.describe("Chat — artifacts @medium", () => {
         "This artifact is still being prepared. It will be available once the export finishes.",
       ),
     ).toBeVisible();
+  });
+
+  test("a ready event clip plays and downloads from the artifact panel", async ({
+    frigateApp,
+  }) => {
+    const eventVideo = {
+      id: "art-event-video",
+      conversation_id: "conv-artifacts",
+      message_id: "m2",
+      name: "front_door-evt-1.mp4",
+      kind: "video",
+      status: "ready",
+      media_type: "video/mp4",
+      size_bytes: 0,
+      preview: {
+        source: "event_clip",
+        event_id: "evt-1",
+        camera: "front_door",
+      },
+    };
+    await installArtifactRoutes(frigateApp, [eventVideo]);
+    await installChatStreamOverride(frigateApp, [
+      { type: "conversation", conversation_id: "conv-artifacts" },
+      { type: "content", delta: "The event clip is ready." },
+      { type: "artifact", artifact: eventVideo },
+      { type: "messages", messages: assistantTurn("The event clip is ready.") },
+      { type: "done" },
+    ]);
+
+    await frigateApp.goto("/chat");
+    const input = frigateApp.page.getByPlaceholder(/ask/i);
+    await expect(input).toBeVisible({ timeout: 10_000 });
+    await input.fill("show me the result");
+    await input.press("Enter");
+
+    const chip = frigateApp.page.getByRole("button", {
+      name: "Open front_door-evt-1.mp4 (Ready)",
+    });
+    await expect(chip).toBeVisible({ timeout: 10_000 });
+    await chip.click();
+
+    await expect(
+      frigateApp.page.getByRole("heading", { name: "front_door-evt-1.mp4" }),
+    ).toBeVisible({ timeout: 10_000 });
+    await expect(frigateApp.page.getByText("0 B")).toHaveCount(0);
+    const video = frigateApp.page.locator("video");
+    await expect(video).toBeVisible();
+    await expect(video).toHaveAttribute("controls", "");
+    await expect(video).toHaveAttribute(
+      "src",
+      /\/api\/chat\/artifacts\/art-event-video\/content/,
+    );
+    await expect(
+      frigateApp.page.getByRole("link", { name: "Download" }),
+    ).toHaveAttribute(
+      "href",
+      /\/api\/chat\/artifacts\/art-event-video\/content\?download=1/,
+    );
   });
 
   test("deleting an artifact asks for confirmation and removes its link", async ({

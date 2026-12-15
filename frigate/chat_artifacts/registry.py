@@ -7,6 +7,7 @@ from typing import Any
 
 from frigate.chat_artifacts.quota import (
     ArtifactQuotaError,
+    check_count_quota,
     check_quota,
     conversation_lock,
 )
@@ -88,6 +89,50 @@ def register_video_artifact(
             status="queued",
             cameras=cameras or [],
             preview={"export_id": export_id},
+            created_at=created_at,
+            expires_at=_expires_at(config.chat.artifacts.ttl_days),
+        )
+
+
+def register_event_video_artifact(
+    conversation_id: str,
+    name: str,
+    event_id: str,
+    camera: str,
+    *,
+    config: Any,
+    message_id: str | None = None,
+) -> ChatArtifact:
+    """Register a ready video artifact that references an event clip."""
+    if not getattr(config.chat.artifacts, "enabled", True):
+        raise ArtifactCreationError("Chat artifacts are disabled")
+
+    _validate_name(name)
+
+    artifact_id = uuid.uuid4().hex
+    created_at = _now()
+
+    with conversation_lock(conversation_id):
+        check_count_quota(
+            conversation_id,
+            config.chat.artifacts.max_per_conversation,
+        )
+        return ChatArtifact.create(
+            id=artifact_id,
+            conversation_id=conversation_id,
+            message_id=message_id,
+            kind="video",
+            name=name,
+            media_type="video/mp4",
+            storage_path="",
+            size_bytes=0,
+            status="ready",
+            cameras=[camera],
+            preview={
+                "source": "event_clip",
+                "event_id": event_id,
+                "camera": camera,
+            },
             created_at=created_at,
             expires_at=_expires_at(config.chat.artifacts.ttl_days),
         )

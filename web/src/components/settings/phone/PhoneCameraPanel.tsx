@@ -114,6 +114,7 @@ export default function PhoneCameraPanel({
       return;
     }
 
+    const repairing = !selected.configured;
     setBusy(true);
     try {
       const response = await axios.post<PhoneCameraPairingResponse>(
@@ -122,11 +123,18 @@ export default function PhoneCameraPanel({
       replaceCamera(response.data.camera);
       setPairing(response.data);
       setView("pairing");
-      toast.success(t("phoneCamera.rePairSuccess"));
+      toast.success(
+        t(
+          repairing ? "phoneCamera.repairSuccess" : "phoneCamera.rePairSuccess",
+        ),
+      );
     } catch (error) {
-      toast.error(t("phoneCamera.pairError"), {
-        description: errorMessage(error),
-      });
+      toast.error(
+        t(repairing ? "phoneCamera.repairError" : "phoneCamera.pairError"),
+        {
+          description: errorMessage(error),
+        },
+      );
     } finally {
       setBusy(false);
     }
@@ -173,6 +181,9 @@ export default function PhoneCameraPanel({
   const statusLabel = useMemo(() => {
     if (!selected) {
       return "";
+    }
+    if (!selected.configured) {
+      return t("phoneCamera.notConfigured");
     }
     if (selected.online) {
       return t("phoneCamera.online");
@@ -269,12 +280,19 @@ export default function PhoneCameraPanel({
                   <div className="min-w-0 space-y-1">
                     <p className="truncate font-medium">{camera.camera}</p>
                     <p className="text-sm text-muted-foreground">
-                      {camera.online
-                        ? t("phoneCamera.online")
-                        : camera.never_published
-                          ? t("phoneCamera.neverPublished")
-                          : t("phoneCamera.offline")}
+                      {!camera.configured
+                        ? t("phoneCamera.notConfigured")
+                        : camera.online
+                          ? t("phoneCamera.online")
+                          : camera.never_published
+                            ? t("phoneCamera.neverPublished")
+                            : t("phoneCamera.offline")}
                     </p>
+                    {!camera.configured && (
+                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                        {t("phoneCamera.repairConfigHint")}
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       {camera.paired
                         ? t("phoneCamera.paired")
@@ -304,7 +322,9 @@ export default function PhoneCameraPanel({
                         setView("detail");
                       }}
                     >
-                      {t("phoneCamera.pair")}
+                      {camera.configured
+                        ? t("phoneCamera.pair")
+                        : t("phoneCamera.repairConfig")}
                     </Button>
                   </div>
                 </div>
@@ -355,15 +375,25 @@ export default function PhoneCameraPanel({
             <h3 className="text-lg font-semibold">{selected.camera}</h3>
             <span
               className={
-                selected.online
-                  ? "flex items-center gap-1 text-sm text-green-500"
-                  : "text-sm text-muted-foreground"
+                !selected.configured
+                  ? "flex items-center gap-1 text-sm text-amber-600 dark:text-amber-400"
+                  : selected.online
+                    ? "flex items-center gap-1 text-sm text-green-500"
+                    : "text-sm text-muted-foreground"
               }
             >
-              {selected.online && <LuCheck className="h-4 w-4" />}
+              {selected.online && selected.configured && (
+                <LuCheck className="h-4 w-4" />
+              )}
               {statusLabel}
             </span>
           </div>
+
+          {!selected.configured && (
+            <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+              {t("phoneCamera.repairConfigHint")}
+            </p>
+          )}
 
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg bg-secondary p-4 text-sm">
             <dt className="text-muted-foreground">
@@ -394,7 +424,11 @@ export default function PhoneCameraPanel({
               className="flex items-center gap-2"
             >
               <LuRefreshCcw className="h-4 w-4" />
-              {busy ? t("phoneCamera.working") : t("phoneCamera.rePair")}
+              {busy
+                ? t("phoneCamera.working")
+                : selected.configured
+                  ? t("phoneCamera.rePair")
+                  : t("phoneCamera.repairConfig")}
             </Button>
             <Button
               variant="outline"

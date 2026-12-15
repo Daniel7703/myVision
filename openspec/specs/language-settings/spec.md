@@ -1,7 +1,8 @@
 # language-settings Specification
 
 ## Purpose
-TBD - created by archiving change language-menu-coverage. Update Purpose after archive.
+规定语言设置界面的语言切换菜单使用共享键映射展示选项，并确保全部受支持语言的菜单标签覆盖完整且通过一致性检查的行为。
+
 ## Requirements
 ### Requirement: 语言菜单使用共享键映射
 

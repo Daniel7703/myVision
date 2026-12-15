@@ -4,13 +4,14 @@ import datetime
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from fastapi import Request
+from fastapi.responses import StreamingResponse
 
 from frigate.api.auth import get_allowed_cameras_for_filter
 from frigate.chat_artifacts.registry import store_artifact
-from frigate.models import ChatArtifact, ChatConversation, Export
+from frigate.models import ChatArtifact, ChatConversation, Event, Export, Recordings
 from frigate.test.http_api.base_http_test import AuthTestClient, BaseTestHttp
 
 OWNER = {"remote-user": "alice", "remote-role": "viewer"}
@@ -21,7 +22,9 @@ ANONYMOUS = {"remote-user": "anonymous", "remote-role": "viewer"}
 
 class TestChatArtifactsHttp(BaseTestHttp):
     def setUp(self):
-        super().setUp(models=[ChatConversation, ChatArtifact, Export])
+        super().setUp(
+            models=[ChatConversation, ChatArtifact, Event, Export, Recordings]
+        )
         self.minimal_config["models"] = [
             {"devices": ["cpu"], "labelmap_path": "labelmap.txt"}
         ]
@@ -99,6 +102,70 @@ class TestChatArtifactsHttp(BaseTestHttp):
             status="queued",
             cameras=["front_door"],
             preview={"export_id": export_id},
+            created_at=now,
+            expires_at=None,
+        )
+
+    def _event(self, event_id: str = "evt", camera: str = "front_door"):
+        return Event.create(
+            id=event_id,
+            label="car",
+            sub_label=None,
+            camera=camera,
+            start_time=1_700_000_100,
+            end_time=1_700_000_110,
+            top_score=0.9,
+            score=0.9,
+            false_positive=False,
+            zones=[],
+            thumbnail="",
+            has_clip=True,
+            has_snapshot=False,
+            region=[0, 0, 1, 1],
+            box=[0, 0, 1, 1],
+            area=1,
+            ratio=1.0,
+            plus_id="",
+            model_hash="",
+            detector_type="",
+            model_type="",
+            data={},
+        )
+
+    def _recording(self, camera: str = "front_door"):
+        return Recordings.create(
+            id=f"rec_{camera}",
+            camera=camera,
+            path=f"/recordings/rec_{camera}.mp4",
+            start_time=1_700_000_000,
+            end_time=1_700_001_000,
+            duration=1000,
+        )
+
+    def _event_video(
+        self,
+        conversation_id: str,
+        event_id: str = "evt",
+        *,
+        artifact_id: str = "event-video",
+    ) -> ChatArtifact:
+        now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+        return ChatArtifact.create(
+            id=artifact_id,
+            conversation_id=conversation_id,
+            message_id=None,
+            kind="video",
+            name="front_door-evt.mp4",
+            media_type="video/mp4",
+            storage_path="",
+            size_bytes=0,
+            status="ready",
+            cameras=["front_door"],
+            preview={
+                "source": "event_clip",
+                "event_id": event_id,
+                "camera": "front_door",
+            },
             created_at=now,
             expires_at=None,
         )
@@ -308,6 +375,68 @@ class TestChatArtifactsHttp(BaseTestHttp):
         )
         self.assertEqual(partial.status_code, 206)
         self.assertEqual(partial.content, b"234")
+
+    def test_event_clip_video_streams_inline_and_as_attachment(self):
+        self._conversation("conv1")
+        self._event()
+        self._recording()
+        artifact = self._event_video("conv1")
+
+        response = StreamingResponse(iter([b"clip"]), media_type="video/mp4")
+        with patch(
+            "frigate.api.chat_artifacts.stream_event_clip",
+            new=AsyncMock(return_value=response),
+        ) as stream:
+            inline = self.client.get(
+                f"/chat/artifacts/{artifact.id}/content",
+                headers=OWNER,
+            )
+
+        self.assertEqual(inline.status_code, 200)
+        self.assertEqual(inline.headers["content-type"], "video/mp4")
+        self.assertIn("inline", inline.headers["content-disposition"])
+        self.assertIn("front_door-evt.mp4", inline.headers["content-disposition"])
+        self.assertEqual(inline.content, b"clip")
+        self.assertEqual(stream.await_args.args[1].id, "evt")
+
+        response = StreamingResponse(iter([b"clip"]), media_type="video/mp4")
+        with patch(
+            "frigate.api.chat_artifacts.stream_event_clip",
+            new=AsyncMock(return_value=response),
+        ):
+            download = self.client.get(
+                f"/chat/artifacts/{artifact.id}/content",
+                params={"download": 1},
+                headers=OWNER,
+            )
+
+        self.assertEqual(download.status_code, 200)
+        self.assertIn("attachment", download.headers["content-disposition"])
+
+    def test_event_clip_video_missing_event_returns_404(self):
+        self._conversation("conv1")
+        artifact = self._event_video("conv1", event_id="missing")
+
+        response = self.client.get(
+            f"/chat/artifacts/{artifact.id}/content",
+            headers=OWNER,
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["status"], "failed")
+
+    def test_event_clip_video_respects_camera_scope(self):
+        self._conversation("conv1")
+        self._event(camera="garage")
+        self._recording(camera="garage")
+        artifact = self._event_video("conv1")
+
+        response = self.client.get(
+            f"/chat/artifacts/{artifact.id}/content",
+            headers=OWNER,
+        )
+
+        self.assertEqual(response.status_code, 404)
 
     def test_video_path_outside_export_dir_is_rejected(self):
         self._conversation("conv1")

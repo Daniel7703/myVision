@@ -521,12 +521,13 @@ export function ChatArtifactPanel({
           <dt>{t("artifact.status_label")}</dt>
           <dd>{t(`artifact.status.${artifact.status}`)}</dd>
         </div>
-        {typeof artifact.size_bytes === "number" && (
-          <div className="flex gap-1">
-            <dt>{t("artifact.size_label")}</dt>
-            <dd>{getUnitSizeFromBytes(artifact.size_bytes)}</dd>
-          </div>
-        )}
+        {typeof artifact.size_bytes === "number" &&
+          artifact.preview?.source !== "event_clip" && (
+            <div className="flex gap-1">
+              <dt>{t("artifact.size_label")}</dt>
+              <dd>{getUnitSizeFromBytes(artifact.size_bytes)}</dd>
+            </div>
+          )}
       </dl>
 
       <ArtifactPreview artifact={artifact} />

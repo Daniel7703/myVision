@@ -1,7 +1,8 @@
 # flow-counting Specification
 
 ## Purpose
-TBD - created by archiving change people-and-vehicle-flow-counting. Update Purpose after archive.
+规定人物与车辆流量计数的计数线配置、跨线方向判定、防抖去重、时间桶持久化、统计查询与实时发布、界面展示与叠加以及数据清理行为，默认关闭且不改变既有功能。
+
 ## Requirements
 ### Requirement: 计数线可按摄像头配置
 

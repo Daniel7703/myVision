@@ -4,6 +4,7 @@ import logging
 import re
 import time
 from dataclasses import replace
+from urllib.parse import urlsplit
 
 import requests
 from fastapi import APIRouter, Depends, Request
@@ -24,13 +25,24 @@ from frigate.const import REGEX_CAMERA_NAME
 from frigate.phone_camera.config import (
     PhoneCameraConfigError,
     PhoneCameraConfigTimeout,
+    PhoneCameraConflict,
     PhoneCameraExists,
     PhoneCameraGo2rtcError,
+    PhoneCameraRollbackConflict,
+    PhoneCameraRollbackError,
     add_phone_camera,
+    is_empty_stream,
+    is_phone_camera,
     remove_phone_camera,
+    repair_phone_camera,
     restart_go2rtc,
+    rollback_phone_camera_config,
 )
-from frigate.phone_camera.pairing import issue_pairing_code, redeem_pairing_code
+from frigate.phone_camera.pairing import (
+    IssuedPairingCode,
+    issue_pairing_code,
+    redeem_pairing_code,
+)
 from frigate.phone_camera.state import (
     PhoneCameraState,
     PhoneCameraStateStore,
@@ -39,6 +51,7 @@ from frigate.phone_camera.tokens import (
     DEVICE_TOKEN_TTL_SECONDS,
     create_device_token,
 )
+from frigate.phone_camera.urls import resolve_pairing_url
 from frigate.util.config import find_config_file
 
 logger = logging.getLogger(__name__)
@@ -87,6 +100,15 @@ def _streams(request: Request) -> dict:
     return getattr(go2rtc, "streams", None) or {}
 
 
+def _is_configured(request: Request, camera: str) -> bool:
+    """Return whether a phone camera has both its camera and stream entries."""
+    camera_config = request.app.frigate_config.cameras.get(camera)
+    if camera_config is None or camera not in _streams(request):
+        return False
+
+    return is_phone_camera(camera, camera_config.model_dump())
+
+
 def _summary(
     camera: str,
     state: PhoneCameraState,
@@ -112,11 +134,63 @@ def _summary(
     }
 
 
-def _error(message: str, status_code: int) -> JSONResponse:
-    return JSONResponse(
-        content={"success": False, "message": message},
-        status_code=status_code,
+def _interface_port(request: Request) -> int:
+    """Return the client-facing port for detected interface addresses.
+
+    A loopback admin UI does not reveal which port the phone should use. Prefer
+    the port the browser actually connected to, but never reuse the API's own
+    listener or the internal UI port.
+    """
+    listen = request.app.frigate_config.networking.listen
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host")
+    port: int | None = None
+
+    if host:
+        try:
+            port = urlsplit(f"//{host.split(',', 1)[0].strip()}").port
+        except ValueError:
+            port = None
+
+    if port and port not in (request.url.port, listen.internal_port):
+        return port
+
+    return listen.external_port
+
+
+def _pairing_response(
+    request: Request,
+    camera: str,
+    summary: dict,
+    issued: IssuedPairingCode,
+) -> dict:
+    """Build a pairing response with a phone-reachable URL when possible."""
+    settings = request.app.frigate_config.phone_camera
+    resolution = resolve_pairing_url(
+        request,
+        settings.public_url,
+        camera,
+        issued.code,
+        interface_port=_interface_port(request),
     )
+    return {
+        "success": True,
+        "camera": summary,
+        "pairing_code": issued.code,
+        "pairing_expires_at": issued.expires_at,
+        **resolution.to_response_fields(),
+    }
+
+
+def _error(
+    message: str,
+    status_code: int,
+    code: str | None = None,
+) -> JSONResponse:
+    content = {"success": False, "message": message}
+    if code is not None:
+        content["code"] = code
+
+    return JSONResponse(content=content, status_code=status_code)
 
 
 def _publish(
@@ -158,7 +232,7 @@ def get_phone_cameras(request: Request):
             _summary(
                 camera,
                 state,
-                configured=camera in request.app.frigate_config.cameras,
+                configured=_is_configured(request, camera),
                 online=camera in online,
             )
         )
@@ -179,7 +253,7 @@ def get_phone_camera(request: Request, camera: str):
     return _summary(
         camera,
         state,
-        configured=camera in request.app.frigate_config.cameras,
+        configured=_is_configured(request, camera),
         online=camera in _online_cameras(),
     )
 
@@ -199,17 +273,26 @@ def create_phone_camera(request: Request, body: PhoneCameraCreateBody):
     store = _store(request)
     config = request.app.frigate_config
 
-    if (
-        store.get(name) is not None
-        or name in config.cameras
-        or name in _streams(request)
-    ):
+    if store.get(name) is not None:
+        return _error(
+            f"Phone camera {name} already exists. "
+            "Use repair to restore its configuration.",
+            409,
+        )
+
+    if name in config.cameras:
         return _error(f"A camera named {name} already exists", 409)
 
     config_file = find_config_file()
 
     try:
         new_config = add_phone_camera(config_file, name)
+    except PhoneCameraConflict:
+        return _error(
+            f"Camera {name} is already used by a non-phone camera or stream",
+            409,
+            "phone_camera_conflict",
+        )
     except PhoneCameraExists:
         return _error(f"A camera named {name} already exists", 409)
     except PhoneCameraConfigTimeout:
@@ -239,12 +322,16 @@ def create_phone_camera(request: Request, body: PhoneCameraCreateBody):
     _publish(request, CameraConfigUpdateEnum.add, name, new_config.cameras.get(name))
 
     state = store.get(name)
-    return {
-        "success": True,
-        "camera": _summary(name, state, configured=True),
-        "pairing_code": issued.code,
-        "pairing_expires_at": issued.expires_at,
-    }
+    return _pairing_response(
+        request,
+        name,
+        _summary(
+            name,
+            state,
+            configured=_is_configured(request, name),
+        ),
+        issued,
+    )
 
 
 @router.post(
@@ -371,7 +458,7 @@ def revoke_phone_camera(request: Request, camera: str):
         "camera": _summary(
             camera,
             updated,
-            configured=camera in request.app.frigate_config.cameras,
+            configured=_is_configured(request, camera),
             online=camera in _online_cameras(),
         ),
     }
@@ -389,8 +476,96 @@ def create_phone_camera_pairing(request: Request, camera: str):
     if state is None:
         return _error(f"Phone camera {camera} not found", 404)
 
-    if camera not in request.app.frigate_config.cameras:
-        return _error(f"Phone camera {camera} is not configured", 409)
+    config = request.app.frigate_config
+    camera_config = config.cameras.get(camera)
+    streams = _streams(request)
+    healthy = (
+        camera_config is not None
+        and is_phone_camera(camera, camera_config.model_dump())
+        and camera in streams
+        and is_empty_stream(streams[camera])
+    )
+
+    if not healthy:
+        config_file = find_config_file()
+
+        try:
+            repair = repair_phone_camera(config_file, camera)
+        except PhoneCameraConflict:
+            return _error(
+                f"Camera {camera} is already used by a non-phone camera or stream",
+                409,
+                "phone_camera_conflict",
+            )
+        except PhoneCameraConfigTimeout:
+            return _error(
+                "Another process is currently updating the config",
+                409,
+                "phone_camera_repair_failed",
+            )
+        except PhoneCameraConfigError:
+            logger.exception("Failed to repair phone camera %s", camera)
+            return _error(
+                "Unable to repair the phone camera configuration",
+                500,
+                "phone_camera_repair_failed",
+            )
+
+        if repair.stream_added:
+            try:
+                restart_go2rtc()
+            except PhoneCameraGo2rtcError:
+                logger.exception(
+                    "Failed to restart go2rtc while repairing phone camera %s",
+                    camera,
+                )
+                try:
+                    rollback_phone_camera_config(config_file, repair)
+                except PhoneCameraRollbackConflict:
+                    logger.warning(
+                        "Phone camera configuration changed while repairing %s; rollback skipped",
+                        camera,
+                    )
+                    return _error(
+                        "Phone camera configuration changed while repairing; rollback skipped",
+                        503,
+                        "phone_camera_repair_failed",
+                    )
+                except PhoneCameraRollbackError:
+                    logger.exception(
+                        "Failed to roll back phone camera configuration for %s",
+                        camera,
+                    )
+                    return _error(
+                        "Unable to restart go2rtc and failed to roll back the phone camera configuration",
+                        503,
+                        "phone_camera_repair_failed",
+                    )
+                except PhoneCameraConfigError:
+                    logger.exception(
+                        "Failed to roll back phone camera configuration for %s",
+                        camera,
+                    )
+                    return _error(
+                        "Unable to restart go2rtc and failed to roll back the phone camera configuration",
+                        503,
+                        "phone_camera_repair_failed",
+                    )
+                return _error(
+                    "Unable to restart go2rtc after repairing the camera",
+                    503,
+                    "phone_camera_repair_failed",
+                )
+
+        swap_runtime_config(request.app, repair.config)
+
+        if repair.camera_added:
+            _publish(
+                request,
+                CameraConfigUpdateEnum.add,
+                camera,
+                repair.config.cameras.get(camera),
+            )
 
     try:
         issued = issue_pairing_code(store, camera)
@@ -398,14 +573,14 @@ def create_phone_camera_pairing(request: Request, camera: str):
         return _error(f"Phone camera {camera} not found", 404)
 
     updated = store.get(camera)
-    return {
-        "success": True,
-        "camera": _summary(
+    return _pairing_response(
+        request,
+        camera,
+        _summary(
             camera,
             updated,
-            configured=True,
+            configured=_is_configured(request, camera),
             online=camera in _online_cameras(),
         ),
-        "pairing_code": issued.code,
-        "pairing_expires_at": issued.expires_at,
-    }
+        issued,
+    )

@@ -822,6 +822,29 @@ def get_tool_definitions(
             "type": "function",
             "access": "read",
             "function": {
+                "name": "get_event_video",
+                "description": (
+                    "Attach the recorded clip of a specific tracked event so the "
+                    "user can play or download it in the chat. Use the event id "
+                    "from search_objects, find_similar_objects, or an attached "
+                    "event. This returns a short video clip, not a live stream."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "event_id": {
+                            "type": "string",
+                            "description": "ID of the tracked event to attach.",
+                        },
+                    },
+                    "required": ["event_id"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "access": "read",
+            "function": {
                 "name": "get_event_image",
                 "description": (
                     "View the thumbnail or snapshot image of a specific tracked "

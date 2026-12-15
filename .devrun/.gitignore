@@ -4,3 +4,4 @@ bin/
 models/
 webcam-args
 go2rtc.local.yaml
+run-chat-agent.sh

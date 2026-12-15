@@ -19,6 +19,7 @@ from frigate.api.chat import (
     TOOL_REJECTED_RESULT,
     _execute_create_export,
     _execute_get_event_image,
+    _execute_get_event_video,
     _execute_get_export_cases,
     _execute_pending_tools,
     _pending_tool_calls_from_tail,
@@ -112,7 +113,16 @@ class TestToolRegistry(unittest.TestCase):
         self.assertIn("get_export_cases", names)
         self.assertIn("create_export", names)
         self.assertIn("create_report", names)
+        self.assertIn("get_event_video", names)
         self.assertIn("get_event_image", names)
+
+    def test_get_event_video_requires_event_id(self):
+        tool = next(
+            t
+            for t in get_tool_definitions()
+            if t["function"]["name"] == "get_event_video"
+        )
+        self.assertEqual(tool["function"]["parameters"]["required"], ["event_id"])
 
     def test_create_export_requires_time_range(self):
         tool = next(
@@ -446,6 +456,85 @@ class TestGetEventImage(DatabaseTestCase):
                 _execute_get_event_image(_request(), {"event_id": "evt"}, ["driveway"])
             )
         self.assertIn("error", result)
+
+
+class TestGetEventVideo(DatabaseTestCase):
+    def add_recording(self):
+        return Recordings.create(
+            id="rec_1",
+            camera="driveway",
+            path="/recordings/rec_1.mp4",
+            start_time=1_700_000_000,
+            end_time=1_700_001_000,
+            duration=1000,
+        )
+
+    def test_requires_event_id(self):
+        result = _run(_execute_get_event_video(_request(), {}, ["driveway"]))
+        self.assertIn("event_id", result["error"])
+
+    def test_unknown_event(self):
+        result = _run(
+            _execute_get_event_video(_request(), {"event_id": "nope"}, ["driveway"])
+        )
+        self.assertIn("nope", result["error"])
+
+    def test_camera_access_denied(self):
+        self.make_event("evt", camera="garage")
+        result = _run(
+            _execute_get_event_video(_request(), {"event_id": "evt"}, ["driveway"])
+        )
+        self.assertIn("access denied", result["error"])
+
+    def test_event_without_clip_is_rejected(self):
+        self.make_event("evt", has_clip=False)
+        result = _run(
+            _execute_get_event_video(
+                _request(conversation_id="conv"), {"event_id": "evt"}, ["driveway"]
+            )
+        )
+        self.assertIn("no recorded clip", result["error"])
+
+    def test_requires_conversation(self):
+        self.make_event("evt")
+        self.add_recording()
+        result = _run(
+            _execute_get_event_video(_request(), {"event_id": "evt"}, ["driveway"])
+        )
+        self.assertIn("conversation", result["error"])
+
+    def test_requires_recordings(self):
+        self.make_event("evt")
+        result = _run(
+            _execute_get_event_video(
+                _request(conversation_id="conv"), {"event_id": "evt"}, ["driveway"]
+            )
+        )
+        self.assertIn("no recording", result["error"])
+
+    def test_attaches_a_ready_video_artifact(self):
+        self.make_event("evt", data={"description": "a red car"})
+        self.add_recording()
+        result = _run(
+            _execute_get_event_video(
+                _request(conversation_id="conv"), {"event_id": "evt"}, ["driveway"]
+            )
+        )
+
+        self.assertEqual(result["id"], "evt")
+        self.assertEqual(result["camera"], "driveway")
+        self.assertEqual(result["description"], "a red car")
+        self.assertTrue(result["clip_available"])
+        self.assertEqual(result["artifact_kind"], "video")
+        self.assertEqual(result["artifact_status"], "ready")
+        artifact = ChatArtifact.get(ChatArtifact.id == result["artifact_id"])
+        self.assertEqual(artifact.kind, "video")
+        self.assertEqual(artifact.media_type, "video/mp4")
+        self.assertEqual(artifact.cameras, ["driveway"])
+        self.assertEqual(
+            artifact.preview,
+            {"source": "event_clip", "event_id": "evt", "camera": "driveway"},
+        )
 
 
 class TestGetExportCases(DatabaseTestCase):

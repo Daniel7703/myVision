@@ -8,6 +8,7 @@ from the phone browser.
 import logging
 import os
 import subprocess
+from dataclasses import dataclass
 from typing import cast
 
 from filelock import FileLock, Timeout
@@ -36,12 +37,35 @@ class PhoneCameraExists(PhoneCameraConfigError):
     """A camera or go2rtc stream with the requested name already exists."""
 
 
+class PhoneCameraConflict(PhoneCameraConfigError):
+    """The name is used by a camera or stream that cannot be reused."""
+
+
 class PhoneCameraConfigTimeout(PhoneCameraConfigError):
     """Another process held the config lock for too long."""
 
 
 class PhoneCameraGo2rtcError(PhoneCameraConfigError):
     """go2rtc could not be restarted after a configuration change."""
+
+
+class PhoneCameraRollbackConflict(PhoneCameraConfigError):
+    """The config changed after a repair, so the snapshot was not restored."""
+
+
+class PhoneCameraRollbackError(PhoneCameraConfigError):
+    """The previous config snapshot could not be written."""
+
+
+@dataclass(frozen=True)
+class PhoneCameraRepairResult:
+    """A parsed config plus what a repair had to add."""
+
+    config: FrigateConfig
+    old_raw: str
+    new_raw: str
+    camera_added: bool
+    stream_added: bool
 
 
 def _camera_config(name: str) -> dict:
@@ -103,12 +127,76 @@ def _restore(config_file: str, old_raw: str) -> None:
         logger.exception("Failed to restore config file %s", config_file)
 
 
-def add_phone_camera(config_file: str, name: str) -> FrigateConfig:
-    """Add a phone camera and its empty go2rtc stream to the config file.
+def _write_config_raw(config_file: str, raw: str) -> None:
+    with open(config_file, "w") as f:
+        f.write(raw)
 
-    The stream is written as YAML null, not an empty list. Frigate's realtime
-    config generation keeps null streams and filters empty lists, so an empty
-    list would remove the stream before go2rtc starts.
+
+def rollback_phone_camera_config(
+    config_file: str, repair: PhoneCameraRepairResult
+) -> None:
+    """Restore the previous config if it still matches the repaired snapshot."""
+    lock = FileLock(f"{config_file}.lock", timeout=5)
+
+    try:
+        with lock:
+            try:
+                with open(config_file) as f:
+                    current_raw = f.read()
+            except OSError as err:
+                raise PhoneCameraRollbackError(
+                    f"Unable to read config file {config_file}"
+                ) from err
+
+            if current_raw != repair.new_raw:
+                raise PhoneCameraRollbackConflict(
+                    "Phone camera configuration changed after repair"
+                )
+
+            try:
+                _write_config_raw(config_file, repair.old_raw)
+            except OSError as err:
+                raise PhoneCameraRollbackError(
+                    f"Unable to restore config file {config_file}"
+                ) from err
+    except Timeout as err:
+        raise PhoneCameraConfigTimeout("rollback") from err
+
+
+def is_empty_stream(value: object) -> bool:
+    """Return whether a stream value is an empty placeholder."""
+    return value is None or value == "" or value == [] or value == {}
+
+
+def is_phone_camera(name: str, camera: object) -> bool:
+    """Return whether an existing camera entry points at the phone restream."""
+    if not isinstance(camera, dict):
+        return False
+
+    ffmpeg = camera.get("ffmpeg")
+    if not isinstance(ffmpeg, dict):
+        return False
+
+    inputs = ffmpeg.get("inputs")
+    if not isinstance(inputs, list):
+        return False
+
+    expected = f"rtsp://127.0.0.1:8554/{name}"
+    return any(
+        isinstance(item, dict) and item.get("path") == expected for item in inputs
+    )
+
+
+def ensure_phone_camera(
+    config_file: str,
+    name: str,
+    allow_existing_camera: bool,
+) -> PhoneCameraRepairResult:
+    """Ensure a phone camera and its empty go2rtc stream exist.
+
+    Strict creation refuses any existing camera entry. Repair mode preserves an
+    existing phone camera but still refuses a camera owned by another source or
+    a stream with a real source.
     """
     lock = FileLock(f"{config_file}.lock", timeout=5)
 
@@ -124,17 +212,41 @@ def add_phone_camera(config_file: str, name: str) -> FrigateConfig:
 
             data = _load_yaml(config_file)
             cameras = data.get("cameras")
-            if isinstance(cameras, dict) and name in cameras:
-                raise PhoneCameraExists(name)
+            camera_exists = isinstance(cameras, dict) and name in cameras
 
-            if name in _streams(data):
-                raise PhoneCameraExists(name)
+            if camera_exists:
+                if not allow_existing_camera:
+                    raise PhoneCameraExists(name)
+                if not is_phone_camera(name, cameras[name]):
+                    raise PhoneCameraConflict(name)
 
-            updates = {
-                f"go2rtc.streams.{name}": None,
-                f"cameras.{name}": _camera_config(name),
-            }
-            update_yaml_file_bulk(config_file, updates)
+            streams = _streams(data)
+            stream_exists = name in streams
+            existing_stream = streams.get(name) if stream_exists else None
+
+            if stream_exists and not is_empty_stream(existing_stream):
+                raise PhoneCameraConflict(name)
+
+            camera_added = not camera_exists
+            # Treat an empty non-null placeholder as added too: it must become
+            # null and go2rtc must reload before the stream is usable.
+            stream_added = not stream_exists or existing_stream is not None
+            updates = {}
+
+            if camera_added:
+                updates[f"cameras.{name}"] = _camera_config(name)
+
+            if stream_added:
+                updates[f"go2rtc.streams.{name}"] = None
+
+            if updates:
+                try:
+                    update_yaml_file_bulk(config_file, updates)
+                except Exception as err:
+                    _restore(config_file, old_raw)
+                    raise PhoneCameraConfigError(
+                        f"Unable to update config for {name}"
+                    ) from err
 
             try:
                 with open(config_file) as f:
@@ -154,9 +266,38 @@ def add_phone_camera(config_file: str, name: str) -> FrigateConfig:
                     f"Phone camera {name} was not written to the config"
                 )
 
-            return config
+            return PhoneCameraRepairResult(
+                config=config,
+                old_raw=old_raw,
+                new_raw=new_raw,
+                camera_added=camera_added,
+                stream_added=stream_added,
+            )
     except Timeout as err:
         raise PhoneCameraConfigTimeout(name) from err
+
+
+def add_phone_camera(config_file: str, name: str) -> FrigateConfig:
+    """Add a phone camera and its empty go2rtc stream to the config file.
+
+    The stream is written as YAML null, not an empty list. Frigate's realtime
+    config generation keeps null streams and filters empty lists, so an empty
+    list would remove the stream before go2rtc starts.
+    """
+    return ensure_phone_camera(
+        config_file,
+        name,
+        allow_existing_camera=False,
+    ).config
+
+
+def repair_phone_camera(config_file: str, name: str) -> PhoneCameraRepairResult:
+    """Restore missing phone camera config without overwriting its camera."""
+    return ensure_phone_camera(
+        config_file,
+        name,
+        allow_existing_camera=True,
+    )
 
 
 def remove_phone_camera(config_file: str, name: str) -> FrigateConfig:
@@ -237,9 +378,18 @@ def restart_go2rtc() -> None:
 __all__ = [
     "PhoneCameraConfigError",
     "PhoneCameraConfigTimeout",
+    "PhoneCameraConflict",
     "PhoneCameraExists",
     "PhoneCameraGo2rtcError",
+    "PhoneCameraRepairResult",
+    "PhoneCameraRollbackConflict",
+    "PhoneCameraRollbackError",
     "add_phone_camera",
+    "ensure_phone_camera",
+    "is_empty_stream",
+    "is_phone_camera",
     "remove_phone_camera",
+    "repair_phone_camera",
     "restart_go2rtc",
+    "rollback_phone_camera_config",
 ]

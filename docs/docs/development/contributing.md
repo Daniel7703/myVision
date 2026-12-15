@@ -139,6 +139,12 @@ Code must be formatted, linted and type-tested. GitHub will run these checks on 
 
 **Formatting**
 
+Install ruff into the repository virtual environment if needed:
+
+```shell
+uv pip install --python .venv/bin/python ruff
+```
+
 ```shell
 ruff format frigate migrations docker *.py
 ```

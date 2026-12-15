@@ -119,6 +119,50 @@ class TestHttpMedia(BaseTestHttp):
         self.app.dependency_overrides.clear()
         super().tearDown()
 
+    def test_prepare_recording_clip_writes_playlist(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from frigate.api.media import _prepare_recording_clip
+
+        with AuthTestClient(self.app):
+            Recordings.insert(
+                id="recording_clip_test",
+                path="/media/recordings/clip_test.mp4",
+                camera="front_door",
+                start_time=1000,
+                end_time=1100,
+                duration=100,
+                motion=10,
+                objects=1,
+            ).execute()
+
+            with (
+                tempfile.TemporaryDirectory() as cache_dir,
+                patch("frigate.api.media.CACHE_DIR", cache_dir),
+            ):
+                prepared = _prepare_recording_clip(
+                    self.app.frigate_config, "front_door", 1000, 1100
+                )
+                self.assertIsInstance(prepared, tuple)
+                ffmpeg_cmd, file_path = prepared
+                self.assertEqual(ffmpeg_cmd[-1], "pipe:")
+                playlist_path = Path(file_path)
+                self.addCleanup(lambda: playlist_path.unlink(missing_ok=True))
+                self.assertIn(
+                    "file '/media/recordings/clip_test.mp4'",
+                    playlist_path.read_text(),
+                )
+
+    def test_prepare_recording_clip_returns_error_without_recordings(self):
+        from frigate.api.media import _prepare_recording_clip
+
+        result = _prepare_recording_clip(
+            self.app.frigate_config, "front_door", 1000, 1100
+        )
+        self.assertEqual(result.status_code, 400)
+
     def _assert_vod_response(
         self,
         response,

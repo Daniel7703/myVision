@@ -35,6 +35,7 @@ from frigate.api.mcp_server import clear_artifacts, enqueue_artifact
 from frigate.chat_artifacts.quota import ArtifactQuotaError
 from frigate.chat_artifacts.registry import (
     ArtifactCreationError,
+    register_event_video_artifact,
     register_video_artifact,
     store_artifact,
 )
@@ -59,6 +60,7 @@ from frigate.models import (
     ChatMessage,
     ChatPendingApproval,
     ChatTraceBlock,
+    Event,
     Export,
     Recordings,
 )
@@ -102,7 +104,7 @@ def _request(conversation_id=None, role="admin"):
 
 
 class ArtifactDatabaseTestCase(unittest.TestCase):
-    models = [ChatArtifact, Export, Recordings]
+    models = [ChatArtifact, Event, Export, Recordings]
 
     def setUp(self):
         self.tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
@@ -139,6 +141,42 @@ class ArtifactDatabaseTestCase(unittest.TestCase):
         )
         values.update(overrides)
         return ChatArtifact.create(**values)
+
+    def make_event(self, event_id="evt", *, has_clip=True, camera="driveway"):
+        return Event.create(
+            id=event_id,
+            label="car",
+            sub_label=None,
+            camera=camera,
+            start_time=1_700_000_100,
+            end_time=1_700_000_110,
+            top_score=0.9,
+            score=0.9,
+            false_positive=False,
+            zones=[],
+            thumbnail="",
+            has_clip=has_clip,
+            has_snapshot=False,
+            region=[0, 0, 1, 1],
+            box=[0, 0, 1, 1],
+            area=1,
+            ratio=1.0,
+            plus_id="",
+            model_hash="",
+            detector_type="",
+            model_type="",
+            data={},
+        )
+
+    def make_recording(self, recording_id="rec_1", camera="driveway"):
+        return Recordings.create(
+            id=recording_id,
+            camera=camera,
+            path=f"/recordings/{recording_id}.mp4",
+            start_time=1_700_000_000,
+            end_time=1_700_001_000,
+            duration=1000,
+        )
 
     def make_export(self, export_id="exp_1", in_progress=False):
         video_path = self.root / f"{export_id}.mp4"
@@ -293,6 +331,49 @@ class TestArtifactRegistry(ArtifactDatabaseTestCase):
         self.assertEqual(artifact.preview, {"export_id": "exp_1"})
         self.assertEqual(artifact.cameras, ["driveway"])
 
+    def test_register_event_video_artifact_is_ready(self):
+        artifact = register_event_video_artifact(
+            "conv",
+            "driveway-evt.mp4",
+            "evt",
+            "driveway",
+            config=_config(),
+        )
+        self.assertEqual(artifact.kind, "video")
+        self.assertEqual(artifact.status, "ready")
+        self.assertEqual(artifact.storage_path, "")
+        self.assertEqual(artifact.size_bytes, 0)
+        self.assertEqual(artifact.cameras, ["driveway"])
+        self.assertEqual(
+            artifact.preview,
+            {"source": "event_clip", "event_id": "evt", "camera": "driveway"},
+        )
+
+    def test_event_clip_reference_ignores_byte_quota(self):
+        self.stored_artifact("conv", size_bytes=2 * 1024 * 1024)
+        artifact = register_event_video_artifact(
+            "conv",
+            "driveway-evt.mp4",
+            "evt",
+            "driveway",
+            config=_config(max_per_conversation=2, max_total_mb=1),
+        )
+        self.assertEqual(artifact.size_bytes, 0)
+        self.assertEqual(ChatArtifact.select().count(), 2)
+
+    def test_event_clip_reference_respects_count_quota(self):
+        self.stored_artifact("conv")
+        with self.assertRaises(ArtifactQuotaError) as context:
+            register_event_video_artifact(
+                "conv",
+                "driveway-evt.mp4",
+                "evt",
+                "driveway",
+                config=_config(max_per_conversation=1),
+            )
+        self.assertIn("count", str(context.exception).lower())
+        self.assertEqual(ChatArtifact.select().count(), 1)
+
 
 class TestArtifactStatus(ArtifactDatabaseTestCase):
     def test_video_becomes_ready_when_export_exists(self):
@@ -344,6 +425,59 @@ class TestArtifactStatus(ArtifactDatabaseTestCase):
         artifact = self.stored_artifact(
             kind="markdown",
             storage_path=str(self.root / "conv" / "missing.md"),
+        )
+        self.assertEqual(resolve_artifact_status(artifact, _config()), "failed")
+
+    def test_event_clip_video_is_ready_with_recordings(self):
+        self.make_event("evt")
+        self.make_recording()
+        artifact = self.stored_artifact(
+            kind="video",
+            status="ready",
+            preview={
+                "source": "event_clip",
+                "event_id": "evt",
+                "camera": "driveway",
+            },
+        )
+        self.assertEqual(resolve_artifact_status(artifact, _config()), "ready")
+
+    def test_event_clip_video_fails_without_recordings(self):
+        self.make_event("evt")
+        artifact = self.stored_artifact(
+            kind="video",
+            status="ready",
+            preview={
+                "source": "event_clip",
+                "event_id": "evt",
+                "camera": "driveway",
+            },
+        )
+        self.assertEqual(resolve_artifact_status(artifact, _config()), "failed")
+
+    def test_event_clip_video_fails_when_event_is_missing(self):
+        artifact = self.stored_artifact(
+            kind="video",
+            status="ready",
+            preview={
+                "source": "event_clip",
+                "event_id": "missing",
+                "camera": "driveway",
+            },
+        )
+        self.assertEqual(resolve_artifact_status(artifact, _config()), "failed")
+
+    def test_event_clip_video_fails_without_clip(self):
+        self.make_event("evt", has_clip=False)
+        self.make_recording()
+        artifact = self.stored_artifact(
+            kind="video",
+            status="ready",
+            preview={
+                "source": "event_clip",
+                "event_id": "evt",
+                "camera": "driveway",
+            },
         )
         self.assertEqual(resolve_artifact_status(artifact, _config()), "failed")
 

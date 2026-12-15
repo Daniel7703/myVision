@@ -1611,5 +1611,125 @@
             "label": "目标检测模型类型",
             "description": "检测器模型架构类型（ssd、yolox、yolonas、yolo-generic、rfdetr、dfine），部分检测器会用它进行优化。"
         }
+    },
+  "chat": {
+    "label": "聊天",
+    "description": "配置聊天助手，包括可自行规划并运行工具的可选智能体服务。",
+    "harness": {
+      "label": "智能体服务",
+      "description": "配置可自行规划并运行聊天工具的可选智能体服务。",
+      "enabled": {
+        "label": "启用智能体服务",
+        "description": "使用智能体服务而不是内置工具循环回答聊天。当智能体服务无法处理请求时，聊天会回退到内置循环并给出说明。"
+      },
+      "url": {
+        "label": "智能体服务地址",
+        "description": "智能体服务的基础地址，例如 http://chat-agent:8000。"
+      },
+      "agent": {
+        "label": "智能体",
+        "description": "用于回答聊天请求的预置智能体。'react' 是通用智能体，'deep' 还会分步骤规划工作。"
+      },
+      "mode": {
+        "label": "权限模式",
+        "description": "一次运行可执行的操作。'readonly' 仅提供只读工具，'full' 还提供写入工具，但写入工具仍会暂停等待批准。"
+      },
+      "mcp_host": {
+        "label": "MCP 主机",
+        "description": "MCP 工具端点绑定的地址。不得使用 myVision 的内部端口。"
+      },
+      "mcp_port": {
+        "label": "MCP 端口",
+        "description": "MCP 工具端点监听的端口。不得使用 myVision 的内部端口。"
+      },
+      "mcp_url": {
+        "label": "MCP 地址",
+        "description": "智能体服务访问 MCP 工具端点的完整地址。默认为 http://127.0.0.1:<mcp_port>/mcp。"
+      },
+      "model": {
+        "label": "模型覆盖",
+        "description": "已弃用并忽略。聊天使用承担 chat 角色的生成式 AI 提供方模型。",
+        "base_url": {
+          "label": "模型基础地址",
+          "description": "兼容 OpenAI 的 API 基础地址，例如 https://api.openai.com/v1。"
+        },
+        "model": {
+          "label": "模型名称",
+          "description": "智能体服务发送给 API 的模型名称。"
+        },
+        "api_key": {
+          "label": "API 密钥",
+          "description": "模型 API 的凭据。在 myVision 配置中会以掩码形式保存。"
+        }
+      },
+      "runtime": {
+        "label": "运行参数",
+        "description": "已弃用并忽略。智能体服务运行使用 sidecar 默认值。",
+        "temperature": {
+          "label": "温度",
+          "description": "采样温度。较低的值使回答更确定。"
+        },
+        "max_tokens": {
+          "label": "最大输出 token 数",
+          "description": "单次运行中模型回答可使用的最大 token 数。"
+        },
+        "timeout_seconds": {
+          "label": "模型超时",
+          "description": "单次模型请求失败前可等待的秒数。"
+        },
+        "max_retries": {
+          "label": "模型重试次数",
+          "description": "失败的模型请求重试次数。"
+        }
+      }
+    },
+    "skills": {
+      "label": "技能",
+      "description": "一次运行可使用的智能体技能。",
+      "enabled": {
+        "label": "启用的技能",
+        "description": "运行可使用的技能名称。留空允许使用所有已安装技能。技能是包含 SKILL.md 文件的目录，可来自配置目录下的 chat_skills 文件夹或 myVision 自带技能。"
+      }
+    },
+    "artifacts": {
+      "label": "产物",
+      "description": "对话工具生成文件的数量限制与保留策略。",
+      "enabled": {
+        "label": "启用对话产物",
+        "description": "允许对话工具创建可下载文件并在对话预览面板中展示。"
+      },
+      "ttl_days": {
+        "label": "产物保留天数",
+        "description": "对话产物创建后保留的天数。设为 0 表示永久保留。"
+      },
+      "max_per_conversation": {
+        "label": "每个对话的产物数量",
+        "description": "单个对话最多可保存的产物数量。"
+      },
+      "max_total_mb": {
+        "label": "每个对话的产物存储上限",
+        "description": "单个对话最多可保存的产物总大小（MB）。"
+      },
+      "video_pending_timeout_minutes": {
+        "label": "视频导出超时",
+        "description": "等待导出视频的分钟数，超时后其产物会被标记为失败。"
+      }
+    },
+    "camera_tuning": {
+      "label": "摄像头调优",
+      "description": "临时摄像头设置试用的限制。",
+      "trial_timeout_minutes": {
+        "label": "试用超时",
+        "description": "摄像头调优试用保持有效并在回滚前的分钟数。"
+      }
     }
+  },
+  "phone_camera": {
+    "label": "手机摄像头",
+    "description": "配置手机摄像头配对链接，包括手机访问 myVision 所使用的公网地址。",
+    "public_url": {
+      "label": "公网地址",
+      "description": "手机访问 myVision 使用的绝对地址，例如 https://nvr.example.com:8971/。可包含路径前缀。"
+    }
+  }
 }

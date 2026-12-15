@@ -1,13 +1,18 @@
 import { AnalysisField } from "@/components/overlay/AnalysisField";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer";
+import { useDateLocale } from "@/hooks/use-date-locale";
+import { useTimeFormat } from "@/hooks/use-date-utils";
 import { cn } from "@/lib/utils";
+import { FrigateConfig } from "@/types/frigateConfig";
 import { FastTriageStatus, ReviewSegment } from "@/types/review";
+import { formatUnixTimestampToDateTime } from "@/utils/dateUtil";
 import { normalizeFastTriageResult } from "@/utils/fastTriage";
 import React, { useEffect, useRef, useState } from "react";
 import { isDesktop } from "react-device-detect";
 import { useTranslation } from "react-i18next";
 import { LuShieldAlert } from "react-icons/lu";
+import useSWR from "swr";
 
 const REASON_KEYS: Record<string, string> = {
   no_descriptions_model: "reason.noDescriptionsModel",
@@ -152,6 +157,9 @@ export function FastTriageDialog({
   children,
 }: FastTriageDialogProps) {
   const { t } = useTranslation(["views/review", "views/explore"]);
+  const { data: config } = useSWR<FrigateConfig>("config");
+  const locale = useDateLocale();
+  const timeFormat = useTimeFormat(config);
   const [open, setOpen] = useState(false);
   const result = review.data.fast_triage
     ? normalizeFastTriageResult(review.data.fast_triage)
@@ -252,7 +260,13 @@ export function FastTriageDialog({
             label={t("dialog.completedAt")}
             testId="fast-triage-completed-at"
           >
-            {new Date(completedAt * 1000).toLocaleString()}
+            {formatUnixTimestampToDateTime(completedAt, {
+              timezone: config?.ui.timezone,
+              date_style: "medium",
+              time_style: "short",
+              time_format: timeFormat,
+              locale,
+            })}
           </AnalysisField>
         )}
 

@@ -34,7 +34,8 @@
     "behaviors": "危险行为或现象",
     "details": "说明",
     "reason": "原因",
-    "confidence": "置信度 {{value}}%"
+    "confidence": "置信度 {{value}}%",
+    "completedAt": "分析完成时间"
   },
   "reason": {
     "noDescriptionsModel": "此摄像头未配置描述模型。",

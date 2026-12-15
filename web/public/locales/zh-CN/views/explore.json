@@ -203,7 +203,8 @@
   },
   "exploreMore": "浏览更多的 {{label}}",
   "aiAnalysis": {
-    "title": "AI分析"
+    "title": "AI分析",
+    "completedAt": "分析完成时间"
   },
   "concerns": {
     "label": "风险等级"

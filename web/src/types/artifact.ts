@@ -50,7 +50,8 @@ export type ChatArtifactConfigPatchPreview = ChatArtifactPreview & {
 
 /**
  * Structured preview stored with an artifact. Rich documents carry blocks or
- * sheets, text files carry `text`, and videos carry their export id.
+ * sheets, text files carry `text`, export videos carry their export id, and
+ * event clips carry their source, event id, and camera.
  */
 export type ChatArtifactPreview = {
   format?: string;
@@ -59,6 +60,8 @@ export type ChatArtifactPreview = {
   truncated?: boolean;
   blocks?: ChatArtifactPreviewBlock[];
   sheets?: ChatArtifactPreviewSheet[];
+  source?: "event_clip" | string;
+  event_id?: string;
   export_id?: string;
   category?: string;
   camera?: string;

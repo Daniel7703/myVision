@@ -81,6 +81,9 @@ Pull requests that appear to be unreviewed AI output will be closed without revi
 ### Development commands
 
 ```bash
+# Install Python tools into the repository virtual environment
+uv pip install --python .venv/bin/python ruff
+
 # Python
 python3 -u -m frigate.test                           # Run all tests in parallel groups
 python3 -u -m unittest frigate.test.test_ffmpeg_presets  # Run specific test

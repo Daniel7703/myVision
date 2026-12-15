@@ -255,7 +255,8 @@
     }
   },
   "aiAnalysis": {
-    "title": "AI 分析"
+    "title": "AI 分析",
+    "completedAt": "分析完成時間"
   },
   "concerns": {
     "label": "風險等級"

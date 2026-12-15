@@ -615,10 +615,11 @@ For the agent to use a skill it just created, the sidecar must read the same dir
 
 The chat agent can leave results behind as **artifacts**. An artifact is a file tied to a conversation, listed under the assistant message that produced it. Selecting the link opens a panel on the right side of the page, and the panel can be closed without leaving the conversation.
 
-Two tools create artifacts:
+Three tools create artifacts:
 
 - `create_report` writes a Word, Excel, PDF, Markdown, YAML, or JSON report from the structure the agent provides. Reports are rendered on the server.
 - `create_export` queues a recording export and registers it as a video artifact. The link stays in a preparing state until the export exists, then plays inline in the panel. Video is not copied, the artifact points at the export file.
+- `get_event_video` attaches an event's recorded clip as a ready video artifact. It is read only, needs only the event id, and references the event's recordings instead of copying a file. The clip plays inline and can be downloaded like any other artifact. Events without a clip or outside the run's camera scope are rejected.
 
 The panel previews each type without extra browser libraries: video with a player, images inline, PDF in a frame, Markdown, YAML, and JSON as text, Word as its paragraphs and tables, and Excel as sheets. Every artifact can also be downloaded, and deleted after a confirmation. Deleting an artifact removes its file and its link.
 

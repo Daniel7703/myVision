@@ -28,6 +28,7 @@ EXPECTED_TOOL_NAMES = {
     "get_export_cases",
     "create_export",
     "create_report",
+    "get_event_video",
     "get_event_image",
     "get_camera_config",
     "get_camera_health",

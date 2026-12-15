@@ -345,3 +345,265 @@ Phone Camera 来源 SHALL 列出所有已有手机摄像头，并显示在线或
 
 - **WHEN** 手机不信任 Frigate 的 TLS 证书
 - **THEN** 界面提示证书信任要求，且不静默降级为不安全的连接
+
+### Requirement: 手机摄像头配置漂移恢复
+
+当状态文件、`cameras` 配置和 `go2rtc.streams` 不一致时，系统 SHALL 在管理员重新配对时安全恢复缺失的手机摄像头配置。只有在名称已被非手机摄像头或非空 stream 占用时系统才 MUST 拒绝，并返回稳定错误码与可操作原因。
+
+#### Scenario: 状态存在但 camera 配置缺失
+
+- **WHEN** 状态文件存在该手机摄像头，`go2rtc.streams.<name>` 为空，但 `cameras.<name>` 缺失
+- **THEN** 管理员重新配对时系统补齐手机摄像头配置
+- **AND** 保留原有版本号和最后推流时间
+- **AND** 返回新的配对码，并将该摄像头标记为已配置
+
+#### Scenario: 状态存在但 camera 与 stream 都缺失
+
+- **WHEN** 状态文件存在该手机摄像头，`cameras.<name>` 和 `go2rtc.streams.<name>` 都不存在
+- **THEN** 管理员重新配对时系统重建 camera 配置和空的 go2rtc stream
+- **AND** 重启 go2rtc 后返回新的配对码
+- **AND** 不要求管理员先删除状态文件
+
+#### Scenario: 名称被非手机摄像头占用
+
+- **WHEN** `cameras.<name>` 已存在且来源不是手机摄像头，或 `go2rtc.streams.<name>` 含有非空来源
+- **THEN** 系统拒绝修复并返回 409
+- **AND** 响应包含 `code` 为 `phone_camera_conflict`
+- **AND** 不覆盖已有 camera 或 stream 配置
+
+#### Scenario: 修复失败不破坏现有配置
+
+- **WHEN** 配置写入、配置解析或 go2rtc 重启失败
+- **THEN** 系统恢复修改前的配置内容
+- **AND** 返回失败状态和 `code` 为 `phone_camera_repair_failed`
+- **AND** 其他摄像头和 stream 保持可用
+
+#### Scenario: 列表标记配置缺失
+
+- **WHEN** 管理接口返回状态文件中的手机摄像头
+- **THEN** 缺少 camera 配置或 stream 的条目标记为未配置
+- **AND** 界面不得把该条目显示为可正常配对
+
+### Requirement: 孤儿 go2rtc stream 的创建恢复
+
+当创建的手机摄像头名称只对应一个空的孤儿 go2rtc stream，且没有 camera 配置和状态时，系统 SHALL 复用或清理该 stream 并完成创建，而不是报告名称冲突。真实摄像头或非空 stream 仍 MUST 被视为冲突。
+
+#### Scenario: 空孤儿 stream 上创建
+
+- **WHEN** `go2rtc.streams.<name>` 存在但值为空，且 `cameras.<name>` 和状态都不存在
+- **THEN** 创建接口复用该 stream 并写入手机摄像头配置和状态
+- **AND** 返回配对码
+- **AND** 不留下重复的 stream
+
+#### Scenario: 创建失败后重试
+
+- **WHEN** 上一次创建在写入 stream 后失败，未留下 camera 配置和状态
+- **THEN** 使用相同名称重试可以成功
+- **AND** 重试不会报告名称冲突
+
+#### Scenario: 真实同名摄像头
+
+- **WHEN** `cameras.<name>` 已存在，或 `go2rtc.streams.<name>` 含有非空来源
+- **THEN** 创建接口返回 409 名称冲突
+- **AND** 不覆盖已有配置
+
+#### Scenario: 恢复不影响其他配置
+
+- **WHEN** 系统复用孤儿 stream 或重建缺失配置
+- **THEN** 其他摄像头、stream、检测和录像配置保持不变
+
+### Requirement: 配置漂移的界面提示与操作
+
+手机摄像头管理界面 SHALL 区分已配置和配置缺失的条目，并 MUST 为配置缺失条目提供“修复并重新配对”或删除操作。修复失败时 MUST 显示具体原因，不得只显示统一的“无法生成配对码”。
+
+#### Scenario: 列表显示配置缺失
+
+- **WHEN** 管理接口返回 `configured` 为 false 的手机摄像头
+- **THEN** 列表和详情显示“配置缺失”状态
+- **AND** 主操作显示为“修复并重新配对”
+- **AND** 仍提供删除操作
+
+#### Scenario: 修复并重新配对成功
+
+- **WHEN** 管理员对配置缺失的条目选择“修复并重新配对”
+- **THEN** 界面调用重新配对接口
+- **AND** 成功后展示新的配对码、配对链接和过期时间
+- **AND** 列表刷新后该条目显示为已配置
+
+#### Scenario: 修复失败
+
+- **WHEN** 修复接口返回冲突或服务错误
+- **THEN** 界面显示“无法修复手机摄像头配置”及服务器返回的具体原因
+- **AND** 保留当前列表和详情，不关闭向导
+- **AND** 不把失败报告为配对成功
+
+#### Scenario: 已配置摄像头保持原流程
+
+- **WHEN** 摄像头已正常配置
+- **THEN** 重新配对继续使用现有标签和流程
+- **AND** 不显示配置缺失提示
+
+### Requirement: 配对公网地址配置
+
+系统 SHALL 支持通过 `phone_camera.public_url` 配置手机访问 myVision 使用的绝对地址。该值 MUST 是包含主机名的 `http` 或 `https` URL，MAY 包含路径前缀，MUST NOT 包含查询参数或片段；未配置、空字符串或纯空白 MUST 视为未配置；非法值 MUST 被配置校验拒绝并返回可读错误。
+
+#### Scenario: 配置带路径前缀的 HTTPS 地址
+
+- **WHEN** 用户将 `phone_camera.public_url` 配置为 `https://nvr.example.com:8971/vision/`
+- **THEN** 配置校验 MUST 通过
+- **AND** 生成的候选地址 MUST 保留 `/vision` 路径前缀
+
+#### Scenario: 空白值视为未配置
+
+- **WHEN** `phone_camera.public_url` 为空字符串或仅包含空白
+- **THEN** 配置 MUST 将该值视为未配置
+- **AND** MUST NOT 将该值加入配对地址候选
+
+#### Scenario: 拒绝非法协议或缺少主机名
+
+- **WHEN** `phone_camera.public_url` 不是绝对的 `http` 或 `https` URL，或缺少主机名
+- **THEN** 配置校验 MUST 失败
+- **AND** 错误信息 MUST 说明该字段必须是绝对的 `http` 或 `https` URL
+
+#### Scenario: 拒绝查询参数或片段
+
+- **WHEN** `phone_camera.public_url` 包含查询字符串或片段
+- **THEN** 配置校验 MUST 失败
+- **AND** 错误信息 MUST 说明该字段不得包含查询字符串或片段
+
+### Requirement: 配对地址候选顺序
+
+系统 SHALL 按固定顺序生成配对地址候选：先使用已配置的 `phone_camera.public_url`；再使用当前请求的非回环主机地址，并读取 `X-Forwarded-Proto`、`X-Forwarded-Host`、`Host`、`X-Ingress-Path` 和 `X-Forwarded-Prefix` 代理头；最后回退到服务器的非回环网络接口地址。每个候选 MUST 指向带 `camera` 和 `code` 查询参数的 `/phone-camera.html`，保留路径前缀，并按完整 URL 去重且保留首次出现的候选。
+
+#### Scenario: 优先使用已配置公网地址
+
+- **WHEN** 配置了 `phone_camera.public_url` 且请求同时包含其他可用主机地址
+- **THEN** 首个候选 MUST 来自 `public_url`
+- **AND** 其 `source` MUST 为 `public_url`
+
+#### Scenario: 使用代理转发地址和入口路径
+
+- **WHEN** 请求通过反向代理到达，且代理头提供 `https`、外部主机名和入口路径
+- **THEN** 请求主机候选 MUST 使用代理协议、主机名和入口路径
+- **AND** 生成的链接 MUST 指向 `/phone-camera.html` 并包含当前 `camera` 和 `code`
+
+#### Scenario: 请求为回环地址时回退到局域网接口
+
+- **WHEN** 请求的主机是回环地址且服务器存在可用的非回环网络接口地址
+- **THEN** 系统 MUST 生成服务器接口候选
+- **AND** MUST NOT 把回环请求主机作为候选
+
+#### Scenario: 重复 URL 去重
+
+- **WHEN** 不同来源生成完全相同的配对 URL
+- **THEN** 结果 MUST 只保留首次出现的候选
+- **AND** MUST NOT 打乱其余候选的顺序
+
+### Requirement: 回环地址排除与 HTTPS 可用性
+
+系统 SHALL 从请求和服务器接口候选中排除回环主机名、回环 IP、链路本地地址、组播地址、未指定地址、已关闭的接口以及虚拟网络接口。配置的 `public_url` 为回环地址时 MAY 保留在候选列表中，但 MUST 标记为不可用且 MUST NOT 被选为 `pairing_url`。只有非回环的 `https` 地址 MUST 标记为可用；非回环的 `http` 地址 MUST 同时标记 `secure=false` 和 `usable=false`。
+
+#### Scenario: 回环 public_url 不可用
+
+- **WHEN** `phone_camera.public_url` 指向回环主机名或回环 IP 地址
+- **THEN** 该候选的 `usable` MUST 为 `false`
+- **AND** `pairing_url` MUST NOT 选择该地址
+
+#### Scenario: HTTP 候选标记为不安全
+
+- **WHEN** 候选地址使用 `http` 协议且主机名非回环
+- **THEN** 该候选的 `secure` 和 `usable` MUST 都为 `false`
+- **AND** 系统 MUST NOT 把该地址作为可用的 `pairing_url`
+
+#### Scenario: 过滤虚拟和不可用接口
+
+- **WHEN** 服务器存在 Docker、veth、virbr、vmnet 或 cni 等虚拟接口，或接口处于关闭状态
+- **THEN** 系统 MUST NOT 为这些接口生成配对地址候选
+- **AND** 系统 MUST 排除链路本地、组播和未指定地址
+
+### Requirement: 配对地址状态与响应字段
+
+配对创建和重新配对响应 SHALL 包含 `pairing_url`、`pairing_url_status` 和 `pairing_url_options`。每个候选 MUST 包含 `url`、`source`、`interface`、`secure` 和 `usable`；`pairing_url` MUST 为首个 `usable=true` 的 URL，否则为 `null`；状态 MUST 为 `ready`（存在可用候选）、`insecure`（存在候选但无可用候选）或 `unavailable`（没有任何候选）。接口候选端口 MUST 优先使用浏览器实际端口，仅当该端口等于 API 监听端口或内部端口时 MUST 使用配置的外部端口。
+
+#### Scenario: 存在可用候选时状态为 ready
+
+- **WHEN** 候选列表中至少有一个 `usable=true` 的地址
+- **THEN** `pairing_url_status` MUST 为 `ready`
+- **AND** `pairing_url` MUST 为第一个 `usable=true` 的候选 URL
+
+#### Scenario: 仅存在非安全候选时状态为 insecure
+
+- **WHEN** 候选列表非空且所有候选的 `usable` 均为 `false`
+- **THEN** `pairing_url_status` MUST 为 `insecure`
+- **AND** `pairing_url` MUST 为 `null`
+
+#### Scenario: 无候选地址时状态为 unavailable
+
+- **WHEN** 没有任何可生成的配对地址候选
+- **THEN** `pairing_url_status` MUST 为 `unavailable`
+- **AND** `pairing_url_options` MUST 为空列表
+
+#### Scenario: 接口候选端口选择
+
+- **WHEN** 请求头中的端口等于 API 监听端口或内部监听端口
+- **THEN** 服务器接口候选 MUST 使用 `networking.listen.external_port`
+- **AND** 其他情况下 MUST 使用浏览器请求暴露的端口
+
+### Requirement: 配对地址选择与手动输入
+
+配对界面 SHALL 展示服务端返回的地址选择器（仅当存在多个候选时）、当前配对链接以及对应 `ready`、`insecure` 或 `unavailable` 状态的提示。只有 `https` 且主机名非回环的链接 MUST 允许复制和打开配对页面；不安全的 HTTP 地址 MAY 展示在候选中并预填到手动基础地址输入框，但复制和打开按钮 MUST 禁用。用户 MAY 手动输入非回环的 `https` 基础地址生成配对链接，非法地址 MUST 显示错误且 MUST NOT 启用复制或打开。
+
+#### Scenario: 多候选时显示并切换地址
+
+- **WHEN** `pairing_url_options` 包含多个候选地址
+- **THEN** 界面 MUST 显示地址选择器并展示每个候选的来源和 URL
+- **AND** 用户切换候选后 MUST 使用所选 URL 生成当前配对链接
+
+#### Scenario: 非安全地址禁用复制和打开
+
+- **WHEN** 当前配对链接为 `http` 地址或回环地址
+- **THEN** 复制链接和打开配对页面按钮 MUST 处于禁用状态
+- **AND** 界面 MUST 显示需要安全地址或不安全地址的提示
+
+#### Scenario: 手动输入 HTTPS 基础地址
+
+- **WHEN** 用户在手动基础地址输入框输入非回环的 `https` 地址并应用
+- **THEN** 界面 MUST 使用该基础地址生成带当前相机和配对码的配对链接
+- **AND** 复制链接和打开配对页面按钮 MUST 变为可用
+
+#### Scenario: 拒绝手动输入非法地址
+
+- **WHEN** 用户输入 `http` 地址或回环地址并应用
+- **THEN** 界面 MUST 显示手动地址无效错误
+- **AND** MUST NOT 使用该地址生成配对链接
+
+### Requirement: 手机摄像头修复失败的回滚与并发保护
+
+配对流程修复配置并重启 go2rtc 失败时，系统 SHALL 在配置 `FileLock` 内执行回滚。回滚前 MUST 检查当前配置是否仍等于本次修复结果，发现并发修改时 MUST NOT 覆盖并发写入。回滚写入失败或跳过时 MUST 向调用方显式返回错误，不得只记录日志或声称已恢复。成功回滚 MUST 还原原始配置快照且不得签发配对码。
+
+#### Scenario: 重启失败后在锁内正常回滚
+
+- **WHEN** 修复新增 stream 后 go2rtc 重启失败，且期间配置未被修改
+- **THEN** 系统 MUST 在配置锁内恢复原始配置快照
+- **AND** 响应 MUST 返回 503 且错误码为 `phone_camera_repair_failed`，不得签发配对码
+- **AND** 本次修复新增的摄像头和 stream 修改 MUST 被撤销
+
+#### Scenario: 并发修改阻止覆盖
+
+- **WHEN** 修复完成到回滚之间，配置文件被其他流程修改
+- **THEN** 回滚 MUST NOT 覆盖该并发修改
+- **AND** 响应 MUST 明确说明回滚未执行或发生冲突，提示用户检查配置
+- **AND** 不得签发配对码
+
+#### Scenario: 回滚写入失败显式上报
+
+- **WHEN** 在锁内写入原始配置快照失败
+- **THEN** 响应 MUST 返回明确包含回滚失败含义的错误
+- **AND** 不得仅记录日志后返回普通重启失败信息
+- **AND** 不得签发配对码
+
+#### Scenario: 未修改 stream 时不触发回滚
+
+- **WHEN** 配置修复不需要新增 go2rtc stream
+- **THEN** 系统 MUST NOT 调用 go2rtc 重启或配置回滚
+- **AND** 配对流程保持现有成功与失败语义

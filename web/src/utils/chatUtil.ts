@@ -803,7 +803,8 @@ const hasStringId = (item: unknown): item is { id: string } =>
 
 /**
  * Collect event ids from tool responses that reference tracked objects:
- * search_objects returns a list of events and get_event_image a single one.
+ * search_objects returns a list of events while get_event_image and
+ * get_event_video return a single event each.
  */
 export function getEventIdsFromToolCalls(
   toolCalls: ToolCall[] | undefined,
@@ -819,7 +820,11 @@ export function getEventIdsFromToolCalls(
   };
   for (const tc of toolCalls) {
     if (!tc.response?.trim()) continue;
-    if (tc.name !== "search_objects" && tc.name !== "get_event_image") {
+    if (
+      tc.name !== "search_objects" &&
+      tc.name !== "get_event_image" &&
+      tc.name !== "get_event_video"
+    ) {
       continue;
     }
     try {

@@ -51,3 +51,16 @@ def check_quota(
 
     if total_bytes + incoming_bytes > max_total_mb * 1024 * 1024:
         raise ArtifactQuotaError("Artifact size limit reached")
+
+
+def check_count_quota(conversation_id: str, max_per_conversation: int) -> None:
+    """Raise ArtifactQuotaError when too many artifacts already exist."""
+    count = (
+        ChatArtifact.select(fn.COUNT(ChatArtifact.id))
+        .where(ChatArtifact.conversation_id == conversation_id)
+        .scalar()
+        or 0
+    )
+
+    if int(count) >= max_per_conversation:
+        raise ArtifactQuotaError("Artifact count limit reached")

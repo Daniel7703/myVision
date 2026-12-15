@@ -1,7 +1,7 @@
 # genai-config-ui Specification
 
 ## Purpose
-TBD - created by archiving change genai-config-and-face-sample-ux. Update Purpose after archive.
+规定 GenAI 配置界面的语言选择、提示词润色、快速行为研判配置，以及提示词展示、编辑、校验、翻译与按钮交互等本地化行为。
 
 ## Requirements
 

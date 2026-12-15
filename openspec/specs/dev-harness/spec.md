@@ -1,7 +1,8 @@
 # dev-harness Specification
 
 ## Purpose
-TBD - created by archiving change dev-harness-spec-hygiene. Update Purpose after archive.
+规定无 root 本地运行环境的迷你根文件系统、端口与鉴权模式、摄像头设备绑定、进程生命周期监督以及 go2rtc 本地配置覆盖层的行为。
+
 ## Requirements
 ### Requirement: 无 root 本地运行环境
 

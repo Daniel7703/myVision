@@ -25,6 +25,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pathvalidate import sanitize_filename
 from peewee import DoesNotExist, fn
+from starlette.concurrency import run_in_threadpool
 from tzlocal import get_localzone_name
 
 from frigate.api.auth import (
@@ -1431,17 +1432,12 @@ def _run_clip_download(ffmpeg_cmd: list[str], file_path: str) -> Iterator[bytes]
         FilePath(file_path).unlink(missing_ok=True)
 
 
-@router.get(
-    "/{camera_name}/start/{start_ts}/end/{end_ts}/clip.mp4",
-    dependencies=[Depends(require_camera_access)],
-    description="For iOS devices, use the master.m3u8 HLS link instead of clip.mp4. Safari does not reliably process progressive mp4 files.",
-)
-async def recording_clip(
-    request: Request,
+def _prepare_recording_clip(
+    config: FrigateConfig,
     camera_name: str,
     start_ts: float,
     end_ts: float,
-):
+) -> JSONResponse | tuple[list[str], str]:
     def get_clip_query(stream_type: str):
         return (
             Recordings.select(
@@ -1497,8 +1493,6 @@ async def recording_clip(
             status_code=403,
         )
 
-    config: FrigateConfig = request.app.frigate_config
-
     ffmpeg_cmd = [
         config.ffmpeg.ffmpeg_path,
         "-hide_banner",
@@ -1520,6 +1514,32 @@ async def recording_clip(
         "pipe:",
     ]
 
+    return ffmpeg_cmd, file_path
+
+
+@router.get(
+    "/{camera_name}/start/{start_ts}/end/{end_ts}/clip.mp4",
+    dependencies=[Depends(require_camera_access)],
+    description="For iOS devices, use the master.m3u8 HLS link instead of clip.mp4. Safari does not reliably process progressive mp4 files.",
+)
+async def recording_clip(
+    request: Request,
+    camera_name: str,
+    start_ts: float,
+    end_ts: float,
+):
+    config: FrigateConfig = request.app.frigate_config
+    prepared = await run_in_threadpool(
+        _prepare_recording_clip,
+        config,
+        camera_name,
+        start_ts,
+        end_ts,
+    )
+    if isinstance(prepared, JSONResponse):
+        return prepared
+
+    ffmpeg_cmd, file_path = prepared
     return StreamingResponse(
         _run_clip_download(ffmpeg_cmd, file_path),
         media_type="video/mp4",
@@ -2376,6 +2396,23 @@ async def event_snapshot_clean(request: Request, event_id: str, download: bool =
     )
 
 
+async def stream_event_clip(
+    request: Request,
+    event: Event,
+    *,
+    padding: int = 0,
+):
+    """Stream an event clip generated from its recordings."""
+    end_ts = (
+        datetime.now().timestamp()
+        if event.end_time is None
+        else event.end_time + padding
+    )
+    return await recording_clip(
+        request, event.camera, event.start_time - padding, end_ts
+    )
+
+
 @router.get(
     "/events/{event_id}/clip.mp4",
 )
@@ -2398,14 +2435,7 @@ async def event_clip(
             content={"success": False, "message": "Clip not available"}, status_code=404
         )
 
-    end_ts = (
-        datetime.now().timestamp()
-        if event.end_time is None
-        else event.end_time + padding
-    )
-    return await recording_clip(
-        request, event.camera, event.start_time - padding, end_ts
-    )
+    return await stream_event_clip(request, event, padding=padding)
 
 
 @router.get(

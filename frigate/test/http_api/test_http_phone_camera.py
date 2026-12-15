@@ -13,7 +13,7 @@ from ruamel.yaml import YAML
 
 from frigate.models import Event, Recordings, ReviewSegment, User
 from frigate.phone_camera.config import PhoneCameraGo2rtcError
-from frigate.phone_camera.state import PhoneCameraStateStore
+from frigate.phone_camera.state import PhoneCameraState, PhoneCameraStateStore
 from frigate.phone_camera.tokens import validate_device_token
 from frigate.test.http_api.base_http_test import AuthTestClient, BaseTestHttp
 
@@ -88,6 +88,20 @@ class TestPhoneCameraApi(BaseTestHttp):
         with open(self.config_path) as f:
             return yaml.load(f)
 
+    def _write_config(self, data: dict) -> None:
+        yaml = YAML()
+        with open(self.config_path, "w") as f:
+            yaml.dump(data, f)
+
+    def _remove_runtime(self, camera: str, *, remove_camera: bool, remove_stream: bool):
+        if remove_camera:
+            self.app.frigate_config.cameras.pop(camera, None)
+
+        if remove_stream:
+            streams = getattr(self.app.frigate_config.go2rtc, "streams", None)
+            if isinstance(streams, dict):
+                streams.pop(camera, None)
+
     def test_create_writes_stream_camera_and_pairing(self):
         resp = self._create()
 
@@ -99,6 +113,15 @@ class TestPhoneCameraApi(BaseTestHttp):
         assert body["camera"]["configured"] is True
         assert body["camera"]["paired"] is False
         assert "pairing_code_hash" not in body["camera"]
+        assert body["pairing_url_status"] == "insecure"
+        assert body["pairing_url"] is None
+        assert body["pairing_url_options"]
+        assert body["pairing_url_options"][0]["source"] == "request"
+        assert body["pairing_url_options"][0]["url"].startswith(
+            "http://testserver/phone-camera.html?"
+        )
+        assert body["pairing_url_options"][0]["secure"] is False
+        assert body["pairing_url_options"][0]["usable"] is False
 
         config = self._config()
         assert config["go2rtc"]["streams"]["phone"] is None
@@ -121,6 +144,47 @@ class TestPhoneCameraApi(BaseTestHttp):
         assert camera["live"]["streams"] == {"Stream 1": "phone"}
         assert "phone" in self.app.frigate_config.cameras
         assert self.restart_go2rtc.called
+
+    def test_pairing_response_uses_public_url(self):
+        config = self._config()
+        config["phone_camera"] = {
+            "public_url": "https://nvr.example.com:8971/myvision/"
+        }
+        self._write_config(config)
+
+        body = self._create().json()
+
+        assert body["pairing_url_status"] == "ready"
+        assert body["pairing_url"] == (
+            "https://nvr.example.com:8971/myvision/phone-camera.html"
+            f"?camera=phone&code={body['pairing_code']}"
+        )
+        option = body["pairing_url_options"][0]
+        assert option["source"] == "public_url"
+        assert option["url"] == body["pairing_url"]
+        assert option["secure"] is True
+        assert option["usable"] is True
+
+    def test_pairing_response_uses_forwarded_external_address(self):
+        client = AuthTestClient(self.app, base_url="http://127.0.0.1:5000")
+        body = client.post(
+            "/phone_camera",
+            json={"name": "phone"},
+            headers={
+                "x-forwarded-host": "192.168.1.20:8971",
+                "x-forwarded-proto": "https",
+            },
+        ).json()
+
+        assert body["pairing_url_status"] == "ready"
+        assert body["pairing_url"] == (
+            "https://192.168.1.20:8971/phone-camera.html"
+            f"?camera=phone&code={body['pairing_code']}"
+        )
+        option = body["pairing_url_options"][0]
+        assert option["source"] == "request"
+        assert option["secure"] is True
+        assert option["usable"] is True
 
     def test_list_and_detail_never_expose_code_hash(self):
         create = self._create().json()
@@ -195,6 +259,181 @@ class TestPhoneCameraApi(BaseTestHttp):
     def test_create_twice_conflicts(self):
         assert self._create().status_code == 200
         assert self._create().status_code == 409
+
+    def test_create_reuses_empty_orphan_stream(self):
+        config = self._config()
+        config["go2rtc"] = {"streams": {"phone": ""}}
+        self._write_config(config)
+
+        resp = self._create()
+
+        assert resp.status_code == 200
+        assert resp.json()["camera"]["configured"] is True
+        config = self._config()
+        assert config["go2rtc"]["streams"]["phone"] is None
+        assert config["cameras"]["phone"]["enabled"] is True
+        assert self.app.state.phone_camera_state_store.get("phone") is not None
+        self.restart_go2rtc.assert_called()
+
+    def test_create_rejects_non_empty_orphan_stream(self):
+        config = self._config()
+        config["go2rtc"] = {
+            "streams": {"phone": "rtsp://10.0.0.2:554/video"},
+        }
+        self._write_config(config)
+        before = self._config()
+
+        resp = self._create()
+
+        assert resp.status_code == 409
+        assert resp.json()["code"] == "phone_camera_conflict"
+        assert self._config() == before
+        assert self.app.state.phone_camera_state_store.get("phone") is None
+
+    def test_list_marks_missing_stream_as_unconfigured(self):
+        self._create()
+        self._remove_runtime("phone", remove_camera=False, remove_stream=True)
+
+        listed = self.client.get("/phone_camera").json()["cameras"][0]
+        detail = self.client.get("/phone_camera/phone").json()
+
+        assert listed["configured"] is False
+        assert detail["configured"] is False
+
+    def test_pairing_repairs_missing_camera(self):
+        self._create()
+        store = self.app.state.phone_camera_state_store
+        store.update(
+            "phone",
+            lambda current: current.__class__(
+                version=3,
+                pairing_code_hash=current.pairing_code_hash,
+                pairing_expires_at=current.pairing_expires_at,
+                pairing_used=False,
+                last_publish_at=123.0,
+            ),
+        )
+        config = self._config()
+        del config["cameras"]["phone"]
+        self._write_config(config)
+        self._remove_runtime("phone", remove_camera=True, remove_stream=False)
+        self.restart_go2rtc.reset_mock()
+
+        resp = self.client.post("/phone_camera/phone/pairing")
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["camera"]["configured"] is True
+        assert body["camera"]["version"] == 3
+        assert body["camera"]["last_publish_at"] == 123.0
+        config = self._config()
+        assert "phone" in config["cameras"]
+        assert config["go2rtc"]["streams"]["phone"] is None
+        assert "phone" in self.app.frigate_config.cameras
+        self.restart_go2rtc.assert_not_called()
+
+    def test_pairing_rebuilds_missing_camera_and_stream(self):
+        self._create()
+        config = self._config()
+        del config["cameras"]["phone"]
+        del config["go2rtc"]["streams"]["phone"]
+        self._write_config(config)
+        self._remove_runtime("phone", remove_camera=True, remove_stream=True)
+        self.restart_go2rtc.reset_mock()
+
+        resp = self.client.post("/phone_camera/phone/pairing")
+
+        assert resp.status_code == 200
+        assert resp.json()["camera"]["configured"] is True
+        config = self._config()
+        assert "phone" in config["cameras"]
+        assert config["go2rtc"]["streams"]["phone"] is None
+        self.restart_go2rtc.assert_called_once()
+
+    def test_pairing_rejects_non_phone_camera_conflict(self):
+        self.app.state.phone_camera_state_store.put(
+            "front_door",
+            PhoneCameraState(),
+        )
+        before = self._config()
+
+        resp = self.client.post("/phone_camera/front_door/pairing")
+
+        assert resp.status_code == 409
+        assert resp.json()["code"] == "phone_camera_conflict"
+        assert self._config() == before
+        assert "front_door" not in self._config().get("go2rtc", {}).get("streams", {})
+
+    def test_pairing_restart_failure_restores_config(self):
+        self._create()
+        config = self._config()
+        del config["cameras"]["phone"]
+        del config["go2rtc"]["streams"]["phone"]
+        self._write_config(config)
+        before = self._config()
+        self._remove_runtime("phone", remove_camera=True, remove_stream=True)
+        self.restart_go2rtc.reset_mock()
+        self.restart_go2rtc.side_effect = PhoneCameraGo2rtcError("failed")
+
+        resp = self.client.post("/phone_camera/phone/pairing")
+
+        assert resp.status_code == 503
+        assert resp.json()["code"] == "phone_camera_repair_failed"
+        assert self._config() == before
+        assert self.app.state.phone_camera_state_store.get("phone") is not None
+        assert self.client.get("/phone_camera/phone").json()["configured"] is False
+
+    def test_pairing_restart_failure_keeps_concurrent_config_change(self):
+        self._create()
+        config = self._config()
+        del config["cameras"]["phone"]
+        del config["go2rtc"]["streams"]["phone"]
+        self._write_config(config)
+        self._remove_runtime("phone", remove_camera=True, remove_stream=True)
+        self.restart_go2rtc.reset_mock()
+
+        def fail_after_edit():
+            config = self._config()
+            config["cameras"]["front_door"]["enabled"] = False
+            self._write_config(config)
+            raise PhoneCameraGo2rtcError("failed")
+
+        self.restart_go2rtc.side_effect = fail_after_edit
+        resp = self.client.post("/phone_camera/phone/pairing")
+
+        assert resp.status_code == 503
+        assert resp.json()["code"] == "phone_camera_repair_failed"
+        assert "rollback skipped" in resp.json()["message"].lower()
+        config = self._config()
+        assert config["cameras"]["front_door"]["enabled"] is False
+        assert "phone" in config["cameras"]
+        assert config["go2rtc"]["streams"]["phone"] is None
+        assert self.app.state.phone_camera_state_store.get("phone") is not None
+        assert self.client.get("/phone_camera/phone").json()["configured"] is False
+
+    def test_pairing_restart_failure_reports_rollback_write_failure(self):
+        self._create()
+        config = self._config()
+        del config["cameras"]["phone"]
+        del config["go2rtc"]["streams"]["phone"]
+        self._write_config(config)
+        self._remove_runtime("phone", remove_camera=True, remove_stream=True)
+        self.restart_go2rtc.reset_mock()
+        self.restart_go2rtc.side_effect = PhoneCameraGo2rtcError("failed")
+
+        with patch(
+            "frigate.phone_camera.config._write_config_raw",
+            side_effect=OSError("disk full"),
+        ):
+            resp = self.client.post("/phone_camera/phone/pairing")
+
+        assert resp.status_code == 503
+        assert resp.json()["code"] == "phone_camera_repair_failed"
+        assert "roll back" in resp.json()["message"].lower()
+        config = self._config()
+        assert "phone" in config["cameras"]
+        assert config["go2rtc"]["streams"]["phone"] is None
+        assert self.client.get("/phone_camera/phone").json()["configured"] is False
 
     def test_unknown_camera_is_not_found(self):
         assert self.client.get("/phone_camera/missing").status_code == 404

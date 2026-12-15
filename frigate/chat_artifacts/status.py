@@ -1,17 +1,47 @@
 """Resolve and persist chat artifact status."""
 
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from frigate.models import ChatArtifact, Export
+from frigate.models import ChatArtifact, Event, Export, Recordings
+from frigate.util.recording_coverage import recording_overlap
 
 logger = logging.getLogger(__name__)
 
 
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+def event_clip_available(event: Event) -> bool:
+    """Return True when recordings can produce the event's clip."""
+    if not event.has_clip:
+        return False
+
+    end_ts = time.time() if event.end_time is None else event.end_time
+    return (
+        Recordings.select()
+        .where(Recordings.camera == event.camera)
+        .where(recording_overlap(event.start_time, end_ts))
+        .exists()
+    )
+
+
+def _event_clip_status(artifact: ChatArtifact) -> str | None:
+    """Resolve an event-clip artifact, or return None for other videos."""
+    preview = artifact.preview or {}
+    if preview.get("source") != "event_clip":
+        return None
+
+    event_id = preview.get("event_id")
+    event = Event.get_or_none(Event.id == event_id) if event_id else None
+    if event is None:
+        return "failed"
+
+    return "ready" if event_clip_available(event) else "failed"
 
 
 def _export_for(artifact: ChatArtifact) -> Export | None:
@@ -33,32 +63,36 @@ def resolve_artifact_status(
     fields = []
 
     if artifact.kind == "video":
-        export = _export_for(artifact)
-        if export is not None:
-            if export.in_progress:
-                status = "queued"
-            elif export.video_path and Path(export.video_path).is_file():
-                status = "ready"
-                # A video artifact is registered before the export exists, so
-                # its size is filled in once the file is ready. The quota sum
-                # and the preview panel both read this field.
-                try:
-                    size_bytes = Path(export.video_path).stat().st_size
-                except OSError:
-                    size_bytes = artifact.size_bytes
-                if size_bytes > 0 and size_bytes != artifact.size_bytes:
-                    artifact.size_bytes = size_bytes
-                    fields.append(ChatArtifact.size_bytes)
-            else:
-                status = "failed"
+        event_clip_status = _event_clip_status(artifact)
+        if event_clip_status is not None:
+            status = event_clip_status
         else:
-            timeout_minutes = config.chat.artifacts.video_pending_timeout_minutes
-            created_at = artifact.created_at
-            if isinstance(created_at, datetime):
-                deadline = created_at + timedelta(minutes=timeout_minutes)
-                status = "failed" if (now or _now()) > deadline else "queued"
+            export = _export_for(artifact)
+            if export is not None:
+                if export.in_progress:
+                    status = "queued"
+                elif export.video_path and Path(export.video_path).is_file():
+                    status = "ready"
+                    # A video artifact is registered before the export exists,
+                    # so its size is filled in once the file is ready. The
+                    # quota sum and the preview panel both read this field.
+                    try:
+                        size_bytes = Path(export.video_path).stat().st_size
+                    except OSError:
+                        size_bytes = artifact.size_bytes
+                    if size_bytes > 0 and size_bytes != artifact.size_bytes:
+                        artifact.size_bytes = size_bytes
+                        fields.append(ChatArtifact.size_bytes)
+                else:
+                    status = "failed"
             else:
-                status = "queued"
+                timeout_minutes = config.chat.artifacts.video_pending_timeout_minutes
+                created_at = artifact.created_at
+                if isinstance(created_at, datetime):
+                    deadline = created_at + timedelta(minutes=timeout_minutes)
+                    status = "failed" if (now or _now()) > deadline else "queued"
+                else:
+                    status = "queued"
     elif artifact.status == "ready" and artifact.storage_path:
         if not Path(artifact.storage_path).exists():
             status = "failed"

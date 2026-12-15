@@ -25,12 +25,28 @@ function summary(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function pairingResponse(code = "123456") {
+function pairingResponse(
+  code = "123456",
+  overrides: Record<string, unknown> = {},
+) {
+  const pairingUrl = `https://nvr.example.com:8971/phone-camera.html?camera=phone&code=${code}`;
   return {
     success: true,
     camera: summary({ paired: false, pairing_active: true }),
     pairing_code: code,
     pairing_expires_at: PAIRING_EXPIRES,
+    pairing_url: pairingUrl,
+    pairing_url_status: "ready",
+    pairing_url_options: [
+      {
+        url: pairingUrl,
+        source: "public_url",
+        interface: null,
+        secure: true,
+        usable: true,
+      },
+    ],
+    ...overrides,
   };
 }
 
@@ -44,6 +60,29 @@ async function openPhoneCameraWizard(page: Page) {
   await expect(dialog).toBeVisible();
   await dialog.getByRole("radio", { name: /Phone camera/i }).click();
   await expect(dialog.getByTestId("phone-camera-picker")).toBeVisible();
+  return dialog;
+}
+
+async function openPairingPanel(page: Page, response: unknown) {
+  await page.route(/\/api\/phone_camera(\/|$)/, async (route) => {
+    const request = route.request();
+    if (request.url().endsWith("/phone_camera") && request.method() === "GET") {
+      return route.fulfill({ json: { cameras: [] } });
+    }
+    if (
+      request.url().endsWith("/phone_camera") &&
+      request.method() === "POST"
+    ) {
+      return route.fulfill({ json: response });
+    }
+    return route.fallback();
+  });
+
+  const dialog = await openPhoneCameraWizard(page);
+  await dialog.getByPlaceholder(/front_door/i).fill("phone");
+  await dialog.getByRole("button", { name: /^Continue$/i }).click();
+  await dialog.getByRole("button", { name: /^Create$/i }).click();
+  await expect(dialog.getByTestId("phone-pairing-view")).toBeVisible();
   return dialog;
 }
 
@@ -188,6 +227,111 @@ test.describe("Phone camera settings @medium @mobile", () => {
     expect(created).toEqual([{ name: "phone" }]);
   });
 
+  test("warns about an HTTP pairing address and accepts an HTTPS base URL", async ({
+    frigateApp,
+  }) => {
+    const page = frigateApp.page;
+    const code = "123456";
+    const insecureUrl = `http://192.168.1.20:8971/phone-camera.html?camera=phone&code=${code}`;
+    const response = pairingResponse(code, {
+      pairing_url: null,
+      pairing_url_status: "insecure",
+      pairing_url_options: [
+        {
+          url: insecureUrl,
+          source: "request",
+          interface: null,
+          secure: false,
+          usable: false,
+        },
+      ],
+    });
+
+    const dialog = await openPairingPanel(page, response);
+
+    await expect(dialog.getByText(/is not HTTPS/i)).toBeVisible();
+    await expect(dialog.getByText(/A LAN address was detected/i)).toBeVisible();
+    await expect(
+      dialog.locator("code").filter({ hasText: insecureUrl }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: /^Copy link$/i }),
+    ).toBeDisabled();
+    await expect(
+      dialog.getByRole("button", { name: /^Open pairing page$/i }),
+    ).toBeDisabled();
+
+    const baseUrlInput = dialog.getByLabel(/Phone-accessible base URL/i);
+    await expect(baseUrlInput).toHaveValue("http://192.168.1.20:8971/");
+    await baseUrlInput.fill("https://nvr.example.com:8971/");
+    await dialog.getByRole("button", { name: /^Use this address$/i }).click();
+
+    await expect(
+      dialog
+        .locator("code")
+        .filter({ hasText: "https://nvr.example.com:8971/phone-camera.html" }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: /^Copy link$/i }),
+    ).toBeEnabled();
+    await expect(
+      dialog.getByRole("button", { name: /^Open pairing page$/i }),
+    ).toBeEnabled();
+  });
+
+  test("switches between detected pairing addresses", async ({
+    frigateApp,
+  }) => {
+    const page = frigateApp.page;
+    const code = "123456";
+    const secureUrl = `https://nvr.example.com:8971/phone-camera.html?camera=phone&code=${code}`;
+    const insecureUrl = `http://192.168.1.20:8971/phone-camera.html?camera=phone&code=${code}`;
+    const response = pairingResponse(code, {
+      pairing_url: secureUrl,
+      pairing_url_options: [
+        {
+          url: secureUrl,
+          source: "public_url",
+          interface: null,
+          secure: true,
+          usable: true,
+        },
+        {
+          url: insecureUrl,
+          source: "interface",
+          interface: "eth0",
+          secure: false,
+          usable: false,
+        },
+      ],
+    });
+
+    const dialog = await openPairingPanel(page, response);
+    const picker = dialog.getByLabel(/^Pairing address$/i);
+    const copyLink = dialog.getByRole("button", { name: /^Copy link$/i });
+
+    await expect(picker).toBeVisible();
+    await expect(picker.locator("option")).toHaveCount(2);
+    await expect(copyLink).toBeEnabled();
+
+    await picker.selectOption(insecureUrl);
+    await expect(
+      dialog.locator("code").filter({ hasText: insecureUrl }),
+    ).toBeVisible();
+    await expect(dialog.getByText(/is not HTTPS/i)).toBeVisible();
+    await expect(copyLink).toBeDisabled();
+    await expect(
+      dialog.getByRole("button", { name: /^Open pairing page$/i }),
+    ).toBeDisabled();
+
+    await picker.selectOption(secureUrl);
+    await expect(
+      dialog.locator("code").filter({ hasText: secureUrl }),
+    ).toBeVisible();
+    await expect(dialog.getByText(/is not HTTPS/i)).toHaveCount(0);
+    await expect(copyLink).toBeEnabled();
+  });
+
   test("shows a name conflict without leaving the wizard", async ({
     frigateApp,
   }) => {
@@ -288,6 +432,121 @@ test.describe("Phone camera settings @medium @mobile", () => {
 
     await expect(page.getByText(/Publish token revoked/i)).toBeVisible();
     await expect(dialog.getByText(/^Not paired$/i)).toBeVisible();
+  });
+
+  test("repairs a camera with missing configuration", async ({
+    frigateApp,
+  }) => {
+    const page = frigateApp.page;
+
+    await page.route(/\/api\/phone_camera(\/|$)/, async (route) => {
+      const request = route.request();
+      const url = request.url();
+
+      if (url.endsWith("/phone_camera") && request.method() === "GET") {
+        return route.fulfill({
+          json: {
+            cameras: [
+              summary({
+                configured: false,
+                paired: false,
+                never_published: true,
+              }),
+            ],
+          },
+        });
+      }
+      if (
+        url.endsWith("/phone_camera/phone/pairing") &&
+        request.method() === "POST"
+      ) {
+        return route.fulfill({ json: pairingResponse("999999") });
+      }
+      return route.fallback();
+    });
+
+    const dialog = await openPhoneCameraWizard(page);
+    const item = dialog.getByTestId("phone-camera-item-phone");
+    await expect(item).toContainText(/Configuration missing/i);
+    await expect(item).toContainText(
+      /The camera or its empty stream is missing/i,
+    );
+    await expect(
+      item.getByRole("button", { name: /^Repair and pair again$/i }),
+    ).toBeVisible();
+
+    await item.getByRole("button", { name: /^Manage$/i }).click();
+    await expect(dialog.getByText(/Configuration missing/i)).toBeVisible();
+    await dialog
+      .getByRole("button", { name: /^Repair and pair again$/i })
+      .click();
+
+    await expect(
+      dialog.getByRole("heading", { name: /Pair your phone/i }),
+    ).toBeVisible();
+    await expect(dialog.getByText("999999", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(/Phone camera configuration repaired/i),
+    ).toBeVisible();
+  });
+
+  test("shows the repair failure reason and keeps the camera open", async ({
+    frigateApp,
+  }) => {
+    const page = frigateApp.page;
+
+    await page.route(/\/api\/phone_camera(\/|$)/, async (route) => {
+      const request = route.request();
+      const url = request.url();
+
+      if (url.endsWith("/phone_camera") && request.method() === "GET") {
+        return route.fulfill({
+          json: {
+            cameras: [
+              summary({
+                configured: false,
+                paired: false,
+                never_published: true,
+              }),
+            ],
+          },
+        });
+      }
+      if (
+        url.endsWith("/phone_camera/phone/pairing") &&
+        request.method() === "POST"
+      ) {
+        return route.fulfill({
+          status: 409,
+          json: {
+            success: false,
+            message: "Camera phone is already used by a non-phone camera",
+            code: "phone_camera_conflict",
+          },
+        });
+      }
+      return route.fallback();
+    });
+
+    const dialog = await openPhoneCameraWizard(page);
+    await dialog
+      .getByTestId("phone-camera-item-phone")
+      .getByRole("button", { name: /^Manage$/i })
+      .click();
+    await dialog
+      .getByRole("button", { name: /^Repair and pair again$/i })
+      .click();
+
+    await expect(
+      page.getByText(/Unable to repair the phone camera configuration/i),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/already used by a non-phone camera/i),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("heading", { name: /^phone$/i }),
+    ).toBeVisible();
+    await expect(dialog.getByText(/Configuration missing/i)).toBeVisible();
   });
 
   test("deletes a camera after confirmation", async ({ frigateApp }) => {

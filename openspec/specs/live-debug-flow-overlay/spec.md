@@ -1,7 +1,8 @@
 # live-debug-flow-overlay Specification
 
 ## Purpose
-TBD - created by archiving change live-debug-flow-counting-overlay. Update Purpose after archive.
+规定实时调试界面的流量统计开关、计数线与方向叠加、当前小时分类计数展示、调试接口参数、新增文案本地化和不改变既有计数行为。
+
 ## Requirements
 ### Requirement: 调试界面提供流量统计开关
 

@@ -1,16 +1,21 @@
 import { AnalysisField } from "@/components/overlay/AnalysisField";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerTrigger } from "@/components/ui/drawer";
+import { useDateLocale } from "@/hooks/use-date-locale";
+import { useTimeFormat } from "@/hooks/use-date-utils";
 import { cn } from "@/lib/utils";
+import { FrigateConfig } from "@/types/frigateConfig";
 import {
   ReviewSegment,
   ThreatLevel,
   THREAT_LEVEL_LABELS,
 } from "@/types/review";
+import { formatUnixTimestampToDateTime } from "@/utils/dateUtil";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { isDesktop } from "react-device-detect";
 import { useTranslation } from "react-i18next";
 import { MdAutoAwesome } from "react-icons/md";
+import useSWR from "swr";
 
 type GenAISummaryChipProps = {
   review?: ReviewSegment;
@@ -49,6 +54,9 @@ export function GenAISummaryDialog({
   children,
 }: GenAISummaryDialogProps) {
   const { t } = useTranslation(["views/explore"]);
+  const { data: config } = useSWR<FrigateConfig>("config");
+  const locale = useDateLocale();
+  const timeFormat = useTimeFormat(config);
 
   // data
 
@@ -126,7 +134,7 @@ export function GenAISummaryDialog({
             : "mx-4 rounded-lg px-4 pb-4 md:rounded-2xl",
         )}
       >
-        {t("aiAnalysis.title")}
+        <div className="text-base font-medium">{t("aiAnalysis.title")}</div>
         <AnalysisField label={t("details.title.label")}>
           {aiAnalysis.title}
         </AnalysisField>
@@ -144,7 +152,13 @@ export function GenAISummaryDialog({
             label={t("aiAnalysis.completedAt")}
             testId="genai-summary-completed-at"
           >
-            {new Date(completedAt * 1000).toLocaleString()}
+            {formatUnixTimestampToDateTime(completedAt, {
+              timezone: config?.ui.timezone,
+              date_style: "medium",
+              time_style: "short",
+              time_format: timeFormat,
+              locale,
+            })}
           </AnalysisField>
         )}
       </Content>

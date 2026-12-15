@@ -254,7 +254,8 @@
     }
   },
   "aiAnalysis": {
-    "title": "AI Analysis"
+    "title": "AI Analysis",
+    "completedAt": "Analysis completed"
   },
   "concerns": {
     "label": "Concerns"

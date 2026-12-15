@@ -80,7 +80,12 @@ class TestPermissionModeFiltering(unittest.TestCase):
                 )
 
     def test_read_tools_run_without_approval(self):
-        for name in ("search_objects", "get_event_image", "get_recap"):
+        for name in (
+            "search_objects",
+            "get_event_video",
+            "get_event_image",
+            "get_recap",
+        ):
             with self.subTest(tool=name):
                 self.assertEqual(gate_tool_call(_spec(name), READONLY_MODE), "approved")
                 self.assertEqual(gate_tool_call(_spec(name), FULL_MODE), "approved")

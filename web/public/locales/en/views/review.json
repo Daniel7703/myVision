@@ -34,7 +34,8 @@
     "behaviors": "Dangerous behaviors or phenomena",
     "details": "Details",
     "reason": "Reason",
-    "confidence": "Confidence {{value}}%"
+    "confidence": "Confidence {{value}}%",
+    "completedAt": "Analysis completed"
   },
   "reason": {
     "noDescriptionsModel": "No descriptions model is configured for this camera.",

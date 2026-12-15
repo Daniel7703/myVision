@@ -82,6 +82,7 @@ from .database import DatabaseConfig
 from .logger import LoggerConfig
 from .mqtt import MqttConfig
 from .network import NetworkingConfig
+from .phone_camera import PhoneCameraConfig
 from .profile import ProfileDefinitionConfig
 from .proxy import ProxyConfig
 from .telemetry import TelemetryConfig
@@ -596,6 +597,11 @@ class FrigateConfig(FrigateBaseModel):
         default_factory=NetworkingConfig,
         title="Networking",
         description="Network-related settings such as IPv6 enablement for myVision endpoints.",
+    )
+    phone_camera: PhoneCameraConfig = Field(
+        default_factory=PhoneCameraConfig,
+        title="Phone cameras",
+        description="Settings for phone camera pairing links, including the public URL phones use to reach myVision.",
     )
     proxy: ProxyConfig = Field(
         default_factory=ProxyConfig,

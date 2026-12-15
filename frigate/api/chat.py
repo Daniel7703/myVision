@@ -2546,6 +2546,94 @@ async def _execute_get_event_image(
     return result
 
 
+async def _execute_get_event_video(
+    request: Request,
+    arguments: dict[str, Any],
+    allowed_cameras: list[str],
+) -> dict[str, Any]:
+    """Attach an event's recorded clip as a playable chat artifact."""
+    event_id = (arguments.get("event_id") or "").strip()
+    if not event_id:
+        return {"error": "event_id is required."}
+
+    try:
+        event = Event.get(Event.id == event_id)
+    except Event.DoesNotExist:
+        return {"error": f"Could not find event {event_id}."}
+
+    if event.camera not in allowed_cameras:
+        return {"error": f"Event {event_id} not found or access denied"}
+
+    if not event.has_clip:
+        return {
+            "error": (
+                f"Event {event_id} has no recorded clip. Use search_objects to "
+                "find an event with a clip first."
+            )
+        }
+
+    conversation_id = _current_conversation_id(request)
+    if not conversation_id:
+        return {
+            "error": ("Event videos can only be attached inside a chat conversation.")
+        }
+
+    from frigate.chat_artifacts.quota import ArtifactQuotaError
+    from frigate.chat_artifacts.registry import (
+        ArtifactCreationError,
+        register_event_video_artifact,
+    )
+    from frigate.chat_artifacts.status import event_clip_available
+
+    if not event_clip_available(event):
+        return {
+            "error": (
+                f"Event {event_id} has no recording available for its time range."
+            )
+        }
+
+    try:
+        artifact = register_event_video_artifact(
+            conversation_id,
+            f"{event.camera}-{event.id}.mp4",
+            event.id,
+            event.camera,
+            config=request.app.frigate_config,
+        )
+    except (ArtifactCreationError, ArtifactQuotaError) as err:
+        logger.warning(
+            "Could not register the video artifact for event %s: %s",
+            event.id,
+            err,
+        )
+        return {"error": str(err)}
+
+    result: dict[str, Any] = {
+        "id": event.id,
+        "camera": event.camera,
+        "label": event.label,
+        "sub_label": event.sub_label,
+        "zones": event.zones,
+        "start_time_local": format_local_time(event.start_time),
+        "clip_available": True,
+        "artifact_id": artifact.id,
+        "artifact_name": artifact.name,
+        "artifact_kind": artifact.kind,
+        "artifact_status": artifact.status,
+    }
+    if event.end_time is not None:
+        result["end_time_local"] = format_local_time(event.end_time)
+    description = (event.data or {}).get("description")
+    if description:
+        result["description"] = description
+
+    result["note"] = (
+        "The event clip is attached as a video artifact. It can be played or "
+        "downloaded in the chat."
+    )
+    return result
+
+
 async def _run_search_objects(
     request: Request,
     arguments: dict[str, Any],
@@ -2751,6 +2839,15 @@ async def _run_delete_skill(
     return await _execute_delete_skill(request, arguments, allowed_cameras)
 
 
+async def _run_get_event_video(
+    request: Request,
+    arguments: dict[str, Any],
+    allowed_cameras: list[str],
+) -> dict[str, Any]:
+    """Run get_event_video."""
+    return await _execute_get_event_video(request, arguments, allowed_cameras)
+
+
 async def _run_get_event_image(
     request: Request,
     arguments: dict[str, Any],
@@ -2782,6 +2879,7 @@ register_tool_implementation("create_report", _run_create_report)
 register_tool_implementation("create_skill", _run_create_skill)
 register_tool_implementation("update_skill", _run_update_skill)
 register_tool_implementation("delete_skill", _run_delete_skill)
+register_tool_implementation("get_event_video", _run_get_event_video)
 register_tool_implementation("get_event_image", _run_get_event_image)
 
 

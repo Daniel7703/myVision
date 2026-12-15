@@ -187,6 +187,14 @@
       }
     }
   },
+  "phone_camera": {
+    "label": "Phone cameras",
+    "description": "Settings for phone camera pairing links, including the public URL phones use to reach myVision.",
+    "public_url": {
+      "label": "Public URL",
+      "description": "Absolute URL phones use to reach myVision, for example https://nvr.example.com:8971/. It may include a path prefix."
+    }
+  },
   "proxy": {
     "label": "Proxy",
     "description": "Settings for integrating myVision behind a reverse proxy that passes authenticated user headers.",
@@ -400,6 +408,42 @@
       "mcp_url": {
         "label": "MCP URL",
         "description": "Full URL the harness reaches the MCP tool endpoint at. Defaults to http://127.0.0.1:<mcp_port>/mcp."
+      },
+      "model": {
+        "label": "Model override",
+        "description": "Deprecated and ignored. Chat uses the model of the Generative AI provider that serves the chat role.",
+        "base_url": {
+          "label": "Model base URL",
+          "description": "OpenAI compatible API base URL, for example https://api.openai.com/v1."
+        },
+        "model": {
+          "label": "Model name",
+          "description": "Model name the harness sends to the API."
+        },
+        "api_key": {
+          "label": "API key",
+          "description": "Credential for the model API. It is stored masked in the myVision configuration."
+        }
+      },
+      "runtime": {
+        "label": "Runtime parameters",
+        "description": "Deprecated and ignored. Harness runs use the sidecar defaults.",
+        "temperature": {
+          "label": "Temperature",
+          "description": "Sampling temperature. Lower values make answers more deterministic."
+        },
+        "max_tokens": {
+          "label": "Max output tokens",
+          "description": "Upper bound on tokens the model may answer with in one run."
+        },
+        "timeout_seconds": {
+          "label": "Model timeout",
+          "description": "Seconds a single model request may take before it fails."
+        },
+        "max_retries": {
+          "label": "Model retries",
+          "description": "How often a failed model request is retried."
+        }
       }
     },
     "skills": {
@@ -408,6 +452,38 @@
       "enabled": {
         "label": "Enabled skills",
         "description": "Names of the skills a run may use. Empty allows every installed skill. A skill is a directory with a SKILL.md file, from the config directory's chat_skills folder or from the skills that ship with myVision."
+      }
+    },
+    "artifacts": {
+      "label": "Artifacts",
+      "description": "Limits and retention for files produced by chat tools.",
+      "enabled": {
+        "label": "Enable chat artifacts",
+        "description": "Allow chat tools to create downloadable files and show them in the chat preview panel."
+      },
+      "ttl_days": {
+        "label": "Artifact retention",
+        "description": "Days to keep a chat artifact after it was created. Set to 0 to keep artifacts indefinitely."
+      },
+      "max_per_conversation": {
+        "label": "Artifacts per conversation",
+        "description": "Maximum number of artifacts a single conversation may hold."
+      },
+      "max_total_mb": {
+        "label": "Artifact storage per conversation",
+        "description": "Maximum total size in megabytes of the artifacts a single conversation may hold."
+      },
+      "video_pending_timeout_minutes": {
+        "label": "Video export timeout",
+        "description": "Minutes to wait for an exported video before its artifact is marked as failed."
+      }
+    },
+    "camera_tuning": {
+      "label": "Camera tuning",
+      "description": "Limits for temporary camera setting trials.",
+      "trial_timeout_minutes": {
+        "label": "Trial timeout",
+        "description": "Minutes a camera tuning trial stays active before it is rolled back."
       }
     }
   },
