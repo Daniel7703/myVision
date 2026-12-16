@@ -64,6 +64,8 @@ type DebugReplayJobResults = {
 
 type DebugOptions = {
   bbox: boolean;
+  speed: boolean;
+  area: boolean;
   timestamp: boolean;
   zones: boolean;
   mask: boolean;
@@ -74,6 +76,8 @@ type DebugOptions = {
 
 const DEFAULT_OPTIONS: DebugOptions = {
   bbox: true,
+  speed: true,
+  area: true,
   timestamp: false,
   zones: false,
   mask: false,
@@ -84,6 +88,8 @@ const DEFAULT_OPTIONS: DebugOptions = {
 
 const DEBUG_OPTION_KEYS: (keyof DebugOptions)[] = [
   "bbox",
+  "speed",
+  "area",
   "timestamp",
   "zones",
   "mask",
@@ -94,6 +100,8 @@ const DEBUG_OPTION_KEYS: (keyof DebugOptions)[] = [
 
 const DEBUG_OPTION_I18N_KEY: Record<keyof DebugOptions, string> = {
   bbox: "boundingBoxes",
+  speed: "speed",
+  area: "area",
   timestamp: "timestamp",
   zones: "zones",
   mask: "mask",

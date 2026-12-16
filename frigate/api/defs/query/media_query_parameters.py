@@ -17,6 +17,8 @@ class Extension(str, Enum):
 
 class MediaLatestFrameQueryParams(BaseModel):
     bbox: int | None = None
+    speed: int | None = None
+    area: int | None = None
     timestamp: int | None = None
     zones: int | None = None
     mask: int | None = None
@@ -45,6 +47,8 @@ class MediaMjpegFeedQueryParams(BaseModel):
     fps: int = 3
     height: int = 360
     bbox: int | None = None
+    speed: int | None = None
+    area: int | None = None
     timestamp: int | None = None
     zones: int | None = None
     mask: int | None = None

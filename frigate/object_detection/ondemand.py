@@ -19,6 +19,7 @@ from frigate.util.image import (
     yuv_to_3_channel_yuv,
 )
 from frigate.util.object import is_object_filtered
+from frigate.util.overlap import box_nms
 
 from .util import ONDEMAND_CONNECTION_PREFIX, SHARED_OUTPUT_SHAPE
 
@@ -253,24 +254,6 @@ def map_tile_output(
     return detections
 
 
-def _box_iou(
-    first: tuple[int, int, int, int], second: tuple[int, int, int, int]
-) -> float:
-    """Return the intersection over union of two pixel boxes."""
-    intersection_width = min(first[2], second[2]) - max(first[0], second[0])
-    intersection_height = min(first[3], second[3]) - max(first[1], second[1])
-
-    if intersection_width <= 0 or intersection_height <= 0:
-        return 0.0
-
-    intersection = intersection_width * intersection_height
-    first_area = max(first[2] - first[0], 0) * max(first[3] - first[1], 0)
-    second_area = max(second[2] - second[0], 0) * max(second[3] - second[1], 0)
-    union = first_area + second_area - intersection
-
-    return intersection / union if union > 0 else 0.0
-
-
 def collect_host_detections(
     tile_outputs: Sequence[tuple[tuple[int, int, int, int], np.ndarray]],
     model_config: ModelConfig,
@@ -335,21 +318,17 @@ def collect_host_detections(
         label_candidates = [
             candidate for candidate in candidates if candidate.label == label
         ]
-        label_candidates.sort(
-            key=lambda candidate: (-candidate.confidence, candidate.box)
+        boxes = np.array(
+            [candidate.box for candidate in label_candidates], dtype=np.float64
         )
-        label_kept: list[OnDemandDetection] = []
-
-        for candidate in label_candidates:
-            if any(
-                _box_iou(candidate.box, existing.box) > iou_threshold
-                for existing in label_kept
-            ):
-                continue
-
-            label_kept.append(candidate)
-
-        kept.extend(label_kept)
+        scores = np.array(
+            [candidate.confidence for candidate in label_candidates],
+            dtype=np.float64,
+        )
+        kept.extend(
+            label_candidates[index]
+            for index in box_nms(boxes, scores, iou_threshold=iou_threshold)
+        )
 
     kept.sort(
         key=lambda candidate: (-candidate.confidence, candidate.label, candidate.box)

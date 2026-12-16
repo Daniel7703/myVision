@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { FrigateConfig } from "@/types/frigateConfig";
+import { FrigateConfig, ZoneAnchor } from "@/types/frigateConfig";
 import useSWR from "swr";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -36,6 +36,17 @@ import { getTranslatedLabel } from "@/utils/i18n";
 import NameAndIdFields from "../input/NameAndIdFields";
 import { useZoneState } from "@/api/ws";
 import { StatusBarMessagesContext } from "@/context/statusbar-context";
+import { Checkbox } from "../ui/checkbox";
+
+const ZONE_ANCHORS: ZoneAnchor[] = [
+  "bottom_center",
+  "center",
+  "top_center",
+  "bottom_left",
+  "bottom_right",
+  "top_left",
+  "top_right",
+];
 
 type ZoneEditPaneProps = {
   polygons?: Polygon[];
@@ -218,6 +229,15 @@ export default function ZoneEditPane({
         message: t("masksAndZones.form.polygonDrawing.error.mustBeFinished"),
       }),
       objects: z.array(z.string()).optional(),
+      anchors: z
+        .array(z.enum(ZONE_ANCHORS))
+        .min(1, {
+          message: t(
+            "masksAndZones.form.anchors.error.mustHaveAtLeastOneAnchor",
+          ),
+        })
+        .default(["bottom_center"]),
+      require_all_anchors: z.boolean().default(false),
       review_alerts: z.boolean().default(false).optional(),
       review_detections: z.boolean().default(false).optional(),
       speedEstimation: z.boolean().default(false),
@@ -315,6 +335,8 @@ export default function ZoneEditPane({
       loitering_time: resolvedZoneData?.loitering_time ?? 0,
       isFinished: polygon?.isFinished ?? false,
       objects: polygon?.objects ?? [],
+      anchors: resolvedZoneData?.anchors ?? ["bottom_center"],
+      require_all_anchors: resolvedZoneData?.require_all_anchors ?? false,
       speedEstimation: !!(lineA || lineB || lineC || lineD),
       lineA,
       lineB,
@@ -359,6 +381,8 @@ export default function ZoneEditPane({
         inertia,
         loitering_time,
         objects: form_objects,
+        anchors,
+        require_all_anchors,
         speedEstimation,
         lineA,
         lineB,
@@ -421,6 +445,9 @@ export default function ZoneEditPane({
       } else if (!same_objects && canRemove("objects")) {
         zoneData.objects = null;
       }
+
+      zoneData.anchors = anchors;
+      zoneData.require_all_anchors = require_all_anchors;
 
       if (inertia) {
         zoneData.inertia = inertia;
@@ -717,6 +744,72 @@ export default function ZoneEditPane({
               }}
             />
           </FormItem>
+
+          <Separator className="my-2 flex bg-secondary" />
+          <FormField
+            control={form.control}
+            name="anchors"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t("masksAndZones.zones.anchors.title")}</FormLabel>
+                <div className="space-y-2">
+                  {ZONE_ANCHORS.map((anchor) => (
+                    <label
+                      key={anchor}
+                      className="flex cursor-pointer items-center space-x-2"
+                    >
+                      <FormControl>
+                        <Checkbox
+                          checked={(field.value ?? []).includes(anchor)}
+                          onCheckedChange={(checked) => {
+                            const current = field.value ?? [];
+                            if (checked) {
+                              if (!current.includes(anchor)) {
+                                field.onChange([...current, anchor]);
+                              }
+                            } else {
+                              field.onChange(
+                                current.filter((value) => value !== anchor),
+                              );
+                            }
+                          }}
+                        />
+                      </FormControl>
+                      <span className="text-sm font-normal">
+                        {t(`masksAndZones.zones.anchors.options.${anchor}`)}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <FormDescription>
+                  {t("masksAndZones.zones.anchors.description")}
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="require_all_anchors"
+            render={({ field }) => (
+              <FormItem className="flex flex-row items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <FormLabel>
+                    {t("masksAndZones.zones.requireAllAnchors.title")}
+                  </FormLabel>
+                  <FormDescription>
+                    {t("masksAndZones.zones.requireAllAnchors.description")}
+                  </FormDescription>
+                </div>
+                <FormControl>
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
+                </FormControl>
+              </FormItem>
+            )}
+          />
 
           <Separator className="my-2 flex bg-secondary" />
           <FormField

@@ -24,3 +24,4 @@ class Tags(Enum):
     recordings = "Recordings"
     review = "Review"
     tracked_targets = "Tracked Targets"
+    detection_evaluation = "Detection Evaluation"

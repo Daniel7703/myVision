@@ -73,6 +73,16 @@ export default function ObjectSettingsView({
       ),
     },
     {
+      param: "speed",
+      title: t("debug.speed.title"),
+      description: t("debug.speed.desc"),
+    },
+    {
+      param: "area",
+      title: t("debug.area.title"),
+      description: t("debug.area.desc"),
+    },
+    {
       param: "timestamp",
       title: t("debug.timestamp.title"),
       description: t("debug.timestamp.desc"),
@@ -261,7 +271,10 @@ export default function ObjectSettingsView({
                         key={`${param}-${selectedCamera}`}
                         className="ml-1"
                         id={param}
-                        checked={options && options[param]}
+                        checked={
+                          options?.[param] ??
+                          (param === "speed" || param === "area")
+                        }
                         disabled={
                           param === "paths" &&
                           cameraConfig?.onvif?.autotracking?.enabled_in_config

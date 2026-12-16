@@ -276,6 +276,14 @@
       "cooldown": {
         "label": "Cooldown seconds",
         "description": "Minimum seconds between two counts for the same object on the same line. Suppresses quick back-and-forth crossings."
+      },
+      "min_consecutive_frames": {
+        "label": "Minimum consecutive frames",
+        "description": "Number of consecutive tracked frames on the new side required before a crossing is confirmed."
+      },
+      "max_absent_seconds": {
+        "label": "Maximum absent seconds",
+        "description": "Seconds to retain crossing state when a tracked object is temporarily missing. Set to 0 to clear state immediately after a missing frame."
       }
     },
     "retention_days": {
@@ -1151,6 +1159,14 @@
     "objects": {
       "label": "Trigger objects",
       "description": "List of object types (from labelmap) that can trigger this zone. Can be a string or a list of strings. If empty, all objects are considered."
+    },
+    "anchors": {
+      "label": "Anchor points",
+      "description": "Bounding box anchor points used to test zone presence. Defaults to bottom_center, matching the original bottom-center behavior."
+    },
+    "require_all_anchors": {
+      "label": "Require all anchors",
+      "description": "Require every selected anchor point to be inside the zone. When disabled, any selected anchor point inside the zone counts as present."
     }
   },
   "enabled_in_config": {

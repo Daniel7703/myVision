@@ -24,11 +24,11 @@ from frigate.util.image import (
     calculate_region,
     clipped,
     intersection,
-    intersection_over_union,
     yuv_region_2_bgr,
     yuv_region_2_rgb,
     yuv_region_2_yuv,
 )
+from frigate.util.overlap import box_merge
 
 logger = logging.getLogger(__name__)
 
@@ -320,22 +320,30 @@ def box_inside(b1, b2):
 
 
 def reduce_boxes(boxes, iou_threshold=0.0):
-    clusters = []
+    """Merge overlapping pixel boxes using inclusive endpoint areas."""
+    box_list = list(boxes)
 
-    for box in boxes:
-        matched = 0
-        for cluster in clusters:
-            if intersection_over_union(box, cluster) > iou_threshold:
-                matched = 1
-                cluster[0] = min(cluster[0], box[0])
-                cluster[1] = min(cluster[1], box[1])
-                cluster[2] = max(cluster[2], box[2])
-                cluster[3] = max(cluster[3], box[3])
+    if not box_list:
+        return []
 
-        if not matched:
-            clusters.append(list(box))
+    # Preserve the original input order by passing descending scores.
+    scores = list(range(len(box_list), 0, -1))
+    merged = box_merge(
+        box_list,
+        scores,
+        iou_threshold=iou_threshold,
+        inclusive_pixels=True,
+    )
+    all_integer = all(
+        isinstance(value, (int, np.integer)) and not isinstance(value, bool)
+        for box in box_list
+        for value in box
+    )
 
-    return [tuple(c) for c in clusters]
+    if all_integer:
+        return [tuple(int(value) for value in result.box) for result in merged]
+
+    return [tuple(result.box) for result in merged]
 
 
 def average_boxes(boxes: list[list[int, int, int, int]]) -> list[int, int, int, int]:

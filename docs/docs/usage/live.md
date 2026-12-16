@@ -82,7 +82,7 @@ Clicking a camera tile opens its full-resolution single-camera view. The top bar
 
 You can pinch or scroll to zoom into the feed. A **settings** gear provides a **stream** selector (with audio and two-way-talk availability indicators), **Play in background**, **Show stats**, and a **Debug view** that overlays Frigate's detection regions and bounding boxes.
 
-The debug view uses thin outlines so the overlay stays readable on detailed footage: tracked objects and attributes use crisp 1px boxes with smoother label text, zones stay at 1px even when occupied, and motion/region boxes, flow lines, arrows, path dots, the PTZ zoom guide, and the manual selection rectangle are also kept to 1px or 2px. Detection previews, snapshots, and exports keep the standard rendering.
+The debug view uses thin outlines so the overlay stays readable on detailed footage: tracked objects and attributes use crisp 1px boxes with smoother label text, zones stay at 1px even when occupied, and motion/region boxes, flow lines, arrows, path dots, the PTZ zoom guide, and the manual selection rectangle are also kept to 1px or 2px. The **Speed** debug option controls whether estimated movement speed is shown in object labels, and the **Bounding box area (pixels)** option controls whether pixel area is shown. Both options are enabled by default. Detection previews, snapshots, and exports keep the standard rendering.
 
 :::tip
 

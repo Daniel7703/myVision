@@ -20,6 +20,7 @@ from frigate.const import CLIPS_DIR, THUMB_DIR
 from frigate.ptz.autotrack import PtzAutoTracker, calculate_max_target_box
 from frigate.track.tracked_object import TrackedObject, get_nearest_frame_time
 from frigate.util.image import (
+    LabelLayout,
     SharedMemoryFrameManager,
     draw_box_with_label,
     draw_timestamp,
@@ -103,8 +104,26 @@ class CameraState:
             frame_copy[mask_overlay] = [0, 0, 0]
 
         if draw_options.get("bounding_boxes"):
-            # draw the bounding boxes on the frame
-            for obj in tracked_objects.values():
+            # show speed and area by default for older debug URLs that omit them
+            show_speed = draw_options.get("speed") is None or bool(
+                draw_options.get("speed")
+            )
+            show_area = draw_options.get("area") is None or bool(
+                draw_options.get("area")
+            )
+            # draw the bounding boxes on the frame in a deterministic spatial order
+            label_layout = LabelLayout()
+            ordered_objects = sorted(
+                tracked_objects.values(),
+                key=lambda obj: (
+                    obj["box"][1],
+                    obj["box"][0],
+                    obj["box"][2],
+                    obj["box"][3],
+                    obj["id"],
+                ),
+            )
+            for obj in ordered_objects:
                 if obj["frame_time"] == frame_time:
                     if obj["stationary"]:
                         color = (220, 220, 220)
@@ -188,10 +207,11 @@ class CameraState:
                     box[2],
                     box[3],
                     text,
-                    f"{obj['score']:.0%} {int(obj['area'])}"
+                    f"{obj['score']:.0%}"
+                    + (f" {int(obj['area'])}" if show_area else "")
                     + (
                         f" {float(obj['current_estimated_speed']):.1f}"
-                        if obj["current_estimated_speed"] != 0
+                        if show_speed and obj["current_estimated_speed"] != 0
                         else ""
                     ),
                     thickness=thickness,
@@ -199,6 +219,7 @@ class CameraState:
                     line_type=cv2.LINE_8,
                     text_line_type=cv2.LINE_AA,
                     text_thickness=1,
+                    label_layout=label_layout,
                 )
 
                 # draw any attributes
@@ -212,12 +233,14 @@ class CameraState:
                         box[2],
                         box[3],
                         attribute["label"],
-                        f"{attribute['score']:.0%} {str(box_area)}",
+                        f"{attribute['score']:.0%}"
+                        + (f" {box_area}" if show_area else ""),
                         thickness=thickness,
                         color=color,
                         line_type=cv2.LINE_8,
                         text_line_type=cv2.LINE_AA,
                         text_thickness=1,
+                        label_layout=label_layout,
                     )
 
         if draw_options.get("regions"):

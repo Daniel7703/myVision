@@ -52,6 +52,7 @@ import MediaSyncSettingsView from "@/views/settings/MediaSyncSettingsView";
 import RegionGridSettingsView from "@/views/settings/RegionGridSettingsView";
 import Go2RtcStreamsSettingsView from "@/views/settings/Go2RtcStreamsSettingsView";
 import DetectionModelsView from "@/views/settings/DetectionModelsView";
+import DetectionEvaluationView from "@/views/settings/DetectionEvaluationView";
 import {
   SingleSectionPage,
   type SettingsPageProps,
@@ -292,6 +293,7 @@ const SECTION_VIEWS = {
   integrationAudioTranscription: IntegrationAudioTranscriptionSettingsPage,
   systemGo2rtcStreams: Go2RtcStreamsSettingsView,
   systemDetectorsAndModel: DetectionModelsView,
+  systemDetectionEvaluation: DetectionEvaluationView,
   systemDatabase: SystemDatabaseSettingsPage,
   systemMqtt: SystemMqttSettingsPage,
   systemBirdseye: SystemBirdseyeSettingsPage,

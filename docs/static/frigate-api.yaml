@@ -977,7 +977,7 @@ paths:
       description: |-
         **Access:** Admin role required.
 
-        Returns a conversation with its messages, trace blocks and pending approvals.
+        Returns a conversation with its messages, trace blocks, pending approvals and artifacts.
       operationId: get_conversation_chat_conversations__conversation_id__get
       parameters:
         - name: conversation_id
@@ -7658,6 +7658,22 @@ paths:
               - type: integer
               - type: 'null'
             title: Bbox
+        - name: speed
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: integer
+              - type: 'null'
+            title: Speed
+        - name: area
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: integer
+              - type: 'null'
+            title: Area
         - name: timestamp
           in: query
           required: false
@@ -7784,6 +7800,22 @@ paths:
               - type: integer
               - type: 'null'
             title: Bbox
+        - name: speed
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: integer
+              - type: 'null'
+            title: Speed
+        - name: area
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: integer
+              - type: 'null'
+            title: Area
         - name: timestamp
           in: query
           required: false

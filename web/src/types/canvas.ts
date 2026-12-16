@@ -1,3 +1,5 @@
+import type { ZoneAnchor } from "./frigateConfig";
+
 export type PolygonType = "zone" | "motion_mask" | "object_mask";
 
 export type Polygon = {
@@ -15,6 +17,8 @@ export type Polygon = {
   enabled?: boolean;
   enabled_in_config?: boolean;
   polygonSource?: "base" | "profile" | "override";
+  anchors?: ZoneAnchor[];
+  require_all_anchors?: boolean;
 };
 
 export type ZoneFormValuesType = {
@@ -25,6 +29,8 @@ export type ZoneFormValuesType = {
   loitering_time: number;
   isFinished: boolean;
   objects: string[];
+  anchors: ZoneAnchor[];
+  require_all_anchors: boolean;
   speedEstimation: boolean;
   lineA: number;
   lineB: number;

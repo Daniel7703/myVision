@@ -1,14 +1,25 @@
 # this uses the base model because the color is an extra attribute
 import logging
+from typing import Literal, get_args
 
 import numpy as np
 from pydantic import BaseModel, Field, PrivateAttr, field_validator, model_validator
 
 from .objects import FilterConfig
 
-__all__ = ["ZoneConfig"]
+__all__ = ["ZoneAnchor", "ZoneConfig"]
 
 logger = logging.getLogger(__name__)
+
+ZoneAnchor = Literal[
+    "bottom_center",
+    "center",
+    "top_center",
+    "bottom_left",
+    "bottom_right",
+    "top_left",
+    "top_right",
+]
 
 
 class ZoneConfig(BaseModel):
@@ -62,6 +73,16 @@ class ZoneConfig(BaseModel):
         title="Trigger objects",
         description="List of object types (from labelmap) that can trigger this zone. Can be a string or a list of strings. If empty, all objects are considered.",
     )
+    anchors: list[ZoneAnchor] = Field(
+        default_factory=lambda: ["bottom_center"],
+        title="Anchor points",
+        description="Bounding box anchor points used to test zone presence. Defaults to bottom_center, matching the original bottom-center behavior.",
+    )
+    require_all_anchors: bool = Field(
+        default=False,
+        title="Require all anchors",
+        description="Require every selected anchor point to be inside the zone. When disabled, any selected anchor point inside the zone counts as present.",
+    )
     _color: tuple[int, int, int] | None = PrivateAttr()
     _contour: np.ndarray = PrivateAttr()
 
@@ -87,6 +108,32 @@ class ZoneConfig(BaseModel):
 
         return v
 
+    @field_validator("anchors", mode="before")
+    @classmethod
+    def validate_anchors(cls, v):
+        if v is None:
+            return ["bottom_center"]
+
+        if not isinstance(v, list):
+            raise ValueError("anchors must be a list of anchor names")
+
+        if len(v) == 0:
+            raise ValueError("anchors must contain at least one anchor")
+
+        if any(not isinstance(anchor, str) for anchor in v):
+            raise ValueError("anchors must contain only strings")
+
+        if len(v) != len(set(v)):
+            raise ValueError("anchors must not contain duplicates")
+
+        supported_anchors = get_args(ZoneAnchor)
+        invalid_anchors = [anchor for anchor in v if anchor not in supported_anchors]
+
+        if invalid_anchors:
+            raise ValueError(f"unsupported anchor names: {', '.join(invalid_anchors)}")
+
+        return v
+
     @field_validator("distances", mode="before")
     @classmethod
     def validate_distances(cls, v):
@@ -99,6 +146,9 @@ class ZoneConfig(BaseModel):
             distances = [str(float(val)) for val in v]
         else:
             raise ValueError("Invalid type for distances")
+
+        if len(distances) == 0:
+            return []
 
         if len(distances) != 4:
             raise ValueError("distances must have exactly 4 values")

@@ -21,6 +21,28 @@ class TestReduceBoxes(TestCase):
         )
         assert len(clusters) == 2
 
+    def test_cluster_union_preserves_order_and_input_types(self):
+        clusters = reduce_boxes(
+            [
+                (10, 10, 20, 20),
+                (12, 12, 22, 22),
+                (30, 30, 40, 40),
+            ]
+        )
+
+        self.assertEqual(clusters, [(10, 10, 22, 22), (30, 30, 40, 40)])
+        for cluster in clusters:
+            for value in cluster:
+                self.assertIsInstance(value, int)
+
+    def test_touching_boxes_use_inclusive_pixel_area(self):
+        clusters = reduce_boxes([(0, 0, 9, 9), (9, 0, 18, 9)])
+
+        self.assertEqual(clusters, [(0, 0, 18, 9)])
+
+    def test_empty_boxes_return_empty_list(self):
+        self.assertEqual(reduce_boxes([]), [])
+
 
 if __name__ == "__main__":
     main(verbosity=2)

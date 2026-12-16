@@ -1,5 +1,6 @@
 """Configuration for counting lines that measure people and vehicle flow."""
 
+import math
 from enum import Enum
 
 from pydantic import Field, field_validator, model_validator
@@ -61,6 +62,25 @@ class FlowLineConfig(FrigateBaseModel):
         title="Cooldown seconds",
         description="Minimum seconds between two counts for the same object on the same line. Suppresses quick back-and-forth crossings.",
     )
+    min_consecutive_frames: int = Field(
+        default=2,
+        ge=1,
+        title="Minimum consecutive frames",
+        description="Number of consecutive tracked frames on the new side required before a crossing is confirmed.",
+    )
+    max_absent_seconds: float = Field(
+        default=2.0,
+        ge=0.0,
+        title="Maximum absent seconds",
+        description="Seconds to retain crossing state when a tracked object is temporarily missing. Set to 0 to clear state immediately after a missing frame.",
+    )
+
+    @field_validator("max_absent_seconds")
+    @classmethod
+    def validate_max_absent_seconds(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("must be a finite number")
+        return value
 
     @field_validator("name", "forward", "reverse")
     @classmethod

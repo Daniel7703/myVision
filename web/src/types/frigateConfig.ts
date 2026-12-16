@@ -42,6 +42,15 @@ export type SearchModelSize = "small" | "large";
 
 export type DetectResolutionSource = "config" | "probed" | "default";
 
+export type ZoneAnchor =
+  | "bottom_center"
+  | "center"
+  | "top_center"
+  | "bottom_left"
+  | "bottom_right"
+  | "top_left"
+  | "top_right";
+
 export type LiveTranscodeQuality = {
   height: number;
   bitrate: number;
@@ -134,6 +143,8 @@ export interface CameraConfig {
       anchor: "bottom_center" | "center";
       hysteresis: number;
       cooldown: number;
+      min_consecutive_frames: number;
+      max_absent_seconds: number;
     }[];
     retention_days: number;
   };
@@ -358,6 +369,8 @@ export interface CameraConfig {
       loitering_time: number;
       speed_threshold: number;
       objects: string[];
+      anchors: ZoneAnchor[];
+      require_all_anchors: boolean;
       color: number[];
       friendly_name?: string;
     };

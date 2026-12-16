@@ -42,6 +42,50 @@ logger = logging.getLogger(__name__)
 EXTENDED_LOITERING_OBJECTS = ["person"]
 
 
+def get_box_anchor(
+    box: tuple[float, float, float, float] | list[float], anchor: str
+) -> tuple[float, float]:
+    """Return the requested anchor point for an object bounding box."""
+    x1, y1, x2, y2 = (float(value) for value in box)
+    center_x = (x1 + x2) / 2
+    center_y = (y1 + y2) / 2
+
+    points = {
+        "bottom_center": (center_x, y2),
+        "center": (center_x, center_y),
+        "top_center": (center_x, y1),
+        "bottom_left": (x1, y2),
+        "bottom_right": (x2, y2),
+        "top_left": (x1, y1),
+        "top_right": (x2, y1),
+    }
+
+    point = points.get(anchor)
+
+    if point is None:
+        raise ValueError(f"Unsupported anchor: {anchor}")
+
+    return point
+
+
+def is_box_in_zone(
+    contour: np.ndarray,
+    box: tuple[float, float, float, float] | list[float],
+    anchors: list[str],
+    require_all_anchors: bool,
+) -> bool:
+    """Return whether the box anchors satisfy the zone membership condition."""
+    results = [
+        cv2.pointPolygonTest(contour, get_box_anchor(box, anchor), False) >= 0
+        for anchor in anchors
+    ]
+
+    if not results:
+        return False
+
+    return all(results) if require_all_anchors else any(results)
+
+
 def get_nearest_frame_time(
     frame_cache: dict[float, Any],
     frame_time: float,
@@ -225,7 +269,13 @@ class TrackedObject:
             zone_score = self.zone_presence.get(name, 0) + 1
 
             # check if the object is in the zone
-            if cv2.pointPolygonTest(contour, bottom_center, False) >= 0:
+            in_zone = is_box_in_zone(
+                contour,
+                obj_data["box"],
+                zone.anchors,
+                zone.require_all_anchors,
+            )
+            if in_zone:
                 # if the object passed the filters once, dont apply again
                 if name in self.current_zones or not zone_filtered(self, zone.filters):
                     # Calculate speed first if this is a speed zone

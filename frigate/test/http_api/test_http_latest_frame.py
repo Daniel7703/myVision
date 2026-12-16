@@ -72,6 +72,42 @@ class TestHttpLatestFrame(BaseTestHttp):
             assert response.status_code == 200
             assert "X-Frigate-Offline" not in response.headers
 
+    def test_latest_frame_passes_speed_debug_option(self):
+        camera = "front_door"
+        dummy_frame = np.zeros((180, 320, 3), np.uint8)
+        self.app.detected_frames_processor.get_current_frame.return_value = dummy_frame
+        self.app.detected_frames_processor.get_current_frame_time.return_value = (
+            2000000000.0
+        )
+
+        with AuthTestClient(self.app) as client:
+            response = client.get(f"/{camera}/latest.webp?bbox=1&speed=0")
+            assert response.status_code == 200
+
+        draw_options = (
+            self.app.detected_frames_processor.get_current_frame.call_args.args[1]
+        )
+        assert draw_options["bounding_boxes"] == 1
+        assert draw_options["speed"] == 0
+
+    def test_latest_frame_passes_area_debug_option(self):
+        camera = "front_door"
+        dummy_frame = np.zeros((180, 320, 3), np.uint8)
+        self.app.detected_frames_processor.get_current_frame.return_value = dummy_frame
+        self.app.detected_frames_processor.get_current_frame_time.return_value = (
+            2000000000.0
+        )
+
+        with AuthTestClient(self.app) as client:
+            response = client.get(f"/{camera}/latest.webp?bbox=1&area=0")
+            assert response.status_code == 200
+
+        draw_options = (
+            self.app.detected_frames_processor.get_current_frame.call_args.args[1]
+        )
+        assert draw_options["bounding_boxes"] == 1
+        assert draw_options["area"] == 0
+
     def test_latest_frame_stale_falls_back_to_preview(self):
         camera = "front_door"
         # 1. Mock frame processor to return a stale frame

@@ -24,6 +24,7 @@ from frigate.api import (
     chat_settings,
     classification,
     debug_replay,
+    detection_evaluation,
     detection_models,
     event,
     export,
@@ -171,6 +172,7 @@ def create_fastapi_app(
     app.include_router(tracked_targets.router)
     app.include_router(main_app.router)
     app.include_router(detection_models.router)
+    app.include_router(detection_evaluation.router)
     app.include_router(preview.router)
     app.include_router(notification.router)
     app.include_router(phone_camera.router)

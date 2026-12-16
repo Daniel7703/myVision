@@ -7,6 +7,7 @@ import subprocess as sp
 import threading
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from multiprocessing import resource_tracker as _mprt
 from multiprocessing import shared_memory as _mpshm
 from string import printable
@@ -365,6 +366,302 @@ def draw_timestamp(
     )
 
 
+@dataclass
+class LabelLayout:
+    """Per-frame collection of debug label rectangles and layout limits.
+
+    Attributes:
+        margin: Minimum distance in pixels between label backgrounds and frame
+            edges.
+        max_label_width: Default maximum text width in pixels before labels wrap.
+        placed_boxes: Background rectangles already reserved on this frame, stored
+            as (x_min, y_min, x_max, y_max) tuples.
+    """
+
+    margin: int = 4
+    max_label_width: int | None = 200
+    placed_boxes: list[tuple[int, int, int, int]] = field(default_factory=list)
+
+    def add_box(self, box: tuple[int, int, int, int]) -> None:
+        """Reserve a label background rectangle for later labels."""
+        self.placed_boxes.append(box)
+
+
+_LABEL_GAP = 8
+_LABEL_SIDE_GAP = 4
+_LABEL_BREAK_CHARS = frozenset(" :;,.-_/|")
+
+
+def _wrap_label_text(
+    display_text: str,
+    max_width: int,
+    font: int,
+    font_scale: float,
+    text_thickness: int,
+) -> list[str]:
+    """Split label text into lines whose measured width fits max_width."""
+    width_cache: dict[str, int] = {}
+
+    def text_width(text: str) -> int:
+        if text not in width_cache:
+            width_cache[text] = cv2.getTextSize(
+                text, font, fontScale=font_scale, thickness=text_thickness
+            )[0][0]
+        return width_cache[text]
+
+    if text_width(display_text) <= max_width:
+        return [display_text]
+
+    chunks: list[str] = []
+    current = ""
+    for character in display_text:
+        current += character
+        if character in _LABEL_BREAK_CHARS:
+            chunks.append(current)
+            current = ""
+    if current:
+        chunks.append(current)
+
+    lines: list[str] = []
+    line = ""
+    for chunk in chunks:
+        if line and text_width(line + chunk) > max_width:
+            lines.append(line)
+            line = ""
+
+        if text_width(chunk) <= max_width:
+            line += chunk
+            continue
+
+        # Split a single overlong run character by character so every line
+        # respects the configured width without dropping any characters.
+        for character in chunk:
+            candidate = line + character
+            if line and text_width(candidate) > max_width:
+                lines.append(line)
+                candidate = character
+            line = candidate
+
+    if line or not lines:
+        lines.append(line)
+
+    return lines
+
+
+def _intersection_area(
+    box_a: tuple[int, int, int, int], box_b: tuple[int, int, int, int]
+) -> int:
+    """Return the overlapping area of two (x_min, y_min, x_max, y_max) boxes."""
+    overlap_width = min(box_a[2], box_b[2]) - max(box_a[0], box_b[0])
+    overlap_height = min(box_a[3], box_b[3]) - max(box_a[1], box_b[1])
+    if overlap_width <= 0 or overlap_height <= 0:
+        return 0
+    return overlap_width * overlap_height
+
+
+def _clamp_label_rect(
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    frame_width: int,
+    frame_height: int,
+    margin: int,
+) -> tuple[int, int, int, int]:
+    """Translate a label rectangle so it stays inside the frame bounds."""
+    margin = max(0, margin)
+
+    def clamp_axis(value: int, size: int, limit: int) -> int:
+        min_position = margin
+        max_position = limit - margin - size
+        if max_position < min_position:
+            min_position = 0
+            max_position = max(0, limit - size)
+        return max(min_position, min(max_position, value))
+
+    clamped_x = clamp_axis(x, width, frame_width)
+    clamped_y = clamp_axis(y, height, frame_height)
+    return (clamped_x, clamped_y, clamped_x + width, clamped_y + height)
+
+
+def _candidate_label_positions(
+    position: str,
+    x_min: int,
+    y_min: int,
+    x_max: int,
+    y_max: int,
+    label_width: int,
+    label_height: int,
+) -> list[tuple[int, int]]:
+    """Return deterministic candidate top-left points for a debug label."""
+    if position not in {"ul", "ur", "bl", "br"}:
+        position = "ul"
+
+    preferred_vertical = position[0]
+    preferred_horizontal = position[1]
+    other_vertical = "b" if preferred_vertical == "u" else "u"
+    other_horizontal = "r" if preferred_horizontal == "l" else "l"
+
+    def vertical_y(vertical: str, height: int) -> int:
+        if vertical == "u":
+            return y_min - height - _LABEL_GAP
+        return y_max
+
+    def horizontal_x(horizontal: str) -> int:
+        if horizontal == "l":
+            return x_min
+        return x_max - label_width
+
+    candidates: list[tuple[int, int]] = [
+        (
+            horizontal_x(preferred_horizontal),
+            vertical_y(preferred_vertical, label_height),
+        ),
+        (
+            horizontal_x(preferred_horizontal),
+            vertical_y(other_vertical, label_height),
+        ),
+        (
+            horizontal_x(other_horizontal),
+            vertical_y(preferred_vertical, label_height),
+        ),
+        (
+            horizontal_x(other_horizontal),
+            vertical_y(other_vertical, label_height),
+        ),
+    ]
+
+    # Add side placements and centered placements as horizontally shifted
+    # alternatives when labels above and below the box are occupied.
+    for vertical in (preferred_vertical, other_vertical):
+        side_y = y_min if vertical == "u" else max(y_min, y_max - label_height)
+        candidates.append((x_min - label_width - _LABEL_SIDE_GAP, side_y))
+        candidates.append((x_max + _LABEL_SIDE_GAP, side_y))
+
+    center_x = (x_min + x_max - label_width) // 2
+    for vertical in (preferred_vertical, other_vertical):
+        candidates.append((center_x, vertical_y(vertical, label_height)))
+
+    return candidates
+
+
+def _draw_label_with_layout(
+    frame,
+    x_min: int,
+    y_min: int,
+    x_max: int,
+    y_max: int,
+    display_text: str,
+    color: tuple[int, int, int],
+    position: str,
+    label_layout: LabelLayout,
+    max_label_width: int | None,
+    font: int,
+    font_scale: float,
+    text_line_type: int,
+    text_thickness: int,
+) -> None:
+    """Draw a wrapped label that avoids previously placed labels."""
+    frame_height, frame_width = frame.shape[:2]
+    margin = max(0, label_layout.margin)
+    requested_width = (
+        max_label_width if max_label_width is not None else label_layout.max_label_width
+    )
+    if requested_width is None:
+        requested_width = frame_width - 2 * margin
+    frame_text_width = max(1, frame_width - 2 * margin)
+    effective_width = max(1, min(int(requested_width), frame_text_width))
+
+    lines = _wrap_label_text(
+        display_text, effective_width, font, font_scale, text_thickness
+    )
+    line_metrics: list[tuple[str, int, int]] = []
+    for line in lines:
+        size = cv2.getTextSize(
+            line, font, fontScale=font_scale, thickness=text_thickness
+        )
+        line_metrics.append((line, size[0][0], size[0][1] + size[1]))
+
+    background_width = max(metric[1] for metric in line_metrics) + 2
+    background_height = sum(metric[2] for metric in line_metrics)
+
+    # If the background padding pushes the label past the frame width, wrap
+    # once more with the reduced available text width.
+    if background_width > frame_width and effective_width > 1:
+        effective_width = max(1, min(effective_width - 1, frame_width - 2))
+        lines = _wrap_label_text(
+            display_text, effective_width, font, font_scale, text_thickness
+        )
+        line_metrics = []
+        for line in lines:
+            size = cv2.getTextSize(
+                line, font, fontScale=font_scale, thickness=text_thickness
+            )
+            line_metrics.append((line, size[0][0], size[0][1] + size[1]))
+        background_width = max(metric[1] for metric in line_metrics) + 2
+        background_height = sum(metric[2] for metric in line_metrics)
+
+    target_box = (x_min, y_min, x_max, y_max)
+    best_rect: tuple[int, int, int, int] | None = None
+    best_score: tuple[int, int] | None = None
+
+    for candidate_x, candidate_y in _candidate_label_positions(
+        position,
+        x_min,
+        y_min,
+        x_max,
+        y_max,
+        background_width,
+        background_height,
+    ):
+        rect = _clamp_label_rect(
+            candidate_x,
+            candidate_y,
+            background_width,
+            background_height,
+            frame_width,
+            frame_height,
+            margin,
+        )
+        label_overlap = sum(
+            _intersection_area(rect, placed) for placed in label_layout.placed_boxes
+        )
+        box_overlap = _intersection_area(rect, target_box)
+        score = (label_overlap, box_overlap)
+        if best_score is None or score < best_score:
+            best_score = score
+            best_rect = rect
+
+    if best_rect is None:
+        best_rect = _clamp_label_rect(
+            0,
+            0,
+            background_width,
+            background_height,
+            frame_width,
+            frame_height,
+            margin,
+        )
+
+    label_layout.add_box(best_rect)
+    left, top, right, bottom = best_rect
+    cv2.rectangle(frame, (left, top), (right, bottom), color, cv2.FILLED)
+
+    line_top = top
+    for line, _width, line_height in line_metrics:
+        cv2.putText(
+            frame,
+            line,
+            (left, line_top + line_height - 3),
+            font,
+            fontScale=font_scale,
+            color=(0, 0, 0),
+            thickness=text_thickness,
+            lineType=text_line_type,
+        )
+        line_top += line_height
+
+
 def draw_box_with_label(
     frame,
     x_min,
@@ -379,6 +676,8 @@ def draw_box_with_label(
     line_type=cv2.LINE_8,
     text_line_type=cv2.LINE_8,
     text_thickness=2,
+    label_layout: LabelLayout | None = None,
+    max_label_width: int | None = None,
 ):
     if color is None:
         color = (0, 0, 255)
@@ -391,6 +690,24 @@ def draw_box_with_label(
     )
     font_scale = 0.5
     font = cv2.FONT_HERSHEY_SIMPLEX
+    if label_layout is not None:
+        _draw_label_with_layout(
+            frame,
+            x_min,
+            y_min,
+            x_max,
+            y_max,
+            display_text,
+            color,
+            position,
+            label_layout,
+            max_label_width,
+            font,
+            font_scale,
+            text_line_type,
+            text_thickness,
+        )
+        return
     # get the width and height of the text box
     size = cv2.getTextSize(
         display_text, font, fontScale=font_scale, thickness=text_thickness

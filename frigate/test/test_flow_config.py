@@ -38,6 +38,8 @@ class TestFlowCountingConfig(unittest.TestCase):
                         "anchor": "center",
                         "hysteresis": 0.03,
                         "cooldown": 1.5,
+                        "min_consecutive_frames": 3,
+                        "max_absent_seconds": 1.25,
                     }
                 ],
             }
@@ -50,6 +52,46 @@ class TestFlowCountingConfig(unittest.TestCase):
         self.assertEqual(line.anchor.value, "center")
         self.assertEqual(line.hysteresis, 0.03)
         self.assertEqual(line.cooldown, 1.5)
+        self.assertEqual(line.min_consecutive_frames, 3)
+        self.assertEqual(line.max_absent_seconds, 1.25)
+
+    def test_line_defaults_for_confirmation_and_absence(self):
+        camera = camera_config(
+            flow_counting={
+                "lines": [
+                    {
+                        "name": "entrance",
+                        "coordinates": [[0.1, 0.5], [0.9, 0.5]],
+                    }
+                ]
+            }
+        )
+
+        line = camera.flow_counting.lines[0]
+        self.assertEqual(line.min_consecutive_frames, 2)
+        self.assertEqual(line.max_absent_seconds, 2.0)
+
+    def test_invalid_confirmation_and_absence_values_are_rejected(self):
+        invalid_values = [
+            {"min_consecutive_frames": 0},
+            {"min_consecutive_frames": 1.5},
+            {"min_consecutive_frames": "not-a-number"},
+            {"max_absent_seconds": -0.1},
+            {"max_absent_seconds": float("nan")},
+            {"max_absent_seconds": float("inf")},
+            {"max_absent_seconds": float("-inf")},
+        ]
+
+        for overrides in invalid_values:
+            with self.subTest(overrides=overrides):
+                line = {
+                    "name": "entrance",
+                    "coordinates": [[0.1, 0.5], [0.9, 0.5]],
+                    **overrides,
+                }
+
+                with self.assertRaises(ValidationError):
+                    camera_config(flow_counting={"lines": [line]})
 
     def test_wrong_endpoint_count_is_rejected(self):
         with self.assertRaises(ValidationError):

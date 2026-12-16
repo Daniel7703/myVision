@@ -36,6 +36,8 @@ type FlowLine = {
   anchor: "bottom_center" | "center";
   hysteresis: number;
   cooldown: number;
+  min_consecutive_frames: number;
+  max_absent_seconds: number;
 };
 
 const COLORS = [
@@ -60,6 +62,8 @@ function defaultLine(index: number): FlowLine {
     anchor: "bottom_center",
     hysteresis: 0.02,
     cooldown: 2,
+    min_consecutive_frames: 2,
+    max_absent_seconds: 2,
   };
 }
 
@@ -138,24 +142,29 @@ export function FlowLinesField(props: FieldProps) {
 
   const polygons = useMemo<Polygon[]>(
     () =>
-      lines.map((line, index) => ({
-        typeIndex: index,
-        camera,
-        name: line.name || `line_${index + 1}`,
-        type: "zone",
-        objects: normalizeLabelList(line.labels),
-        points: interpolatePoints(
+      lines.map((line, index) => {
+        const points = interpolatePoints(
           line.coordinates ?? [],
           1,
           1,
           canvasWidth,
           canvasHeight,
-        ),
-        distances: [],
-        isFinished: (line.coordinates ?? []).length === 2,
-        color: COLORS[index % COLORS.length],
-        enabled: line.enabled,
-      })),
+        );
+
+        return {
+          typeIndex: index,
+          camera,
+          name: line.name || `line_${index + 1}`,
+          type: "zone",
+          objects: normalizeLabelList(line.labels),
+          points,
+          pointsOrder: points.map((_, pointIndex) => pointIndex),
+          distances: [],
+          isFinished: (line.coordinates ?? []).length === 2,
+          color: COLORS[index % COLORS.length],
+          enabled: line.enabled,
+        };
+      }),
     [lines, camera, canvasWidth, canvasHeight],
   );
 
@@ -390,6 +399,51 @@ export function FlowLinesField(props: FieldProps) {
                       onChange={(e) =>
                         updateLine(clampedIndex, {
                           cooldown: Math.max(0, Number(e.target.value)),
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor={`${idSchema?.$id}-min-consecutive-frames`}>
+                      {t("configForm.flowCounting.minConsecutiveFrames")}
+                    </Label>
+                    <Input
+                      id={`${idSchema?.$id}-min-consecutive-frames`}
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={activeLine.min_consecutive_frames ?? 2}
+                      disabled={locked}
+                      onChange={(e) =>
+                        updateLine(clampedIndex, {
+                          min_consecutive_frames: Math.max(
+                            1,
+                            Math.round(Number(e.target.value) || 1),
+                          ),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor={`${idSchema?.$id}-max-absent-seconds`}>
+                      {t("configForm.flowCounting.maxAbsentSeconds")}
+                    </Label>
+                    <Input
+                      id={`${idSchema?.$id}-max-absent-seconds`}
+                      type="number"
+                      min={0}
+                      step={0.1}
+                      value={activeLine.max_absent_seconds ?? 2}
+                      disabled={locked}
+                      onChange={(e) =>
+                        updateLine(clampedIndex, {
+                          max_absent_seconds: Math.max(
+                            0,
+                            Number(e.target.value) || 0,
+                          ),
                         })
                       }
                     />

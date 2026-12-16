@@ -1,4 +1,51 @@
 {
+    "detectionEvaluation": {
+      "title": "Offline detection evaluation",
+      "description": "Evaluate standardized detection predictions against a YOLO or COCO ground truth dataset. No model inference is run.",
+      "format": "Dataset format",
+      "formatYolo": "YOLO",
+      "formatCoco": "COCO",
+      "formatHintYolo": "Upload a ZIP of images, a ZIP of YOLO .txt labels with matching relative paths, and classes.txt.",
+      "formatHintCoco": "Upload a ZIP of images and a COCO annotations JSON file with file_name paths relative to the images archive.",
+      "imagesArchive": "Images archive (.zip)",
+      "labelsArchive": "Labels archive (.zip)",
+      "classesFile": "Classes file (classes.txt)",
+      "annotationsFile": "COCO annotations (.json)",
+      "predictionsFile": "Predictions (.json)",
+      "predictionsHint": "A JSON list of {\"image\": \"relative/path.jpg\", \"predictions\": [{\"label\": \"person\", \"score\": 0.9, \"box\": [x1, y1, x2, y2]}]}.",
+      "confidenceThreshold": "Confidence threshold",
+      "iouThreshold": "IoU threshold",
+      "generateOverlays": "Generate overlay images",
+      "generateOverlaysHint": "Render prediction and ground truth comparisons for every evaluated image.",
+      "run": "Run evaluation",
+      "running": "Evaluating...",
+      "errorTitle": "Evaluation failed",
+      "resultsTitle": "Evaluation results",
+      "groundTruths": "Ground truths",
+      "predictionsEvaluated": "Predictions evaluated",
+      "micro": "Micro",
+      "macro": "Macro",
+      "precision": "Precision",
+      "recall": "Recall",
+      "f1": "F1",
+      "map50": "mAP@0.5",
+      "map75": "mAP@0.75",
+      "map5095": "mAP@0.5:0.95",
+      "perClass": "Per-class metrics",
+      "label": "Class",
+      "tp": "TP",
+      "fp": "FP",
+      "fn": "FN",
+      "ap50": "AP@0.5",
+      "ap5095": "AP@0.5:0.95",
+      "sizeBuckets": "Size buckets",
+      "bucket": "Size",
+      "confusionMatrix": "Confusion matrix",
+      "confusions": "Cross-class matches",
+      "overlays": "Overlay images",
+      "downloadJson": "Download report.json",
+      "downloadMarkdown": "Download report.md"
+    },
   "analyticsPreview": {
     "show": "Preview the report",
     "desc": "myVision sends this report once a day while sharing is on. It never includes camera names, zones, labels, or addresses.",
@@ -18,6 +65,7 @@
     "cameraConfig": "Camera Configuration - myVision",
     "frigatePlus": "myVision+ Settings - myVision",
     "detectorsAndModel": "Detectors and model - myVision",
+    "detectionEvaluation": "Detection evaluation - myVision",
     "notifications": "Notification Settings - myVision",
     "maintenance": "Maintenance - myVision",
     "profiles": "Profiles - myVision"
@@ -84,6 +132,7 @@
     "systemBirdseye": "Birdseye",
     "systemFfmpeg": "FFmpeg",
     "systemDetectorsAndModel": "Detection models",
+    "systemDetectionEvaluation": "Detection evaluation",
     "systemMqtt": "MQTT",
     "systemGo2rtcStreams": "go2rtc streams",
     "integrationSemanticSearch": "Semantic search",
@@ -1133,6 +1182,11 @@
           "mustBeGreaterOrEqualZero": "Loitering time must be greater than or equal to 0."
         }
       },
+      "anchors": {
+        "error": {
+          "mustHaveAtLeastOneAnchor": "Select at least one anchor point."
+        }
+      },
       "speed": {
         "error": {
           "mustBeGreaterOrEqualTo": "Speed threshold must greater than or equal to 0.1."
@@ -1200,6 +1254,23 @@
         "desc": "List of objects that apply to this zone."
       },
       "allObjects": "All Objects",
+      "anchors": {
+        "title": "Anchor Points",
+        "description": "Points on the object's bounding box used to determine whether the object is in the zone. When multiple anchors are selected, any anchor or all anchors can satisfy the zone, depending on the setting below.",
+        "options": {
+          "bottom_center": "Bottom center",
+          "center": "Center",
+          "top_center": "Top center",
+          "bottom_left": "Bottom left",
+          "bottom_right": "Bottom right",
+          "top_left": "Top left",
+          "top_right": "Top right"
+        }
+      },
+      "requireAllAnchors": {
+        "title": "Require All Anchors",
+        "description": "Require every selected anchor point to be inside the zone. When disabled, any selected anchor point inside the zone is sufficient."
+      },
       "speedEstimation": {
         "title": "Speed Estimation",
         "desc": "Enable speed estimation for objects in this zone. The zone must have exactly 4 points.",
@@ -1336,6 +1407,14 @@
         "label": "Object Bounding Box Colors",
         "info": "<li>At startup, different colors will be assigned to each object label</li><li>A dark blue thin line indicates that object is not detected at this current point in time</li><li>A gray thin line indicates that object is detected as being stationary</li><li>A thick line indicates that object is the subject of autotracking (when enabled)</li>"
       }
+    },
+    "speed": {
+      "title": "Speed",
+      "desc": "Show estimated movement speed on object labels"
+    },
+    "area": {
+      "title": "Bounding box area (pixels)",
+      "desc": "Show bounding box area in pixels on object labels"
     },
     "timestamp": {
       "title": "Timestamp",
@@ -2187,6 +2266,8 @@
       "anchorCenter": "Center of the box",
       "hysteresis": "Hysteresis",
       "cooldown": "Cooldown (seconds)",
+      "minConsecutiveFrames": "Consecutive frames to confirm",
+      "maxAbsentSeconds": "Missing timeout (seconds)",
       "canvasHint": "Click the image to place the two endpoints, then drag them to adjust the line. The green arrow marks the forward direction."
     },
     "advancedSettingsCount": "Advanced Settings ({{count}})",

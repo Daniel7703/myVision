@@ -612,6 +612,105 @@ class TestCollectHostDetections(unittest.TestCase):
 
         self.assertEqual(detections, [])
 
+    def test_nms_keeps_boxes_at_exact_threshold_and_suppresses_above(self) -> None:
+        exact_threshold = self._output(
+            [0, 0.9, 0.1, 0.1, 0.2, 0.2],
+            [0, 0.8, 0.1, 0.1, 0.2, 0.3],
+        )
+        above_threshold = self._output(
+            [0, 0.9, 0.1, 0.1, 0.2, 0.2],
+            [0, 0.8, 0.1, 0.1, 0.2, 0.25],
+        )
+
+        kept = collect_host_detections(
+            [((0, 0, 1000, 1000), exact_threshold)],
+            self.model,
+            1000,
+            1000,
+            500,
+            500,
+            ("person",),
+            {},
+        )
+        suppressed = collect_host_detections(
+            [((0, 0, 1000, 1000), above_threshold)],
+            self.model,
+            1000,
+            1000,
+            500,
+            500,
+            ("person",),
+            {},
+        )
+        custom_threshold = collect_host_detections(
+            [((0, 0, 1000, 1000), exact_threshold)],
+            self.model,
+            1000,
+            1000,
+            500,
+            500,
+            ("person",),
+            {},
+            iou_threshold=0.49,
+        )
+
+        self.assertEqual(len(kept), 2)
+        self.assertAlmostEqual(kept[0].confidence, 0.9, places=5)
+        self.assertAlmostEqual(kept[1].confidence, 0.8, places=5)
+        self.assertEqual(len(suppressed), 1)
+        self.assertAlmostEqual(suppressed[0].confidence, 0.9, places=5)
+        self.assertEqual(len(custom_threshold), 1)
+        self.assertAlmostEqual(custom_threshold[0].confidence, 0.9, places=5)
+
+    def test_nms_is_deterministic_across_tiles(self) -> None:
+        first_tile = self._output(
+            [0, 0.8, 0.1, 0.1, 0.2, 0.2],
+            [0, 0.8, 0.2, 0.1, 0.3, 0.2],
+        )
+        second_tile = self._output(
+            [0, 0.8, 0.1, 0.1, 0.2, 0.2],
+            [2, 0.8, 0.1, 0.1, 0.2, 0.2],
+        )
+        tile_outputs = [
+            ((0, 0, 1000, 1000), first_tile),
+            ((0, 0, 1000, 1000), second_tile),
+        ]
+
+        first = collect_host_detections(
+            tile_outputs,
+            self.model,
+            1000,
+            1000,
+            500,
+            500,
+            ("person", "car"),
+            {},
+        )
+        second = collect_host_detections(
+            tile_outputs,
+            self.model,
+            1000,
+            1000,
+            500,
+            500,
+            ("person", "car"),
+            {},
+        )
+
+        self.assertEqual(first, second)
+        self.assertEqual(
+            [(detection.label, detection.box) for detection in first],
+            [
+                ("car", (100, 100, 200, 200)),
+                ("person", (100, 100, 200, 200)),
+                ("person", (100, 200, 200, 300)),
+            ],
+        )
+        self.assertEqual(
+            [detection.detection_index for detection in first],
+            [0, 1, 2],
+        )
+
 
 class TestDetectHostsOnDemand(unittest.TestCase):
     def setUp(self) -> None:

@@ -368,6 +368,8 @@ async def mjpeg_feed(
 ):
     draw_options = {
         "bounding_boxes": params.bbox,
+        "speed": params.speed,
+        "area": params.area,
         "timestamp": params.timestamp,
         "zones": params.zones,
         "mask": params.mask,
@@ -469,6 +471,8 @@ async def latest_frame(
     frame_processor: TrackedObjectProcessor = request.app.detected_frames_processor
     draw_options = {
         "bounding_boxes": params.bbox,
+        "speed": params.speed,
+        "area": params.area,
         "timestamp": params.timestamp,
         "zones": params.zones,
         "mask": params.mask,

@@ -276,6 +276,14 @@
             "cooldown": {
                 "label": "冷却时间（秒）",
                 "description": "同一目标在同一条计数线上两次计数之间的最小秒数。用于抑制快速往返穿越。"
+            },
+            "min_consecutive_frames": {
+                "label": "最少连续帧数",
+                "description": "目标在新侧连续被跟踪到指定帧数后，才确认一次跨线。"
+            },
+            "max_absent_seconds": {
+                "label": "最大缺失秒数",
+                "description": "跟踪目标暂时缺失时保留跨线状态的秒数。设为 0 时，缺失一帧后立即清理状态。"
             }
         },
         "retention_days": {
@@ -1147,6 +1155,14 @@
         "objects": {
             "label": "触发目标",
             "description": "可以触发此区域的目标类型列表（来自标签映射）。可以是字符串或字符串列表。如果为空，则考虑所有目标。"
+        },
+        "anchors": {
+            "label": "锚点",
+            "description": "用于判断区域存在的目标框锚点。默认使用 bottom_center，与原底边中心判定行为一致。"
+        },
+        "require_all_anchors": {
+            "label": "需要全部锚点",
+            "description": "要求所有所选锚点都位于区域内。关闭时，任一所选锚点位于区域内即视为存在。"
         }
     },
     "enabled_in_config": {

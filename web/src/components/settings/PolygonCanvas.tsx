@@ -306,6 +306,10 @@ export function PolygonCanvas({
       return;
     }
 
+    if (lineMode) {
+      return;
+    }
+
     const updatedPolygons = [...polygons];
     const activePolygon = updatedPolygons[activePolygonIndex];
 
@@ -321,7 +325,7 @@ export function PolygonCanvas({
       };
       setPolygons(updatedPolygons);
     }
-  }, [activePolygonIndex, polygons, setPolygons]);
+  }, [activePolygonIndex, lineMode, polygons, setPolygons]);
 
   if (!isLoaded) {
     return <ActivityIndicator />;

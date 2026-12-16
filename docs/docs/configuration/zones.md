@@ -7,7 +7,7 @@ import ConfigTabs from "@site/src/components/ConfigTabs";
 import TabItem from "@theme/TabItem";
 import NavPath from "@site/src/components/NavPath";
 
-Zones allow you to define a specific area of the frame and apply additional filters for object types so you can determine whether or not an object is within a particular area. Presence in a zone is evaluated based on the bottom center of the bounding box for the object. It does not matter how much of the bounding box overlaps with the zone.
+Zones allow you to define a specific area of the frame and apply additional filters for object types so you can determine whether or not an object is within a particular area. By default, presence in a zone is evaluated based on the bottom center of the bounding box for the object. It does not matter how much of the bounding box overlaps with the zone. The anchor points used for this test can be customized as described in [Zone Anchors](#zone-anchors).
 
 For example, the cat in this image is currently in Zone 1, but **not** Zone 2.
 ![bottom center](/img/bottom-center.jpg)
@@ -28,7 +28,7 @@ During testing, enable the Zones option for the [Debug view](/usage/live#the-sin
 1. Navigate to <NavPath path="Settings > Camera configuration > Masks / Zones" /> and select the desired camera.
 2. Under the **Zones** section, click the plus icon to add a new zone.
 3. Click on the camera's latest image to create the points for the zone boundary. Click the first point again to close the polygon.
-4. Configure zone options such as **Name**, **Objects**, **Loitering Time**, and **Inertia** in the zone editor.
+4. Configure zone options such as **Name**, **Objects**, **Anchor Points**, **Require All Anchors**, **Loitering Time**, and **Inertia** in the zone editor.
 5. Press **Save** when finished.
 
 </TabItem>
@@ -47,6 +47,51 @@ cameras:
 
 </TabItem>
 </ConfigTabs>
+
+### Zone Anchors
+
+Zone presence is tested using one or more anchor points on the object's bounding box. The default is a single `bottom_center` anchor, which preserves the original zone behavior. The following anchor names are supported:
+
+| Anchor          | Bounding box position            |
+| --------------- | -------------------------------- |
+| `bottom_center` | Bottom edge midpoint (default)   |
+| `center`        | Center of the bounding box       |
+| `top_center`    | Top edge midpoint                |
+| `bottom_left`   | Bottom left corner               |
+| `bottom_right`  | Bottom right corner              |
+| `top_left`      | Top left corner                  |
+| `top_right`     | Top right corner                 |
+
+Anchor points are computed from the bounding box coordinates without rounding. A point on the zone boundary counts as inside the zone, matching the existing point-in-polygon behavior.
+
+The `require_all_anchors` option controls how multiple anchors are combined:
+
+- `false` (default): the object is in the zone when any selected anchor is inside or on the boundary of the zone.
+- `true`: the object is in the zone only when every selected anchor is inside or on the boundary of the zone.
+
+The `anchors` list must contain at least one valid anchor name, and duplicate entries are rejected. Unknown anchor names, empty lists, and invalid value types are rejected when the configuration is loaded.
+
+```yaml
+cameras:
+  name_of_your_camera:
+    zones:
+      far_sidewalk:
+        coordinates: 0.1,0.4,0.5,0.4,0.5,0.7,0.1,0.7
+        # Any selected anchor inside the zone counts as present.
+        anchors:
+          - top_center
+          - bottom_center
+        require_all_anchors: false
+      loading_dock:
+        coordinates: 0.2,0.5,0.6,0.5,0.6,0.8,0.2,0.8
+        # Every selected anchor must be inside the zone.
+        anchors:
+          - center
+          - bottom_center
+        require_all_anchors: true
+```
+
+The resulting zone membership drives all existing zone behavior, including `current_zones`, `entered_zones`, loitering, speed zones, zone filters, event and review zone fields, and the debug view occupancy display. Changing anchors does not change zone polygon coordinates, inertia, loitering time, or speed estimation formulas.
 
 ### Restricting alerts and detections to specific zones
 
@@ -335,7 +380,7 @@ ui:
 </TabItem>
 </ConfigTabs>
 
-The average speed of your object as it moved through your zone is saved in Frigate's database and can be seen in the UI in the Tracked Object Details pane in Explore. Current estimated speed can also be seen on the debug view as the third value in the object label (see the caveats below). Current estimated speed, average estimated speed, and velocity angle (the angle of the direction the object is moving relative to the frame) of tracked objects is also sent through the `events` MQTT topic. See the [MQTT docs](../integrations/mqtt.md#frigateevents).
+The average speed of your object as it moved through your zone is saved in Frigate's database and can be seen in the UI in the Tracked Object Details pane in Explore. Current estimated speed can also be seen on the debug view as the third value in the object label when the **Speed** debug option is enabled (it is enabled by default; see the caveats below). Current estimated speed, average estimated speed, and velocity angle (the angle of the direction the object is moving relative to the frame) of tracked objects is also sent through the `events` MQTT topic. See the [MQTT docs](../integrations/mqtt.md#frigateevents).
 
 These speed values are output as a number in miles per hour (mph) or kilometers per hour (kph). For miles per hour, set `unit_system` to `imperial`. For kilometers per hour, set `unit_system` to `metric`.
 
