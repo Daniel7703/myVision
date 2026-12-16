@@ -21,6 +21,7 @@ type VirtualizedMotionSegmentsProps = {
   minimapEndTime?: number;
   contentRef: React.RefObject<HTMLDivElement | null>;
   setHandlebarTime?: React.Dispatch<React.SetStateAction<number>>;
+  onEventClick?: (timestamp: number, reviewId?: string) => void;
   dense: boolean;
   motionOnly: boolean;
   getMotionSegmentValue: (timestamp: number) => number;
@@ -55,6 +56,7 @@ export const VirtualizedMotionSegments = forwardRef<
       minimapStartTime,
       minimapEndTime,
       setHandlebarTime,
+      onEventClick,
       dense,
       motionOnly,
       getMotionSegmentValue,
@@ -209,6 +211,7 @@ export const VirtualizedMotionSegments = forwardRef<
               minimapStartTime={minimapStartTime}
               minimapEndTime={minimapEndTime}
               setHandlebarTime={setHandlebarTime}
+              onEventClick={onEventClick}
               scrollToSegment={scrollToSegment}
               dense={dense}
               alwaysShowMotionLine={alwaysShowMotionLine}
@@ -227,6 +230,7 @@ export const VirtualizedMotionSegments = forwardRef<
         minimapStartTime,
         minimapEndTime,
         setHandlebarTime,
+        onEventClick,
         scrollToSegment,
         dense,
         timestampSpread,

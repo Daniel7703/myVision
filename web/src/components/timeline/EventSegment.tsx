@@ -30,6 +30,7 @@ type EventSegmentProps = {
   severityType: ReviewSeverity;
   contentRef: RefObject<HTMLDivElement | null>;
   setHandlebarTime?: React.Dispatch<React.SetStateAction<number>>;
+  onEventClick?: (timestamp: number, reviewId?: string) => void;
   scrollToSegment: (segmentTime: number, ifNeeded?: boolean) => void;
   dense: boolean;
 };
@@ -45,6 +46,7 @@ export function EventSegment({
   severityType,
   contentRef,
   setHandlebarTime,
+  onEventClick,
   scrollToSegment,
   dense,
 }: EventSegmentProps) {
@@ -187,13 +189,24 @@ export function EventSegment({
         }, 3000);
       }
 
-      if (setHandlebarTime) {
+      if (onEventClick) {
+        onEventClick(
+          segmentEvent?.start_time ?? startTimestamp,
+          segmentEvent?.id,
+        );
+      } else if (setHandlebarTime) {
         setHandlebarTime(startTimestamp);
       }
     }
-    // we know that these deps are correct
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startTimestamp]);
+  }, [
+    contentRef,
+    onEventClick,
+    segmentDuration,
+    segmentEvent,
+    setHandlebarTime,
+    severityType,
+    startTimestamp,
+  ]);
 
   return (
     <div

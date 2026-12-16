@@ -147,6 +147,7 @@ export default function ReviewCard({
   const content = (
     <div
       className="relative flex w-full cursor-pointer flex-col gap-1.5"
+      data-review-id={event.id}
       onClick={onClick}
       onContextMenu={
         isDesktop

@@ -17,7 +17,6 @@ import MotionReviewTimeline from "@/components/timeline/MotionReviewTimeline";
 import DetailStream from "@/components/timeline/DetailStream";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useOverlayState } from "@/hooks/use-overlay-state";
 import { usePersistence } from "@/hooks/use-persistence";
 import { useUserPersistence } from "@/hooks/use-user-persistence";
 import { useResizeObserver } from "@/hooks/resize-observer";
@@ -113,6 +112,7 @@ import {
 import ShareTimestampDialog from "@/components/overlay/ShareTimestampDialog";
 import { shareOrCopy } from "@/utils/browserUtil";
 import { createRecordingReviewUrl } from "@/utils/recordingReviewUrl";
+import type { ReviewSessionUpdate } from "@/utils/reviewSessionState";
 
 const DATA_REFRESH_TIME = 600000; // 10 minutes
 
@@ -212,6 +212,11 @@ type RecordingViewProps = {
   refreshData?: () => void;
   onMotionSearch?: (camera: string) => void;
   initialSelectTarget?: boolean;
+  initialTimelineType?: TimelineType;
+  initialPlaying?: boolean;
+  initialReviewId?: string;
+  navigationSource?: RecordingStartingPoint["navigationSource"];
+  onSessionUpdate?: (update: ReviewSessionUpdate, syncUrl?: boolean) => void;
 };
 export function RecordingView({
   startCamera,
@@ -226,6 +231,11 @@ export function RecordingView({
   refreshData,
   onMotionSearch,
   initialSelectTarget,
+  initialTimelineType,
+  initialPlaying,
+  initialReviewId,
+  navigationSource,
+  onSessionUpdate,
 }: RecordingViewProps) {
   const { t } = useTranslation(["views/events", "components/dialog"]);
   const { data: config } = useSWR<FrigateConfig>("config");
@@ -771,25 +781,28 @@ export function RecordingView({
 
   // timeline
 
-  const [recording] = useOverlayState<RecordingStartingPoint>(
-    "recording",
-    undefined,
-    false,
-  );
-
   const [savedTimelineType, setSavedTimelineType] =
     useUserPersistence<TimelineType>("recordingTimelineType");
-  const [timelineType, setOverlayTimelineType] = useOverlayState<TimelineType>(
-    "timelineType",
-    recording?.timelineType ?? savedTimelineType ?? "timeline",
+  const [timelineType, setTimelineTypeState] = useState<TimelineType>(
+    initialTimelineType ?? savedTimelineType ?? "timeline",
   );
+  const selectedReviewIdRef = useRef<string | undefined>(initialReviewId);
+  const [selectedReviewId, setSelectedReviewId] = useState<string | undefined>(
+    initialReviewId,
+  );
+  const currentTimeRef = useRef<number>(startTime);
+  const manualSeekGuardRef = useRef<{
+    target: number;
+    play: boolean;
+  } | null>(null);
 
   const setTimelineType = useCallback(
-    (value: TimelineType, replace?: boolean) => {
-      setOverlayTimelineType(value, replace);
+    (value: TimelineType, _replace?: boolean) => {
+      setTimelineTypeState(value);
       setSavedTimelineType(value);
+      onSessionUpdate?.({ timelineType: value }, true);
     },
-    [setOverlayTimelineType, setSavedTimelineType],
+    [setSavedTimelineType, onSessionUpdate],
   );
 
   const chunkedTimeRange = useMemo(
@@ -906,6 +919,10 @@ export function RecordingView({
   const [currentTime, setCurrentTime] = useState<number>(startTime);
   const [playerTime, setPlayerTime] = useState(startTime);
 
+  useEffect(() => {
+    currentTimeRef.current = currentTime;
+  }, [currentTime]);
+
   const updateSelectedSegment = useCallback(
     (currentTime: number) => {
       const index = findChunkIndex(chunkedTimeRange, currentTime);
@@ -964,11 +981,32 @@ export function RecordingView({
   }, [selectingRange]);
 
   const manuallySetCurrentTime = useCallback(
-    (time: number, play: boolean = false) => {
+    (time: number, play: boolean = false, reviewId?: string | null) => {
       if (!currentTimeRange) {
         return;
       }
       setCurrentTime(time);
+      currentTimeRef.current = time;
+      manualSeekGuardRef.current = { target: time, play };
+
+      if (reviewId !== undefined) {
+        selectedReviewIdRef.current = reviewId ?? undefined;
+        setSelectedReviewId(reviewId ?? undefined);
+      }
+
+      onSessionUpdate?.(
+        {
+          camera: mainCamera,
+          reviewId:
+            reviewId !== undefined
+              ? reviewId
+              : (selectedReviewIdRef.current ?? null),
+          timestamp: time,
+          playing: play,
+          timelineType,
+        },
+        true,
+      );
 
       if (currentTimeRange.after <= time && currentTimeRange.before >= time) {
         // a source reload mid-seek resumes from playbackStart, so the
@@ -979,8 +1017,69 @@ export function RecordingView({
         updateSelectedSegment(time);
       }
     },
-    [currentTimeRange, updateSelectedSegment],
+    [
+      currentTimeRange,
+      mainCamera,
+      onSessionUpdate,
+      timelineType,
+      updateSelectedSegment,
+    ],
   );
+
+  useEffect(() => {
+    if (!onSessionUpdate) {
+      return;
+    }
+
+    const persist = () => {
+      const guard = manualSeekGuardRef.current;
+      onSessionUpdate(
+        {
+          camera: mainCamera,
+          reviewId: selectedReviewIdRef.current ?? null,
+          timestamp: guard ? guard.target : currentTimeRef.current,
+          playing: guard
+            ? guard.play
+            : (mainControllerRef.current?.isPlaying() ?? false),
+          timelineType,
+        },
+        false,
+      );
+    };
+    const handlePageHide = () => persist();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        persist();
+      }
+    };
+
+    const interval = window.setInterval(persist, 1000);
+    window.addEventListener("pagehide", handlePageHide);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("pagehide", handlePageHide);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [mainCamera, onSessionUpdate, timelineType]);
+
+  const onPlayerTimestamp = useCallback((timestamp: number) => {
+    const guard = manualSeekGuardRef.current;
+    if (guard) {
+      if (Math.abs(timestamp - guard.target) <= 5) {
+        manualSeekGuardRef.current = null;
+      } else {
+        return;
+      }
+    }
+
+    setPlayerTime(timestamp);
+    setCurrentTime(timestamp);
+    currentTimeRef.current = timestamp;
+    Object.values(previewRefs.current ?? {}).forEach((prev) =>
+      prev.scrubToTimestamp(Math.floor(timestamp)),
+    );
+  }, []);
 
   const onClipPrevious = useCallback(
     (diff: number) => {
@@ -1012,13 +1111,13 @@ export function RecordingView({
 
   const handleBack = useCallback(() => {
     // if we came from a direct share link, there is no history to go back to, so navigate to the homepage instead
-    if (recording?.navigationSource === "shared-link") {
+    if (navigationSource === "shared-link") {
       navigate("/");
       return;
     }
 
     navigate(-1);
-  }, [navigate, recording?.navigationSource]);
+  }, [navigate, navigationSource]);
 
   useEffect(() => {
     if (!scrubbing && !selectingRange) {
@@ -1119,9 +1218,22 @@ export function RecordingView({
           height: 0,
         });
         setPlaybackStart(currentTime);
+        manualSeekGuardRef.current = null;
+        selectedReviewIdRef.current = undefined;
+        setSelectedReviewId(undefined);
+        onSessionUpdate?.(
+          {
+            camera: newCam,
+            reviewId: null,
+            timestamp: currentTime,
+            playing: mainControllerRef.current?.isPlaying() ?? false,
+            timelineType,
+          },
+          true,
+        );
       }
     },
-    [currentTime, effectiveCameras],
+    [currentTime, effectiveCameras, onSessionUpdate, timelineType],
   );
 
   // fullscreen
@@ -1285,18 +1397,36 @@ export function RecordingView({
     [visiblePreviewObserver.current],
   );
 
+  const selectedReviewItem = useMemo(
+    () =>
+      selectedReviewId
+        ? mainCameraReviewItems.find((rev) => rev.id === selectedReviewId)
+        : undefined,
+    [mainCameraReviewItems, selectedReviewId],
+  );
   const activeReviewItem = useMemo(() => {
     if (!config?.cameras?.[mainCamera]?.review.genai?.enabled_in_config) {
       return undefined;
     }
 
+    if (selectedReviewItem) {
+      return selectedReviewItem;
+    }
+
     return mainCameraReviewItems.find(
       (rev) =>
-        rev.start_time - REVIEW_PADDING < currentTime &&
+        rev.start_time - REVIEW_PADDING <= currentTime &&
         rev.end_time &&
-        currentTime < rev.end_time + REVIEW_PADDING,
+        currentTime <= rev.end_time + REVIEW_PADDING,
     );
-  }, [config, currentTime, mainCameraReviewItems, mainCamera]);
+  }, [
+    config,
+    currentTime,
+    mainCameraReviewItems,
+    mainCamera,
+    selectedReviewItem,
+  ]);
+  const focusedReviewItem = selectedReviewItem ?? activeReviewItem;
   const onAnalysisOpen = useCallback(
     (open: boolean) => {
       if (open) {
@@ -1631,17 +1761,12 @@ export function RecordingView({
                   timeRange={currentTimeRange}
                   cameraPreviews={allPreviews ?? []}
                   startTimestamp={playbackStart}
+                  initialPlaying={initialPlaying}
                   hotKeys={
                     exportMode != "select" && debugReplayMode != "select"
                   }
                   fullscreen={fullscreen}
-                  onTimestampUpdate={(timestamp) => {
-                    setPlayerTime(timestamp);
-                    setCurrentTime(timestamp);
-                    Object.values(previewRefs.current ?? {}).forEach((prev) =>
-                      prev.scrubToTimestamp(Math.floor(timestamp)),
-                    );
-                  }}
+                  onTimestampUpdate={onPlayerTimestamp}
                   onClipEnded={onClipEnded}
                   onClipPrevious={onClipPrevious}
                   onSeekToTime={manuallySetCurrentTime}
@@ -1768,7 +1893,8 @@ export function RecordingView({
             }
             timeRange={timeRange}
             mainCameraReviewItems={mainCameraReviewItems}
-            activeReviewItem={activeReviewItem}
+            activeReviewItem={focusedReviewItem}
+            selectedReviewId={selectedReviewId}
             currentTime={currentTime}
             exportRange={
               exportMode == "timeline" || exportMode == "timeline_multi"
@@ -1802,11 +1928,16 @@ type TimelineProps = {
   timeRange: TimeRange;
   mainCameraReviewItems: ReviewSegment[];
   activeReviewItem?: ReviewSegment;
+  selectedReviewId?: string;
   currentTime: number;
   exportRange?: TimeRange;
   isPlaying?: boolean;
   setCurrentTime: React.Dispatch<React.SetStateAction<number>>;
-  manuallySetCurrentTime: (time: number, force: boolean) => void;
+  manuallySetCurrentTime: (
+    time: number,
+    force?: boolean,
+    reviewId?: string | null,
+  ) => void;
   setScrubbing: React.Dispatch<React.SetStateAction<boolean>>;
   setExportRange: React.Dispatch<React.SetStateAction<TimeRange | undefined>>;
   onAnalysisOpen: (open: boolean) => void;
@@ -1819,6 +1950,7 @@ function Timeline({
   timeRange,
   mainCameraReviewItems,
   activeReviewItem,
+  selectedReviewId,
   currentTime,
   exportRange,
   isPlaying,
@@ -2005,6 +2137,9 @@ function Timeline({
             <div className="relative h-full min-w-0 flex-1">
               <MotionReviewTimeline
                 timelineRef={selectedTimelineRef}
+                onEventClick={(timestamp, reviewId) =>
+                  manuallySetCurrentTime(timestamp, true, reviewId)
+                }
                 segmentDuration={zoomSettings.segmentDuration}
                 timestampSpread={zoomSettings.timestampSpread}
                 timelineStart={timeRange.before}
@@ -2052,11 +2187,24 @@ function Timeline({
       ) : timelineType == "detail" ? (
         <DetailStream
           currentTime={currentTime}
-          onSeek={(timestamp, play) =>
-            manuallySetCurrentTime(timestamp, play ?? true)
-          }
+          onSeek={(timestamp, play, reviewId) => {
+            const matchedReview = reviewId
+              ? undefined
+              : mainCameraReviewItems.find(
+                  (review) =>
+                    review.start_time - REVIEW_PADDING <= timestamp &&
+                    timestamp <=
+                      (review.end_time ?? review.start_time) + REVIEW_PADDING,
+                );
+            manuallySetCurrentTime(
+              timestamp,
+              play ?? true,
+              reviewId ?? matchedReview?.id,
+            );
+          }}
           reviewItems={mainCameraReviewItems}
           isPlaying={isPlaying}
+          selectedReviewId={selectedReviewId}
         />
       ) : (
         <div className="scrollbar-container h-full overflow-auto bg-secondary">
@@ -2085,6 +2233,7 @@ function Timeline({
                       manuallySetCurrentTime(
                         review.start_time - REVIEW_PADDING,
                         true,
+                        review.id,
                       );
                     }}
                   />

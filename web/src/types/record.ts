@@ -42,6 +42,7 @@ export type RecordingStartingPoint = {
   timelineType?: TimelineType;
   navigationSource?: "shared-link";
   selectTarget?: boolean;
+  reviewId?: string;
 };
 
 export type RecordingPlayerError = "stalled" | "startup";

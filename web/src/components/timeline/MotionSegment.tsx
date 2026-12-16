@@ -25,6 +25,7 @@ type MotionSegmentProps = {
   minimapStartTime?: number;
   minimapEndTime?: number;
   setHandlebarTime?: React.Dispatch<React.SetStateAction<number>>;
+  onEventClick?: (timestamp: number, reviewId?: string) => void;
   scrollToSegment: (segmentTime: number, ifNeeded?: boolean) => void;
   dense: boolean;
   alwaysShowMotionLine?: boolean;
@@ -46,13 +47,14 @@ export function MotionSegment({
   minimapStartTime,
   minimapEndTime,
   setHandlebarTime,
+  onEventClick,
   scrollToSegment,
   dense,
   alwaysShowMotionLine = false,
 }: MotionSegmentProps) {
   const { t } = useTranslation("views/events");
   const severityType = "all";
-  const { getSeverity, getReviewed, displaySeverityType } =
+  const { getSeverity, getReviewed, displaySeverityType, getEvent } =
     useEventSegmentUtils(segmentDuration, events, severityType);
 
   const { interpolateMotionAudioData } = useMotionSegmentUtils(
@@ -175,10 +177,13 @@ export function MotionSegment({
   };
 
   const segmentClick = useCallback(() => {
-    if (setHandlebarTime) {
+    if (onEventClick) {
+      const event = getEvent(segmentTime);
+      onEventClick(event?.start_time ?? segmentTime, event?.id);
+    } else if (setHandlebarTime) {
       setHandlebarTime(segmentTime);
     }
-  }, [segmentTime, setHandlebarTime]);
+  }, [getEvent, onEventClick, segmentTime, setHandlebarTime]);
 
   return (
     <>
@@ -189,6 +194,7 @@ export function MotionSegment({
         <div
           key={segmentKey}
           data-segment-id={segmentTime}
+          data-event-id={getEvent(segmentTime)?.id}
           className={cn(
             "segment",
             {

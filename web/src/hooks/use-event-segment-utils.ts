@@ -182,7 +182,7 @@ export const useEventSegmentUtils = (
         return (
           time >= getSegmentStart(event.start_time) &&
           time < getSegmentEnd(event.end_time) &&
-          event.severity == severityType
+          (severityType === "all" || event.severity == severityType)
         );
       });
 
@@ -197,7 +197,7 @@ export const useEventSegmentUtils = (
         return (
           time >= getSegmentStart(event.start_time) &&
           time < getSegmentEnd(event.end_time) &&
-          event.severity == severityType
+          (severityType === "all" || event.severity == severityType)
         );
       });
 

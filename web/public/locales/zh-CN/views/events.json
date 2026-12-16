@@ -26,7 +26,9 @@
   "events": {
     "label": "事件",
     "aria": "选择事件",
-    "noFoundForTimePeriod": "未找到该时间段的事件。"
+    "noFoundForTimePeriod": "未找到该时间段的事件。",
+    "noAvailableCameras": "没有可用于核查的摄像头。",
+    "invalidReviewSession": "已选择的核查事件不存在或无权访问。"
   },
   "documentTitle": "核查 - myVision",
   "recordings": {

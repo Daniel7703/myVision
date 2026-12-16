@@ -44,13 +44,15 @@ type DetailStreamProps = {
   reviewItems?: ReviewSegment[];
   currentTime: number;
   isPlaying?: boolean;
-  onSeek: (timestamp: number, play?: boolean) => void;
+  selectedReviewId?: string;
+  onSeek: (timestamp: number, play?: boolean, reviewId?: string) => void;
 };
 
 export default function DetailStream({
   reviewItems,
   currentTime,
   isPlaying = false,
+  selectedReviewId,
   onSeek,
 }: DetailStreamProps) {
   const { data: config } = useSWR<FrigateConfig>("config");
@@ -77,12 +79,13 @@ export default function DetailStream({
   // When the settings panel opens, pin to the nearest review with detections
   // so the user can visually align the bounding box using the offset slider
   const pinnedDetectTimestampRef = useRef<number | null>(null);
+  const pinnedReviewIdRef = useRef<string | undefined>(undefined);
   const wasControlsExpandedRef = useRef(false);
   const selectedBeforeExpandRef = useRef<string[]>([]);
 
   const onSeekCheckPlaying = useCallback(
-    (timestamp: number) => {
-      onSeek(timestamp, isPlaying);
+    (timestamp: number, _play?: boolean, reviewId?: string) => {
+      onSeek(timestamp, isPlaying, reviewId);
     },
     [onSeek, isPlaying],
   );
@@ -117,12 +120,14 @@ export default function DetailStream({
         // lifecycle event and would fail the bounding-box TOLERANCE check.
         const detectTimestamp = parseFloat(detectionId);
         pinnedDetectTimestampRef.current = detectTimestamp;
+        pinnedReviewIdRef.current = nearest.id;
         const recordTime = detectTimestamp + annotationOffset / 1000;
-        onSeek(recordTime, false);
+        onSeek(recordTime, false, nearest.id);
       }
     }
     if (!controlsExpanded && wasControlsExpandedRef.current) {
       pinnedDetectTimestampRef.current = null;
+      pinnedReviewIdRef.current = undefined;
       setSelectedObjectIds(selectedBeforeExpandRef.current);
     }
     wasControlsExpandedRef.current = controlsExpanded;
@@ -140,7 +145,7 @@ export default function DetailStream({
     (newOffset: number) => {
       const pinned = pinnedDetectTimestampRef.current;
       if (!controlsExpanded || pinned == null) return;
-      onSeek(pinned + newOffset / 1000, false);
+      onSeek(pinned + newOffset / 1000, false, pinnedReviewIdRef.current);
     },
     [controlsExpanded, onSeek],
   );
@@ -151,6 +156,22 @@ export default function DetailStream({
   // away instead of waiting for a future effectiveTime change.
   useEffect(() => {
     if (!reviewItems || reviewItems.length === 0) return;
+
+    if (selectedReviewId) {
+      const selectedId = `review-${selectedReviewId}`;
+      if (
+        reviewItems.some(
+          (r) =>
+            `review-${r.id ?? r.start_time ?? Math.floor(r.start_time ?? 0)}` ===
+            selectedId,
+        )
+      ) {
+        if (activeReviewId !== selectedId) {
+          setActiveReviewId(selectedId);
+        }
+        return;
+      }
+    }
 
     // an id left over from another camera's items counts as unset
     if (
@@ -187,7 +208,7 @@ export default function DetailStream({
         `review-${target.id ?? target.start_time ?? Math.floor(start)}`,
       );
     }
-  }, [reviewItems, activeReviewId, effectiveTime]);
+  }, [reviewItems, activeReviewId, effectiveTime, selectedReviewId]);
 
   // Initial scroll to active review (runs immediately when user selects, not during playback)
   useEffect(() => {
@@ -387,7 +408,7 @@ type ReviewGroupProps = {
   review: ReviewSegment;
   id: string;
   config: FrigateConfig;
-  onSeek: (timestamp: number, play?: boolean) => void;
+  onSeek: (timestamp: number, play?: boolean, reviewId?: string) => void;
   isActive?: boolean;
   onActivate?: () => void;
   onOpenUpload?: (e: Event) => void;
@@ -413,6 +434,12 @@ function ReviewGroup({
   const start = review.start_time ?? 0;
   // review.start_time is in detect time, convert to record for seeking
   const startRecord = start + annotationOffset / 1000;
+  const seekInReview = useCallback(
+    (timestamp: number, play?: boolean) => {
+      onSeek(timestamp, play, review.id);
+    },
+    [onSeek, review.id],
+  );
 
   // Auto-expand when this review becomes active and alwaysExpandActive is enabled
   useEffect(() => {
@@ -500,7 +527,7 @@ function ReviewGroup({
         )}
         onClick={() => {
           onActivate?.();
-          onSeek(startRecord);
+          seekInReview(startRecord);
         }}
       >
         <div className="ml-4 mr-2 mt-1.5 flex flex-row items-start">
@@ -543,7 +570,7 @@ function ReviewGroup({
                     review={review}
                     onOpen={(open) => {
                       if (open) {
-                        onSeek(review.start_time, false);
+                        seekInReview(review.start_time, false);
                       }
                     }}
                   >
@@ -559,7 +586,7 @@ function ReviewGroup({
                     review={review}
                     onOpen={(open) => {
                       if (open) {
-                        onSeek(review.start_time, false);
+                        seekInReview(review.start_time, false);
                       }
                     }}
                   >
@@ -586,6 +613,7 @@ function ReviewGroup({
               e.stopPropagation();
               setOpen((v) => !v);
             }}
+            data-review-toggle={review.id}
             className="inline-flex items-center justify-center self-center rounded p-1 hover:bg-secondary/10"
           >
             {open ? (
@@ -614,7 +642,7 @@ function ReviewGroup({
                     review={review}
                     effectiveTime={effectiveTime}
                     annotationOffset={annotationOffset}
-                    onSeek={onSeek}
+                    onSeek={seekInReview}
                     onOpenUpload={onOpenUpload}
                   />
                 </div>

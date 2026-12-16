@@ -29,6 +29,7 @@ export type MotionReviewTimelineProps = {
   showHandlebar?: boolean;
   handlebarTime?: number;
   setHandlebarTime?: React.Dispatch<React.SetStateAction<number>>;
+  onEventClick?: (timestamp: number, reviewId?: string) => void;
   onlyInitialHandlebarScroll?: boolean;
   motionOnly?: boolean;
   showMinimap?: boolean;
@@ -64,6 +65,7 @@ export function MotionReviewTimeline({
   showHandlebar = false,
   handlebarTime,
   setHandlebarTime,
+  onEventClick,
   onlyInitialHandlebarScroll = false,
   motionOnly = false,
   showMinimap = false,
@@ -253,6 +255,7 @@ export function MotionReviewTimeline({
         minimapEndTime={minimapEndTime}
         contentRef={contentRef}
         setHandlebarTime={setHandlebarTime}
+        onEventClick={onEventClick}
         dense={dense}
         motionOnly={motionOnly}
         getMotionSegmentValue={getMotionSegmentValue}

@@ -65,6 +65,7 @@ type DynamicVideoPlayerProps = {
   timeRange: TimeRange;
   cameraPreviews: Preview[];
   startTimestamp?: number;
+  initialPlaying?: boolean;
   isScrubbing: boolean;
   hotKeys: boolean;
   supportsFullscreen: boolean;
@@ -91,6 +92,7 @@ export default function DynamicVideoPlayer({
   timeRange,
   cameraPreviews,
   startTimestamp,
+  initialPlaying,
   isScrubbing,
   hotKeys,
   supportsFullscreen,
@@ -111,6 +113,7 @@ export default function DynamicVideoPlayer({
   const { t } = useTranslation(["components/player", "views/live"]);
   const apiHost = useApiHost();
   const { data: config } = useSWR<FrigateConfig>("config");
+  const hasLoadedOnceRef = useRef(false);
 
   // for detail stream context in History
   const {
@@ -303,6 +306,8 @@ export default function DynamicVideoPlayer({
     governorRef.current?.sourceLoadEnded();
 
     const anchor = sourceAnchorRef.current;
+    const firstLoad = !hasLoadedOnceRef.current;
+    hasLoadedOnceRef.current = true;
 
     if (!controller || !anchor) {
       return;
@@ -317,8 +322,11 @@ export default function DynamicVideoPlayer({
     // while the handlebar is down only position the hidden player, never
     // start it: a mid-drag chunk prefetch can audibly blip before
     // onPlaying pauses it. The release seek starts playback
-    controller.seekToTimestamp(anchor, !isScrubbing);
-  }, [controller, sourceTimeRange, isScrubbing]);
+    controller.seekToTimestamp(
+      anchor,
+      !isScrubbing && (!firstLoad || initialPlaying !== false),
+    );
+  }, [controller, sourceTimeRange, isScrubbing, initialPlaying]);
 
   // the range the controller's playback model was last built for; while
   // a chunk change awaits its coverage, the outgoing source reports
