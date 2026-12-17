@@ -127,25 +127,72 @@ const review: SectionConfigOverrides = {
       const fastTriage = (
         formData as {
           genai?: {
-            fast_triage?: {
-              model_timeout?: unknown;
-              total_budget?: unknown;
-            };
+            fast_triage?: Record<string, unknown>;
           };
         }
       )?.genai?.fast_triage;
 
-      if (
-        typeof fastTriage?.model_timeout === "number" &&
-        typeof fastTriage?.total_budget === "number" &&
-        fastTriage.total_budget <= fastTriage.model_timeout
-      ) {
-        errors.addError(
-          i18n.t("cameraReview.fastTriage.budgetError", {
-            ns: "views/settings",
-          }),
-        );
+      if (!fastTriage) {
+        return errors;
       }
+
+      const fastTriageErrors = (
+        errors as {
+          genai?: {
+            fast_triage?: Record<
+              string,
+              { addError?: (message: string) => void } | undefined
+            >;
+          };
+        }
+      )?.genai?.fast_triage;
+
+      const validateRange = (
+        field: "interval" | "max_attempts" | "model_timeout",
+        min: number,
+        max: number,
+        message: string,
+      ) => {
+        const value = fastTriage[field];
+
+        if (value === undefined || value === null) {
+          return;
+        }
+
+        if (
+          typeof value !== "number" ||
+          !Number.isInteger(value) ||
+          value < min ||
+          value > max
+        ) {
+          fastTriageErrors?.[field]?.addError?.(message);
+        }
+      };
+
+      validateRange(
+        "interval",
+        1,
+        3600,
+        i18n.t("cameraReview.fastTriage.intervalError", {
+          ns: "views/settings",
+        }),
+      );
+      validateRange(
+        "max_attempts",
+        1,
+        20,
+        i18n.t("cameraReview.fastTriage.maxAttemptsError", {
+          ns: "views/settings",
+        }),
+      );
+      validateRange(
+        "model_timeout",
+        1,
+        60,
+        i18n.t("cameraReview.fastTriage.modelTimeoutError", {
+          ns: "views/settings",
+        }),
+      );
 
       return errors;
     },
@@ -158,11 +205,9 @@ const review: SectionConfigOverrides = {
       "genai.fast_triage.enabled",
       "genai.fast_triage.prompt",
       "genai.fast_triage.required_zones",
-      "genai.fast_triage.cooldown",
-      "genai.fast_triage.retry_interval",
+      "genai.fast_triage.interval",
       "genai.fast_triage.max_attempts",
       "genai.fast_triage.model_timeout",
-      "genai.fast_triage.total_budget",
       "genai.fast_triage.notify",
     ],
     fieldGroups: {},
@@ -205,6 +250,24 @@ const review: SectionConfigOverrides = {
           },
           required_zones: {
             "ui:widget": "hidden",
+          },
+          interval: {
+            "ui:widget": "number",
+            "ui:options": {
+              size: "xs",
+            },
+          },
+          max_attempts: {
+            "ui:widget": "number",
+            "ui:options": {
+              size: "xs",
+            },
+          },
+          model_timeout: {
+            "ui:widget": "number",
+            "ui:options": {
+              size: "xs",
+            },
           },
           prompt: {
             "ui:widget": "fastTriagePromptTextarea",

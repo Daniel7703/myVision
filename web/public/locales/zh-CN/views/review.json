@@ -40,7 +40,7 @@
   "reason": {
     "noDescriptionsModel": "此摄像头未配置描述模型。",
     "insufficientFrames": "等待时间内没有获得足够的预览画面帧。",
-    "deadlineExceeded": "模型响应前，快速研判的时间预算已耗尽。",
+    "deadlineExceeded": "模型未在配置的模型超时内响应。",
     "modelError": "模型请求失败。",
     "invalidResponse": "模型返回的内容不符合要求的格式。"
   },

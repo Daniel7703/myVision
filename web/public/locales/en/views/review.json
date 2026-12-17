@@ -40,7 +40,7 @@
   "reason": {
     "noDescriptionsModel": "No descriptions model is configured for this camera.",
     "insufficientFrames": "Not enough preview frames were available within the wait window.",
-    "deadlineExceeded": "The fast triage time budget was exhausted before the model could respond.",
+    "deadlineExceeded": "The model did not respond before the configured model timeout.",
     "modelError": "The model request failed.",
     "invalidResponse": "The model response did not match the required format."
   },

@@ -76,11 +76,9 @@ def make_camera_config() -> MagicMock:
     camera_config.name = "front"
     camera_config.review.genai.fast_triage.enabled = True
     camera_config.review.genai.fast_triage.required_zones = []
-    camera_config.review.genai.fast_triage.cooldown = 60
-    camera_config.review.genai.fast_triage.retry_interval = 60
+    camera_config.review.genai.fast_triage.interval = 5
     camera_config.review.genai.fast_triage.max_attempts = 5
     camera_config.review.genai.fast_triage.model_timeout = 10
-    camera_config.review.genai.fast_triage.total_budget = 16
     camera_config.review.genai.debug_save_thumbnails = False
     camera_config.review.genai.preferred_language = None
     return camera_config
@@ -154,7 +152,7 @@ class TestFastTriageStartGating(FastTriageProcessorTestCase):
         self.assertEqual(processor._fast_triage_attempts["review1"], 1)
         self.assertEqual(processor._fast_triage_inflight["front"], ("review1", 1))
 
-    def test_cooldown_blocks_a_second_review(self):
+    def test_interval_blocks_a_second_review(self):
         processor = self.make()
         camera_config = make_camera_config()
         first = {"type": "update", "after": make_review("review1")}
@@ -176,6 +174,9 @@ class TestFastTriageStartGating(FastTriageProcessorTestCase):
         self.assertEqual(thread_cls.call_count, 1)
         self.assertEqual(processor._fast_triage_attempts.get("review2", 0), 0)
         self.assertIn("review2", processor._fast_triage_scheduled)
+        timer = processor._fast_triage_scheduled["review2"]
+        self.assertGreater(timer.interval, 4.5)
+        self.assertLessEqual(timer.interval, 5.0)
 
     def test_disabled_or_untriggered_review_does_not_start(self):
         processor = self.make()
@@ -402,7 +403,6 @@ class TestFastTriageCoordinator(FastTriageProcessorTestCase):
         processor = self.make(client)
         camera_config = make_camera_config()
         camera_config.review.genai.fast_triage.model_timeout = 2.5
-        camera_config.review.genai.fast_triage.total_budget = 5.0
         review = make_review()
         frames = [(b"frame", 100.0 + idx) for idx in range(4)]
 
@@ -420,8 +420,7 @@ class TestFastTriageCoordinator(FastTriageProcessorTestCase):
             self.run_request(processor, camera_config, review)
 
         call_args = client.generate_fast_behavior_triage.call_args.args
-        self.assertGreater(call_args[4], 0)
-        self.assertLessEqual(call_args[4], 2.5)
+        self.assertEqual(call_args[4], 2.5)
 
     def test_timeout_keeps_inflight_until_worker_ends(self):
         output = make_output()
@@ -435,7 +434,6 @@ class TestFastTriageCoordinator(FastTriageProcessorTestCase):
         processor = self.make(client)
         camera_config = make_camera_config()
         camera_config.review.genai.fast_triage.model_timeout = 0.02
-        camera_config.review.genai.fast_triage.total_budget = 1.0
         review = make_review()
         frames = [(b"frame", 100.0 + idx) for idx in range(4)]
 
@@ -463,6 +461,35 @@ class TestFastTriageCoordinator(FastTriageProcessorTestCase):
 
         self.assertNotIn("front", processor._fast_triage_inflight)
         self.assertEqual(processor.requestor.send_data.call_count, 1)
+        processor.fast_triage_publisher.publish.assert_called_once()
+        processor.fast_triage_speed.update.assert_not_called()
+        processor.fast_triage_dps.update.assert_not_called()
+
+    def test_frame_wait_is_independent_of_model_timeout(self):
+        processor = self.make(MagicMock())
+        camera_config = make_camera_config()
+        camera_config.review.genai.fast_triage.model_timeout = 0.01
+        review = make_review()
+
+        with (
+            patch(
+                "frigate.data_processing.post.review_descriptions.list_recent_preview_frames",
+                return_value=[("/tmp/1.webp", 100.0)] * 3,
+            ),
+            patch(
+                "frigate.data_processing.post.review_descriptions.FAST_TRIAGE_FRAME_WAIT",
+                0.05,
+            ),
+            patch(
+                "frigate.data_processing.post.review_descriptions.FAST_TRIAGE_FRAME_POLL",
+                0.01,
+            ),
+        ):
+            self.run_request(processor, camera_config, review)
+
+        result = processor.requestor.send_data.call_args.args[1]["fast_triage"]
+        self.assertEqual(result["status"], "skipped")
+        self.assertEqual(result["reason"], "insufficient_frames")
 
 
 class TestFastTriageRetryPolicy(FastTriageProcessorTestCase):
@@ -488,8 +515,32 @@ class TestFastTriageRetryPolicy(FastTriageProcessorTestCase):
         processor._schedule_fast_triage.assert_called_once()
         review_id, delay = processor._schedule_fast_triage.call_args.args
         self.assertEqual(review_id, "review1")
-        self.assertLessEqual(delay, 60)
+        self.assertGreater(delay, 4.5)
+        self.assertLessEqual(delay, 5.0)
         self.assertNotIn("review1", processor._fast_triage_stopped)
+
+    def test_timer_waits_for_interval_from_last_start(self):
+        processor = self.make()
+        camera_config = make_camera_config()
+        processor.config.cameras.get.return_value = camera_config
+        processor._fast_triage_last_start["front"] = time.monotonic()
+        processor._fast_triage_review_data["review1"] = make_review()
+
+        with (
+            patch(
+                "frigate.data_processing.post.review_descriptions.threading.Thread"
+            ) as thread_cls,
+            patch(
+                "frigate.data_processing.post.review_descriptions.threading.Timer",
+                FakeTimer,
+            ),
+        ):
+            processor._on_fast_triage_timer("review1")
+
+        thread_cls.assert_not_called()
+        timer = processor._fast_triage_scheduled["review1"]
+        self.assertGreater(timer.interval, 4.5)
+        self.assertLessEqual(timer.interval, 5.0)
 
     def test_positive_success_stops_without_retry(self):
         processor = self.make()

@@ -40,11 +40,9 @@ const FILTERS = {
 type FastTriage = {
   enabled?: boolean;
   required_zones?: string[];
-  cooldown?: number;
-  retry_interval?: number;
+  interval?: number;
   max_attempts?: number;
   model_timeout?: number;
-  total_budget?: number;
   notify?: boolean;
   prompt?: string | null;
 };
@@ -173,15 +171,15 @@ test.describe("fast behavior triage config @medium", () => {
     const enabled = frigateApp.page.locator(
       "#root_genai_fast_triage_enabled:visible",
     );
-    const cooldown = frigateApp.page
-      .locator("#root_genai_fast_triage_cooldown:visible")
-      .locator("xpath=..");
+    const interval = frigateApp.page.locator(
+      "#root_genai_fast_triage_interval:visible",
+    );
     const notify = frigateApp.page.locator(
       "#root_genai_fast_triage_notify:visible",
     );
 
     await expect(enabled).not.toBeChecked();
-    await expect(cooldown).toContainText("60");
+    await expect(interval).toHaveValue("5");
     await expect(notify).not.toBeChecked();
 
     await enabled.click();
@@ -229,7 +227,7 @@ test.describe("fast behavior triage config @medium", () => {
     ).toBeVisible();
     await expect(
       frigateApp.page.getByText(
-        /total budget must be greater than the model timeout/i,
+        /applies to all fast triage starts for this camera/i,
       ),
     ).toBeVisible();
 
@@ -313,21 +311,27 @@ test.describe("fast behavior triage config @medium", () => {
       });
   });
 
-  test("keeps the cooldown at the configured maximum", async ({
+  test("keeps the interval within the configured bounds and saves", async ({
     frigateApp,
   }) => {
     const capture = await installRoutes(frigateApp.page, {});
     await openFastTriage(frigateApp.page, GLOBAL_URL);
 
-    const cooldown = frigateApp.page
-      .locator("#root_genai_fast_triage_cooldown:visible")
-      .getByRole("slider");
-    await expect(cooldown).toHaveAttribute("aria-valuemax", "3600");
-    await expect(cooldown).toHaveAttribute("aria-valuenow", "60");
+    const interval = frigateApp.page.locator(
+      "#root_genai_fast_triage_interval:visible",
+    );
+    await expect(interval).toHaveAttribute("type", "number");
+    await expect(interval).toHaveAttribute("min", "1");
+    await expect(interval).toHaveAttribute("max", "3600");
+    await expect(interval).toHaveValue("5");
+    await expect(
+      frigateApp.page.locator("p:visible", {
+        hasText: /Range: 1-3600 seconds/,
+      }),
+    ).toBeVisible();
 
-    await cooldown.focus();
-    await frigateApp.page.keyboard.press("End");
-    await expect(cooldown).toHaveAttribute("aria-valuenow", "3600");
+    await interval.fill("3600");
+    await expect(interval).toHaveValue("3600");
 
     await frigateApp.page
       .getByRole("button", { name: "Save", exact: true })
@@ -340,7 +344,7 @@ test.describe("fast behavior triage config @medium", () => {
           review: {
             genai: {
               fast_triage: {
-                cooldown: 3600,
+                interval: 3600,
               },
             },
           },
@@ -348,38 +352,43 @@ test.describe("fast behavior triage config @medium", () => {
       });
   });
 
-  test("shows retry and timeout defaults and saves updated values", async ({
+  test("shows interval, attempts, and timeout defaults and saves updated values", async ({
     frigateApp,
   }) => {
     const capture = await installRoutes(frigateApp.page, {});
     await openFastTriage(frigateApp.page, GLOBAL_URL);
 
-    const retry = frigateApp.page
-      .locator("#root_genai_fast_triage_retry_interval:visible")
-      .getByRole("slider");
-    const attempts = frigateApp.page
-      .locator("#root_genai_fast_triage_max_attempts:visible")
-      .getByRole("slider");
-    const modelTimeout = frigateApp.page
-      .locator("#root_genai_fast_triage_model_timeout:visible")
-      .getByRole("slider");
-    const totalBudget = frigateApp.page
-      .locator("#root_genai_fast_triage_total_budget:visible")
-      .getByRole("slider");
+    const interval = frigateApp.page.locator(
+      "#root_genai_fast_triage_interval:visible",
+    );
+    const attempts = frigateApp.page.locator(
+      "#root_genai_fast_triage_max_attempts:visible",
+    );
+    const modelTimeout = frigateApp.page.locator(
+      "#root_genai_fast_triage_model_timeout:visible",
+    );
 
-    await expect(retry).toHaveAttribute("aria-valuenow", "60");
-    await expect(attempts).toHaveAttribute("aria-valuenow", "5");
-    await expect(modelTimeout).toHaveAttribute("aria-valuenow", "10");
-    await expect(totalBudget).toHaveAttribute("aria-valuenow", "16");
+    await expect(interval).toHaveAttribute("type", "number");
+    await expect(attempts).toHaveAttribute("type", "number");
+    await expect(modelTimeout).toHaveAttribute("type", "number");
+    await expect(interval).toHaveValue("5");
+    await expect(attempts).toHaveValue("5");
+    await expect(modelTimeout).toHaveValue("10");
+    await expect(
+      frigateApp.page.locator("p:visible", {
+        hasText: /Range: 1-3600 seconds/,
+      }),
+    ).toBeVisible();
+    await expect(
+      frigateApp.page.locator("p:visible", { hasText: /Range: 1-20\./ }),
+    ).toBeVisible();
+    await expect(
+      frigateApp.page.locator("p:visible", { hasText: /Range: 1-60 seconds/ }),
+    ).toBeVisible();
 
-    await retry.focus();
-    await frigateApp.page.keyboard.press("ArrowRight");
-    await attempts.focus();
-    await frigateApp.page.keyboard.press("End");
-    await modelTimeout.focus();
-    await frigateApp.page.keyboard.press("ArrowRight");
-    await totalBudget.focus();
-    await frigateApp.page.keyboard.press("End");
+    await interval.fill("6");
+    await attempts.fill("20");
+    await modelTimeout.fill("11");
 
     await frigateApp.page
       .getByRole("button", { name: "Save", exact: true })
@@ -392,10 +401,9 @@ test.describe("fast behavior triage config @medium", () => {
           review: {
             genai: {
               fast_triage: {
-                retry_interval: 61,
+                interval: 6,
                 max_attempts: 20,
                 model_timeout: 11,
-                total_budget: 120,
               },
             },
           },
@@ -403,32 +411,65 @@ test.describe("fast behavior triage config @medium", () => {
       });
   });
 
-  test("blocks total budget that is not greater than model timeout", async ({
+  test("validates numeric ranges for interval, attempts, and timeout", async ({
     frigateApp,
   }) => {
     await installRoutes(frigateApp.page, {});
     await openFastTriage(frigateApp.page, GLOBAL_URL);
 
-    const modelTimeout = frigateApp.page
-      .locator("#root_genai_fast_triage_model_timeout:visible")
-      .getByRole("slider");
-    const totalBudget = frigateApp.page
-      .locator("#root_genai_fast_triage_total_budget:visible")
-      .getByRole("slider");
+    const interval = frigateApp.page.locator(
+      "#root_genai_fast_triage_interval:visible",
+    );
+    const attempts = frigateApp.page.locator(
+      "#root_genai_fast_triage_max_attempts:visible",
+    );
+    const modelTimeout = frigateApp.page.locator(
+      "#root_genai_fast_triage_model_timeout:visible",
+    );
 
-    await modelTimeout.focus();
-    await frigateApp.page.keyboard.press("End");
-    await expect(modelTimeout).toHaveAttribute("aria-valuenow", "60");
-    await expect(totalBudget).toHaveAttribute("aria-valuenow", "16");
+    await interval.fill("0");
+    await attempts.fill("21");
+    await modelTimeout.fill("61");
 
     await expect(
-      frigateApp.page
-        .getByText(/^Total budget must be greater than the model timeout\.$/)
-        .first(),
+      frigateApp.page.getByText(
+        "Interval must be an integer between 1 and 3600 seconds.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(
+      frigateApp.page.getByText(
+        "Maximum attempts must be an integer between 1 and 20.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(
+      frigateApp.page.getByText(
+        "Model timeout must be an integer between 1 and 60 seconds.",
+        { exact: true },
+      ),
     ).toBeVisible();
     await expect(
       frigateApp.page.getByRole("button", { name: "Save", exact: true }),
     ).toBeDisabled();
+  });
+
+  test("omits removed timing and total budget fields", async ({
+    frigateApp,
+  }) => {
+    await installRoutes(frigateApp.page, {});
+    await openFastTriage(frigateApp.page, GLOBAL_URL);
+
+    await expect(
+      frigateApp.page.locator("#root_genai_fast_triage_cooldown"),
+    ).toHaveCount(0);
+    await expect(
+      frigateApp.page.locator("#root_genai_fast_triage_retry_interval"),
+    ).toHaveCount(0);
+    await expect(
+      frigateApp.page.locator("#root_genai_fast_triage_total_budget"),
+    ).toHaveCount(0);
+    await expect(frigateApp.page.getByText(/total budget/i)).toHaveCount(0);
   });
 
   test("shows the built-in prompt in the merged editor and saves a custom prompt", async ({

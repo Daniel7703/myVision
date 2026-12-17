@@ -1756,9 +1756,9 @@
       "limitZones": "仅限特定区域进行快速行为研判",
       "zoneTip": "当有人出现在 {{cameraName}} 的 {{zone}} 区域时，可触发快速行为研判。",
       "anyZoneTip": "{{cameraName}} 上的任何人员都可触发快速行为研判。",
-      "retryHelp": "长时间运行的核查会定期再次检查。最大尝试次数包含首次检查；设为 1 可关闭重试。",
-      "budgetHelp": "每次尝试都有包含预览取帧的总预算。总预算必须大于模型超时。",
-      "budgetError": "总预算必须大于模型超时。",
+      "intervalHelp": "适用于该摄像头的所有快速研判启动，包括同一核查的重试。",
+      "retryHelp": "长时间运行的核查会按配置的间隔再次检查。最大尝试次数包含首次检查；设为 1 可关闭重试。",
+      "intervalError": "间隔必须是 1 到 3600 之间的整数秒。",
       "prompt": {
         "editorTitle": "快速研判提示词",
         "editorDescription": "编辑快速研判使用的提示词。自定义提示词会完整替换内置提示词，并仅影响后续尝试。",
@@ -1799,7 +1799,9 @@
         "translationFailed": "翻译失败：{{error}}",
         "translationTimeout": "翻译超时，请重试。",
         "translationNoResult": "翻译结果为空。"
-      }
+      },
+      "maxAttemptsError": "最大尝试次数必须是 1 到 20 之间的整数。",
+      "modelTimeoutError": "模型超时必须为 1 到 60 之间的整数秒。"
     }
   },
   "saveAllPreview": {

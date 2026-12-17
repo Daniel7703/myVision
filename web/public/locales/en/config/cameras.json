@@ -732,25 +732,17 @@
           "label": "Fast triage zones",
           "description": "Zones that a person must enter to trigger fast behavior triage; leave empty to allow any zone."
         },
-        "cooldown": {
-          "label": "Fast triage cooldown",
-          "description": "Seconds before the same camera can start another fast behavior triage request."
-        },
-        "retry_interval": {
-          "label": "Fast triage retry interval",
-          "description": "Seconds between periodic fast behavior triage attempts for a long-running review."
+        "interval": {
+          "label": "Fast triage interval",
+          "description": "Minimum seconds between fast behavior triage starts for the same camera, including retries for a review. Range: 1-3600 seconds."
         },
         "max_attempts": {
           "label": "Fast triage max attempts",
-          "description": "Maximum number of fast behavior triage attempts per review, including the first attempt. Set to 1 to disable retries."
+          "description": "Maximum number of fast behavior triage attempts per review, including the first attempt. Set to 1 to disable retries. Range: 1-20."
         },
         "model_timeout": {
           "label": "Fast triage model timeout",
-          "description": "Seconds allowed for a single fast behavior triage model request."
-        },
-        "total_budget": {
-          "label": "Fast triage total budget",
-          "description": "Total seconds allowed for one fast behavior triage attempt, including preview frame collection and the model request. Must be greater than the model timeout."
+          "description": "Seconds allowed for a single fast behavior triage model request. Range: 1-60 seconds."
         },
         "notify": {
           "label": "Fast triage review notifications",

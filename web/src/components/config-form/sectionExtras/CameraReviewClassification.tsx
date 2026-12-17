@@ -528,8 +528,8 @@ export default function CameraReviewClassification({
           </div>
 
           <div className="space-y-1 text-sm text-muted-foreground">
+            <p>{t("cameraReview.fastTriage.intervalHelp")}</p>
             <p>{t("cameraReview.fastTriage.retryHelp")}</p>
-            <p>{t("cameraReview.fastTriage.budgetHelp")}</p>
           </div>
         </div>
       )}

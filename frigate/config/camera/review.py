@@ -1,6 +1,6 @@
 from enum import Enum
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 
 from ..base import FrigateBaseModel
 
@@ -155,40 +155,26 @@ class FastTriageConfig(FrigateBaseModel):
         title="Fast triage zones",
         description="Zones that a person must enter to trigger fast behavior triage; leave empty to allow any zone.",
     )
-    cooldown: int = Field(
-        default=60,
-        ge=0,
+    interval: int = Field(
+        default=5,
+        ge=1,
         le=3600,
-        title="Fast triage cooldown",
-        description="Seconds before the same camera can start another fast behavior triage request.",
-    )
-    retry_interval: int = Field(
-        default=60,
-        ge=10,
-        le=3600,
-        title="Fast triage retry interval",
-        description="Seconds between periodic fast behavior triage attempts for a long-running review.",
+        title="Fast triage interval",
+        description="Minimum seconds between fast behavior triage starts for the same camera, including retries for a review. Range: 1-3600 seconds.",
     )
     max_attempts: int = Field(
         default=5,
         ge=1,
         le=20,
         title="Fast triage max attempts",
-        description="Maximum number of fast behavior triage attempts per review, including the first attempt. Set to 1 to disable retries.",
+        description="Maximum number of fast behavior triage attempts per review, including the first attempt. Set to 1 to disable retries. Range: 1-20.",
     )
     model_timeout: int = Field(
         default=10,
         ge=1,
         le=60,
         title="Fast triage model timeout",
-        description="Seconds allowed for a single fast behavior triage model request.",
-    )
-    total_budget: int = Field(
-        default=16,
-        ge=5,
-        le=120,
-        title="Fast triage total budget",
-        description="Total seconds allowed for one fast behavior triage attempt, including preview frame collection and the model request. Must be greater than the model timeout.",
+        description="Seconds allowed for a single fast behavior triage model request. Range: 1-60 seconds.",
     )
     notify: bool = Field(
         default=False,
@@ -237,13 +223,6 @@ class FastTriageConfig(FrigateBaseModel):
             return zones
 
         return v
-
-    @model_validator(mode="after")
-    def validate_total_budget(self):
-        if self.total_budget <= self.model_timeout:
-            raise ValueError("total_budget must be greater than model_timeout")
-
-        return self
 
 
 class GenAIReviewConfig(FrigateBaseModel):

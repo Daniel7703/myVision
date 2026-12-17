@@ -119,7 +119,7 @@
 - **WHEN** 触发条件满足但在等待窗口内不足 4 张 preview 帧
 - **THEN** 系统 MUST 放弃本次尝试
 - **AND** MUST 记录可读的状态，不得使用不足的帧发起请求
-- **AND** 若仍有剩余尝试次数，MUST 按配置的重试间隔调度下一次尝试
+- **AND** 若仍有剩余尝试次数，MUST 按配置的 `interval` 调度下一次尝试
 
 #### Scenario: 没有人物或区域不匹配
 
@@ -148,9 +148,9 @@
 - **THEN** 系统 MUST 跳过本次请求并记录状态
 - **AND** MUST NOT 回退到录像抽帧
 
-### Requirement: 快速研判时延上限
+### Requirement: 快速研判时延约束
 
-系统 SHALL 在后台执行快速研判，并按相机配置的单次总预算和模型超时结束；默认总预算 MUST 为 16 秒，默认模型超时 MUST 为 10 秒。系统 MUST 设置硬超时；超时后 MUST 记录超时状态并丢弃迟到的模型结果。快速研判 MUST NOT 延长 Review 生命周期或延迟完整摘要。
+系统 SHALL 在后台执行快速研判，并按固定的取帧等待上限和相机配置的模型超时结束；取帧等待上限 MUST 为 4 秒，模型超时默认 MUST 为 10 秒且允许在 1 到 60 秒内配置。系统 MUST 为模型调用设置硬超时；超时后 MUST 记录超时状态并丢弃迟到的模型结果。快速研判 MUST NOT 延长 Review 生命周期或延迟完整摘要，且 MUST NOT 要求额外配置总预算。
 
 #### Scenario: 正常返回
 
@@ -164,11 +164,12 @@
 - **THEN** 系统 MUST 把状态记录为超时
 - **AND** 迟到的响应 MUST NOT 覆盖该状态或触发通知
 
-#### Scenario: 使用相机配置的预算
+#### Scenario: 使用相机配置的模型超时
 
-- **WHEN** 相机配置了自定义的模型超时和总预算
-- **THEN** 系统 MUST 使用该相机的配置执行本次尝试
-- **AND** 总预算 MUST 覆盖取帧和模型调用，且 MUST 大于模型超时
+- **WHEN** 相机配置了自定义的模型超时
+- **THEN** 系统 MUST 使用该相机的模型超时限制本次模型调用
+- **AND** 取帧阶段 MUST 继续最多等待 4 秒
+- **AND** 系统 MUST NOT 要求额外配置总预算
 
 #### Scenario: 不阻塞 Review
 
@@ -284,7 +285,7 @@
 
 ### Requirement: 去重与冷却
 
-系统 SHALL 保证同一相机同一时刻最多有一个在途快速研判请求。同一 Review 最多进行 `max_attempts` 次尝试（默认 5 次），首次尝试后按 `retry_interval`（默认 60 秒）周期重试，直到出现 `needs_review=true`、达到最大次数或 Review 结束。同一相机在冷却窗口内 MUST NOT 发起新请求；同一 Review 的行为通知 MUST 只发送一次，最新一次尝试的结果 MUST 覆盖旧结果。
+系统 SHALL 保证同一相机同一时刻最多有一个在途快速研判请求，并保证同一相机任意两次快速研判启动之间至少间隔相机配置的 `interval`（默认 5 秒）。同一 Review 最多进行 `max_attempts` 次尝试（默认 5 次），每次尝试结束后按 `interval` 调度后续尝试，直到出现 `needs_review=true`、达到最大次数或 Review 结束。同一 Review 的行为通知 MUST 只发送一次，最新一次尝试的结果 MUST 覆盖旧结果。
 
 #### Scenario: 相机已有在途请求
 
@@ -295,7 +296,7 @@
 #### Scenario: 周期重试
 
 - **WHEN** 一次尝试以超时、失败、跳过或无行为结论结束，且仍有剩余尝试次数
-- **THEN** 系统 MUST 在配置的重试间隔后再次评估该 Review
+- **THEN** 系统 MUST 在配置的 `interval` 后再次评估该 Review
 - **AND** 每次重试 MUST 使用最新的 Review 数据和当前相机配置
 
 #### Scenario: 命中后停止
@@ -312,9 +313,10 @@
 
 #### Scenario: 冷却窗口内再次触发
 
-- **WHEN** 同一相机在冷却窗口内再次满足触发条件
+- **WHEN** 同一相机在上一次快速研判启动后的 `interval` 内再次满足触发条件
 - **THEN** 系统 MUST NOT 发起新的快速研判
 - **AND** 已有结果 MUST 保持可用
+- **AND** 在该 `interval` 结束后 MUST 按最新配置和 Review 数据重新评估
 
 #### Scenario: 同一 Review 重复更新
 
@@ -330,7 +332,7 @@
 
 ### Requirement: 失败隔离与状态
 
-快速研判 SHALL 使用明确的状态区分成功、超时、失败、不可用和跳过。失败或超时 MUST NOT 返回部分候选或影响 Review 的其余处理；下一次符合条件且不在冷却窗口内的 Review MUST 可以重新尝试。
+快速研判 SHALL 使用明确的状态区分成功、超时、失败、不可用和跳过。失败或超时 MUST NOT 返回部分候选或影响 Review 的其余处理；下一次符合条件且已超过同一相机 `interval` 的 Review MUST 可以重新尝试。
 
 #### Scenario: 模型请求失败
 
@@ -340,7 +342,7 @@
 
 #### Scenario: 后续 Review 重试
 
-- **WHEN** 一次快速研判失败且冷却窗口已过
+- **WHEN** 一次快速研判失败且距离该相机上次启动已超过 `interval`
 - **THEN** 后续满足触发条件的 Review MUST 可以发起新的请求
 
 #### Scenario: 失败不影响完整摘要
@@ -650,7 +652,7 @@ Review 卡片对应成功的快速研判结果且存在可用标题时，缩略�
 
 #### Scenario: 长时间 Review 后续出现行为
 
-- **WHEN** 一条 Review 持续超过重试间隔，且后续帧出现可疑行为
+- **WHEN** 一条 Review 持续超过配置的 `interval`，且后续帧出现可疑行为
 - **THEN** 系统 MUST 在后续尝试中重新读取最新 preview 帧并研判
 - **AND** 结果 MUST 写入该 Review 的快速研判数据
 
@@ -663,7 +665,7 @@ Review 卡片对应成功的快速研判结果且存在可用标题时，缩略�
 #### Scenario: 配置变更
 
 - **WHEN** 相机在 Review 期间修改了快速研判配置
-- **THEN** 后续重试 MUST 使用当前的启用状态、重试间隔、最大次数、模型超时和总预算
+- **THEN** 后续重试 MUST 使用当前的启用状态、`interval`、最大次数和模型超时
 - **AND** 关闭快速研判后 MUST 停止调度新尝试
 
 #### Scenario: 新 update 到达
@@ -695,7 +697,7 @@ Review 卡片对应成功的快速研判结果且存在可用标题时，缩略�
 
 ### Requirement: 快速研判 worker 不阻塞进程关闭
 
-快速研判的模型调用 SHALL 在固定 2 个后台 worker 中执行，worker MUST NOT 阻止进程退出。正常运行期间，快速研判的触发、取帧、超时、重试、冷却、单飞和输出语义 MUST 保持不变。进程关闭时，系统 MUST 停止接受新的快速研判任务、取消尚未开始的任务，并释放对应 Review 的 in-flight 状态；正在执行的模型调用 MUST 在既有模型超时或固定关闭等待时间后放弃等待。系统 MUST NOT 因为 provider 不响应超时而无限阻塞进程退出。
+快速研判的模型调用 SHALL 在固定 2 个后台 worker 中执行，worker MUST NOT 阻止进程退出。正常运行期间，快速研判的触发、取帧、超时、重试、启动间隔限制、单飞和输出语义 MUST 保持不变。进程关闭时，系统 MUST 停止接受新的快速研判任务、取消尚未开始的任务，并释放对应 Review 的 in-flight 状态；正在执行的模型调用 MUST 在既有模型超时或固定关闭等待时间后放弃等待。系统 MUST NOT 因为 provider 不响应超时而无限阻塞进程退出。
 
 #### Scenario: 关闭时取消排队任务
 
@@ -713,7 +715,7 @@ Review 卡片对应成功的快速研判结果且存在可用标题时，缩略�
 
 - **WHEN** 系统未关闭
 - **THEN** 快速研判 MUST 继续使用固定的 2 个 worker
-- **AND** 既有触发、重试、冷却、超时和输出行为 MUST 保持不变
+- **AND** 既有触发、重试、启动间隔限制、超时和输出行为 MUST 保持不变
 
 ### Requirement: 快速研判运行指标采集
 

@@ -351,11 +351,9 @@ The configuration lives under `review.genai.fast_triage` and is disabled by defa
 | --- | --- | --- |
 | `enabled` | `false` | Enable early behavior triage for the camera. |
 | `required_zones` | `[]` | Zones that a person must enter to trigger triage; empty means any zone. |
-| `cooldown` | `60` | Seconds before the same camera can start another request. |
-| `retry_interval` | `60` | Seconds between periodic triage attempts for a long-running review. |
+| `interval` | `5` | Minimum seconds between fast triage starts for the same camera, including retries for a review. |
 | `max_attempts` | `5` | Maximum attempts per review, including the first attempt. Set to `1` to disable retries. |
 | `model_timeout` | `10` | Seconds allowed for a single model request. |
-| `total_budget` | `16` | Total seconds allowed for one attempt, including frame collection. Must be greater than `model_timeout`. |
 | `notify` | `false` | Send a notification for alert reviews that need human review. |
 | `prompt` | unset | Optional custom prompt template. When set, it completely replaces the built-in template. Leave unset to use the built-in template. |
 
@@ -366,11 +364,9 @@ review:
       enabled: true
       required_zones:
         - yard
-      cooldown: 60
-      retry_interval: 60
+      interval: 5
       max_attempts: 5
       model_timeout: 10
-      total_budget: 16
       notify: true
       # prompt: "Custom instructions for this camera"
 ```
@@ -408,26 +404,24 @@ Fast triage starts only after a review has at least one tracked person. It then 
 
 The two-person condition is intended to catch interactions such as fights without requiring a zone. It does not measure the distance between people.
 
-Each camera has its own cooldown. The `cooldown` value limits how often a new fast triage request can start for that camera, even when multiple reviews are active.
+Each camera has its own `interval`. It limits how often a fast triage attempt can start for that camera, including retries for the same review and starts for other active reviews. The default is 5 seconds.
 
-### Frames and Time Budget
+### Frames and Timeouts
 
 Fast triage reads the most recent 4 to 6 preview frames from the active review, at roughly 180p and about 1 frame per second. It does not read recordings and does not wait for higher-quality frames. This keeps the check fast and inexpensive.
 
-Each attempt has a default 16 second budget, configured with `total_budget`:
+Each attempt has two time limits:
 
 - Up to 4 seconds can be spent waiting for preview frames.
-- The model call uses `model_timeout`, which defaults to 10 seconds, and is also limited by the remaining budget.
-- `total_budget` must be greater than `model_timeout`.
-- Results that arrive after the budget expires are discarded.
+- The model call uses `model_timeout`, which defaults to 10 seconds.
+- Results that arrive after `model_timeout` expires are discarded.
 
 ### Periodic Retries
 
 A long-running review can be evaluated more than once instead of only when it first appears:
 
-- `retry_interval` controls the delay between attempts and defaults to 60 seconds.
+- `interval` controls the minimum delay between fast triage starts for the same camera and defaults to 5 seconds.
 - `max_attempts` controls the total number of attempts per review, including the first, and defaults to 5. Set it to `1` to disable retries.
-- The effective delay is at least the larger of `retry_interval` and `cooldown`.
 - Attempts stop when a behavior needs review, when the maximum is reached, when the review ends, or when no descriptions model is available.
 - Timeouts, failures, skipped attempts, and successful attempts without a behavior are retried.
 - The latest result replaces the previous fast triage result for the same review.
@@ -447,7 +441,7 @@ Statuses are:
 | Status | Meaning |
 | --- | --- |
 | `success` | The model returned a usable result. |
-| `timeout` | The model or frame collection exceeded the time budget. |
+| `timeout` | The model call or frame collection timed out. |
 | `failed` | The request or response could not be processed. |
 | `unavailable` | No GenAI provider with the `descriptions` role is available. |
 | `skipped` | Not enough preview frames were available to run triage. |

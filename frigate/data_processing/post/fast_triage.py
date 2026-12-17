@@ -6,12 +6,10 @@ from typing import Any
 from frigate.const import CACHE_DIR
 from frigate.output.preview import is_camera_preview_frame
 
-FAST_TRIAGE_TOTAL_BUDGET = 12.0
 FAST_TRIAGE_FRAME_WAIT = 4.0
 FAST_TRIAGE_FRAME_POLL = 0.25
 FAST_TRIAGE_MIN_FRAMES = 4
 FAST_TRIAGE_MAX_FRAMES = 6
-FAST_TRIAGE_MODEL_TIMEOUT = 8.0
 
 
 def normalize_required_zones(required_zones: str | list[str] | None) -> list[str]:

@@ -330,7 +330,7 @@ class ReviewDescriptionProcessor(PostProcessorApi):
             last_start = self._fast_triage_last_start.get(camera)
 
             if last_start is not None:
-                delay = fast_config.cooldown - (time.monotonic() - last_start)
+                delay = fast_config.interval - (time.monotonic() - last_start)
 
                 if delay > 0:
                     self._schedule_fast_triage_locked(review_id, delay)
@@ -442,9 +442,7 @@ class ReviewDescriptionProcessor(PostProcessorApi):
             last_start = self._fast_triage_last_start.get(camera)
 
             if last_start is not None:
-                delay = max(fast_config.retry_interval, fast_config.cooldown) - (
-                    time.monotonic() - last_start
-                )
+                delay = fast_config.interval - (time.monotonic() - last_start)
 
                 if delay > 0:
                     self._schedule_fast_triage_locked(review_id, delay)
@@ -486,7 +484,6 @@ class ReviewDescriptionProcessor(PostProcessorApi):
         assert camera is not None
         review_id = review_data["id"]
         fast_config = camera_config.review.genai.fast_triage
-        deadline = started + fast_config.total_budget
         client = self.genai_manager.description_client
         paths: list[tuple[str, float]] = []
 
@@ -558,20 +555,7 @@ class ReviewDescriptionProcessor(PostProcessorApi):
             self._release_fast_triage(camera, review_id, token)
             return
 
-        remaining = min(fast_config.model_timeout, deadline - time.monotonic())
-
-        if remaining <= 0:
-            self._finish_fast_triage(
-                review_id,
-                camera,
-                token,
-                "timeout",
-                len(frames),
-                started,
-                reason="deadline_exceeded",
-            )
-            self._release_fast_triage(camera, review_id, token)
-            return
+        model_timeout = fast_config.model_timeout
 
         if self._fast_triage_is_shutdown():
             self._release_fast_triage(camera, review_id, token)
@@ -584,7 +568,7 @@ class ReviewDescriptionProcessor(PostProcessorApi):
             [frame for frame, _ in frames],
             [timestamp for _, timestamp in frames],
             camera_config.review.genai.preferred_language,
-            remaining,
+            model_timeout,
             camera_config.review.genai.debug_save_thumbnails,
             prompt_template=fast_config.prompt,
         )
@@ -593,7 +577,7 @@ class ReviewDescriptionProcessor(PostProcessorApi):
         )
 
         try:
-            output = future.result(timeout=remaining)
+            output = future.result(timeout=model_timeout)
         except FutureTimeoutError:
             # The provider may not be cancellable. Keep the camera in-flight
             # until the worker really exits so a second request cannot start.
@@ -643,19 +627,6 @@ class ReviewDescriptionProcessor(PostProcessorApi):
             return
 
         if self._fast_triage_is_shutdown():
-            self._release_fast_triage(camera, review_id, token)
-            return
-
-        if time.monotonic() > deadline:
-            self._finish_fast_triage(
-                review_id,
-                camera,
-                token,
-                "timeout",
-                len(frames),
-                started,
-                reason="deadline_exceeded",
-            )
             self._release_fast_triage(camera, review_id, token)
             return
 
@@ -814,9 +785,7 @@ class ReviewDescriptionProcessor(PostProcessorApi):
         with self._fast_triage_lock:
             last_start = self._fast_triage_last_start.get(camera, time.monotonic())
 
-        delay = max(fast_config.retry_interval, fast_config.cooldown) - (
-            time.monotonic() - last_start
-        )
+        delay = fast_config.interval - (time.monotonic() - last_start)
         self._schedule_fast_triage(review_id, max(delay, 0.0))
 
     def _release_fast_triage(self, camera: str, review_id: str, token: int) -> None:

@@ -1,6 +1,7 @@
 // Number Widget - Input with number type
 import type { WidgetProps } from "@rjsf/utils";
 import { Input } from "@/components/ui/input";
+import { getSizedFieldClassName } from "../utils";
 
 export function NumberWidget(props: WidgetProps) {
   const {
@@ -26,15 +27,24 @@ export function NumberWidget(props: WidgetProps) {
     }
   };
 
+  const fieldClassName = getSizedFieldClassName(options, "xs");
+  const step =
+    typeof options.step === "number"
+      ? options.step
+      : schema.type === "integer"
+        ? 1
+        : 0.1;
+
   return (
     <Input
       id={id}
+      className={fieldClassName}
       type="number"
       value={value ?? ""}
       disabled={disabled || readonly}
       min={schema.minimum}
       max={schema.maximum}
-      step={(options.step as number) || (schema.type === "integer" ? 1 : 0.1)}
+      step={step}
       onChange={handleChange}
       onBlur={(e) => onBlur(id, e.target.value)}
       onFocus={(e) => onFocus(id, e.target.value)}

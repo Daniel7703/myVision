@@ -318,7 +318,7 @@ const scenarios: Scenario[] = [
       "Details",
       "Fast triage did not finish in time. The review is unchanged.",
       "Reason",
-      "The fast triage time budget was exhausted before the model could respond.",
+      "The model did not respond before the configured model timeout.",
     ],
   },
   {

@@ -14,6 +14,7 @@ import { SelectWidget } from "./widgets/SelectWidget";
 import { TextWidget } from "./widgets/TextWidget";
 import { PasswordWidget } from "./widgets/PasswordWidget";
 import { RangeWidget } from "./widgets/RangeWidget";
+import { NumberWidget } from "./widgets/NumberWidget";
 import { TagsWidget } from "./widgets/TagsWidget";
 import { ColorWidget } from "./widgets/ColorWidget";
 import { TextareaWidget } from "./widgets/TextareaWidget";
@@ -86,6 +87,7 @@ export const frigateTheme: FrigateTheme = {
     password: PasswordWidget,
     select: SelectWidget,
     range: RangeWidget,
+    number: NumberWidget,
     tags: TagsWidget,
     color: ColorWidget,
     textarea: TextareaWidget,
