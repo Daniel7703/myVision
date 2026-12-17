@@ -263,7 +263,7 @@ export function FastTriageDialog({
             {formatUnixTimestampToDateTime(completedAt, {
               timezone: config?.ui.timezone,
               date_style: "medium",
-              time_style: "short",
+              time_style: "medium",
               time_format: timeFormat,
               locale,
             })}

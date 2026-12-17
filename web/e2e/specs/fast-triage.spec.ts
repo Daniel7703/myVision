@@ -7,6 +7,7 @@
  */
 
 import { test, expect } from "../fixtures/frigate-test";
+import { configFactory } from "../fixtures/mock-data/config";
 import { ReviewPage } from "../pages/review.page";
 
 const NOW = Date.now() / 1000;
@@ -409,6 +410,26 @@ const reviews = scenarios.map((scenario, index) => ({
   },
 }));
 
+function makeFastTriageReview(
+  id: string,
+  startTime: number,
+  options: { generatedAt?: unknown; omitGeneratedAt?: boolean } = {},
+) {
+  const review = JSON.parse(
+    JSON.stringify(reviews[0]),
+  ) as (typeof reviews)[number];
+  const fastTriage = review.data.fast_triage as Record<string, unknown>;
+  review.id = id;
+  review.start_time = startTime;
+  review.end_time = startTime + 20;
+  if (options.omitGeneratedAt) {
+    delete fastTriage.generated_at;
+  } else if ("generatedAt" in options) {
+    fastTriage.generated_at = options.generatedAt;
+  }
+  return review;
+}
+
 test.describe("Review fast behavior triage @high @mobile", () => {
   test.beforeEach(async ({ frigateApp }) => {
     await frigateApp.page.route(/\/api\/review(\?|$)/, (route) =>
@@ -483,6 +504,9 @@ test.describe("Review fast behavior triage @high @mobile", () => {
 
       const completedAt = dialog.getByTestId("fast-triage-completed-at");
       await expect(completedAt).toContainText("Analysis completed");
+      await expect(completedAt).toContainText(
+        /\b\d{1,2}:\d{2}:\d{2}(?:\s?[AP]M)?\b/,
+      );
       await expect(completedAt).not.toHaveText(/^Analysis completed\s*$/);
 
       // Results are hints, not identity claims or confirmed events.
@@ -532,5 +556,124 @@ test.describe("Review fast behavior triage @high @mobile", () => {
     await expect(
       dialog.getByTestId("fast-triage-risk-level"),
     ).not.toContainText("需要核查");
+
+    const completedAt = dialog.getByTestId("fast-triage-completed-at");
+    await expect(completedAt).toContainText("分析完成时间");
+    await expect(completedAt).toContainText(/\d{1,2}:\d{2}:\d{2}/);
+  });
+
+  test("shows completion time to the second in the configured timezone and 24-hour format", async ({
+    frigateApp,
+  }) => {
+    const generatedAt = Date.UTC(2026, 0, 2, 3, 4, 5) / 1000;
+    const review = makeFastTriageReview("fast-triage-24h", NOW - 600, {
+      generatedAt,
+    });
+
+    await frigateApp.page.addInitScript(() => {
+      window.localStorage.setItem("frigate-ui-language", "zh-CN");
+    });
+    await frigateApp.page.route("**/api/config", (route) =>
+      route.fulfill({
+        json: configFactory({
+          ui: { timezone: "Asia/Shanghai", time_format: "24hour" },
+        }),
+      }),
+    );
+    await frigateApp.page.route(/\/api\/review(\?|$)/, (route) =>
+      route.fulfill({ json: [review] }),
+    );
+
+    await frigateApp.goto("/review");
+    const item = frigateApp.page.locator(
+      `.review-item[data-start="${review.start_time}"]`,
+    );
+    await expect(item).toBeVisible({ timeout: 10_000 });
+    await item.getByTestId("fast-triage-chip").click();
+
+    const completedAt = frigateApp.page
+      .getByTestId("fast-triage-dialog")
+      .getByTestId("fast-triage-completed-at");
+    await expect(completedAt).toContainText("分析完成时间");
+    await expect(completedAt).toContainText("11:04:05");
+    await expect(completedAt).not.toContainText(/上午|下午|AM|PM/i);
+  });
+
+  test("shows completion seconds in 12-hour format", async ({ frigateApp }) => {
+    const generatedAt = Date.UTC(2026, 0, 2, 15, 4, 5) / 1000;
+    const review = makeFastTriageReview("fast-triage-12h", NOW - 600, {
+      generatedAt,
+    });
+
+    await frigateApp.page.route("**/api/config", (route) =>
+      route.fulfill({
+        json: configFactory({
+          ui: { timezone: "UTC", time_format: "12hour" },
+        }),
+      }),
+    );
+    await frigateApp.page.route(/\/api\/review(\?|$)/, (route) =>
+      route.fulfill({ json: [review] }),
+    );
+
+    await frigateApp.goto("/review");
+    const item = frigateApp.page.locator(
+      `.review-item[data-start="${review.start_time}"]`,
+    );
+    await expect(item).toBeVisible({ timeout: 10_000 });
+    await item.getByTestId("fast-triage-chip").click();
+
+    const completedAt = frigateApp.page
+      .getByTestId("fast-triage-dialog")
+      .getByTestId("fast-triage-completed-at");
+    await expect(completedAt).toContainText("Analysis completed");
+    await expect(completedAt).toContainText(/3:04:05\s?PM/i);
+  });
+
+  test("hides completion time when generated_at is missing or non-finite", async ({
+    frigateApp,
+  }) => {
+    const missingReview = makeFastTriageReview(
+      "fast-triage-missing",
+      NOW - 600,
+      { omitGeneratedAt: true },
+    );
+    const nonFiniteReview = makeFastTriageReview(
+      "fast-triage-infinity",
+      NOW - 900,
+      { generatedAt: "__INFINITY__" },
+    );
+    const rawBody = JSON.stringify([missingReview, nonFiniteReview]).replace(
+      '"__INFINITY__"',
+      "1e999",
+    );
+
+    await frigateApp.page.route(/\/api\/review(\?|$)/, (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: rawBody,
+      }),
+    );
+
+    await frigateApp.goto("/review");
+    const reviewPage = new ReviewPage(frigateApp.page, !frigateApp.isMobile);
+    await expect(reviewPage.reviewItems).toHaveCount(2, { timeout: 10_000 });
+
+    for (const review of [missingReview, nonFiniteReview]) {
+      const item = frigateApp.page.locator(
+        `.review-item[data-start="${review.start_time}"]`,
+      );
+      await item.getByTestId("fast-triage-chip").click();
+      const dialog = frigateApp.page.getByTestId("fast-triage-dialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByTestId("fast-triage-title")).toContainText(
+        "Fight at the entrance",
+      );
+      await expect(dialog.getByTestId("fast-triage-completed-at")).toHaveCount(
+        0,
+      );
+      await frigateApp.page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
   });
 });
