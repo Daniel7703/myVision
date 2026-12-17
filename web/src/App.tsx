@@ -38,6 +38,10 @@ const Logs = lazy(() => import("@/pages/Logs"));
 const AccessDenied = lazy(() => import("@/pages/AccessDenied"));
 const Replay = lazy(() => import("@/pages/Replay"));
 const SetupWizard = lazy(() => import("@/pages/SetupWizard"));
+const E2EHarness =
+  import.meta.env.MODE === "e2e"
+    ? lazy(() => import("@/pages/E2EHarness"))
+    : null;
 
 function App() {
   const { data: config } = useSWR<FrigateConfig>("config", {
@@ -137,6 +141,9 @@ function DefaultAppView() {
           }
         >
           <Routes>
+            {E2EHarness && (
+              <Route path="/__e2e/tracking-details" element={<E2EHarness />} />
+            )}
             <Route element={<ProtectedRoute requiredRoles={mainRouteRoles} />}>
               <Route index element={<Live />} />
               <Route path="/review" element={<Events />} />

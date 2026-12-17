@@ -26,10 +26,11 @@ from frigate.const import (
     REGEX_URL_USERINFO,
 )
 from frigate.local_camera.config import (
+    DEFAULT_DETECT_FPS,
     DEFAULT_DEVICE_HEIGHT,
     DEFAULT_DEVICE_WIDTH,
     LocalCameraGo2rtcError,
-    _detect_fps,
+    _capture_fps,
     go2rtc_source,
     restart_go2rtc,
 )
@@ -669,10 +670,10 @@ def _update_device_source(
 
     width = probed.width or DEFAULT_DEVICE_WIDTH
     height = probed.height or DEFAULT_DEVICE_HEIGHT
-    fps = _detect_fps(probed.fps)
+    capture_fps = _capture_fps(probed.fps)
     try:
         new_source = go2rtc_source(
-            device, width, height, fps, pixel_format=probed.pixel_format
+            device, width, height, capture_fps, pixel_format=probed.pixel_format
         )
     except ValueError as error:
         return JSONResponse(
@@ -689,7 +690,7 @@ def _update_device_source(
 
     old_detect = camera_config.detect.model_dump(mode="json", exclude_none=True)
     detect_data = dict(old_detect)
-    detect_data.update({"width": width, "height": height, "fps": fps})
+    detect_data.update({"width": width, "height": height, "fps": DEFAULT_DETECT_FPS})
 
     response = apply_config_set(
         request,

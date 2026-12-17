@@ -115,6 +115,18 @@ export const TRANSFER_KEYS: TransferKey[] = [
     schema: z.boolean(),
   },
   {
+    key: "hlsPlayerMuted:event",
+    section: "preferences",
+    namespaced: true,
+    schema: z.boolean(),
+  },
+  {
+    key: "hlsPlayerMuted:preview",
+    section: "preferences",
+    namespaced: true,
+    schema: z.boolean(),
+  },
+  {
     key: "recordingQuality",
     section: "preferences",
     namespaced: false,

@@ -1,7 +1,8 @@
+import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FaArrowUpLong, FaStop } from "react-icons/fa6";
-import { LuBrain } from "react-icons/lu";
+import { LuBrain, LuImagePlus } from "react-icons/lu";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import {
@@ -11,6 +12,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ChatAttachmentChip } from "@/components/chat/ChatAttachmentChip";
+import { ChatMediaAttachment } from "@/components/chat/ChatMediaAttachment";
 import { ChatQuickReplies } from "@/components/chat/ChatQuickReplies";
 import { ChatPaperclipButton } from "@/components/chat/ChatPaperclipButton";
 import {
@@ -20,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { PendingChatAttachment } from "@/types/chat";
 
 type ChatComposerProps = {
   input: string;
@@ -47,6 +50,12 @@ type ChatComposerProps = {
   onAttach?: (eventId: string) => void;
   recentEventIds?: string[];
 
+  mediaAttachments?: PendingChatAttachment[];
+  onAddMediaFiles?: (files: File[]) => void;
+  onRemoveMediaAttachment?: (localId: string) => void;
+  onRetryMediaAttachment?: (localId: string) => void;
+  mediaError?: string | null;
+
   large?: boolean;
 };
 
@@ -68,23 +77,72 @@ export function ChatComposer({
   onClearAttachment,
   onAttach,
   recentEventIds,
+  mediaAttachments,
+  onAddMediaFiles,
+  onRemoveMediaAttachment,
+  onRetryMediaAttachment,
+  mediaError,
   large = false,
 }: ChatComposerProps) {
   const { t } = useTranslation(["views/chat"]);
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      sendMessage();
-    }
-  };
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaUploading =
+    mediaAttachments?.some((item) => item.status === "uploading") ?? false;
+  const mediaHasFailed =
+    mediaAttachments?.some((item) => item.status === "failed") ?? false;
+  const hasReadyMedia =
+    mediaAttachments?.some((item) => item.status === "ready") ?? false;
 
   const showPaperclip = !!onAttach;
   const showStop = isLoading && !!onStop;
   const inputBlocked = isLoading || disabled;
+  const sendBlocked = inputBlocked || mediaUploading || mediaHasFailed;
+  const canSend = !sendBlocked && (input.trim().length > 0 || hasReadyMedia);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (canSend) {
+        sendMessage();
+      }
+    }
+  };
 
   return (
     <div className="flex w-full flex-col items-stretch justify-center gap-2 rounded-xl bg-secondary p-3">
+      {mediaAttachments && mediaAttachments.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {mediaAttachments.map((item) => (
+            <ChatMediaAttachment
+              key={item.localId}
+              attachment={{
+                type: "attachment",
+                attachment_id: item.uploaded?.id ?? "",
+                kind: item.kind,
+                name: item.name,
+                media_type: item.mediaType,
+                size_bytes: item.sizeBytes,
+              }}
+              previewUrl={item.previewUrl}
+              onRemove={() => onRemoveMediaAttachment?.(item.localId)}
+              uploading={item.status === "uploading"}
+              progress={item.progress}
+              error={item.error}
+              onRetry={
+                item.status === "failed" && onRetryMediaAttachment
+                  ? () => onRetryMediaAttachment(item.localId)
+                  : undefined
+              }
+              className="max-w-[16rem]"
+            />
+          ))}
+        </div>
+      )}
+      {mediaError && (
+        <p className="text-xs text-destructive" role="alert">
+          {mediaError}
+        </p>
+      )}
       {attachedEventId && onClearAttachment && (
         <div className="flex items-center">
           <ChatAttachmentChip
@@ -97,10 +155,40 @@ export function ChatComposer({
       {attachedEventId && (
         <ChatQuickReplies
           onSend={(text) => sendMessage(text)}
-          disabled={inputBlocked}
+          disabled={sendBlocked}
         />
       )}
       <div className="flex w-full flex-row items-center gap-2">
+        {onAddMediaFiles && (
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,video/mpeg,video/x-matroska,.jpg,.jpeg,.png,.webp,.gif,.mp4,.webm,.mov,.mpeg,.mpg,.mkv"
+              className="hidden"
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={(e) => {
+                if (e.target.files?.length) {
+                  onAddMediaFiles(Array.from(e.target.files));
+                }
+                e.target.value = "";
+              }}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-10 shrink-0 rounded-full"
+              disabled={inputBlocked}
+              aria-label={t("media_upload_button")}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <LuImagePlus className="size-4" />
+            </Button>
+          </>
+        )}
         {showPaperclip && (
           <ChatPaperclipButton
             recentEventIds={recentEventIds ?? []}
@@ -177,7 +265,7 @@ export function ChatComposer({
           <Button
             variant="select"
             className="size-10 shrink-0 rounded-full"
-            disabled={!input.trim() || inputBlocked}
+            disabled={!canSend}
             onClick={() => sendMessage()}
           >
             <FaArrowUpLong className="size-4" />

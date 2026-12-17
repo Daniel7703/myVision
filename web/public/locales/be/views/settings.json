@@ -1974,7 +1974,7 @@
   "review": {
     "imageSource": {
       "recordings": "Запісы",
-      "previews": "Перадпрагляды"
+      "preview": "Перадпрагляды"
     },
     "frameMode": {
       "frames": "Кадры",

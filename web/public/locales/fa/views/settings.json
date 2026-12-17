@@ -1831,7 +1831,7 @@
   "review": {
     "imageSource": {
       "recordings": "ضبط‌ها",
-      "previews": "پیش‌نمایش‌ها"
+      "preview": "پیش‌نمایش‌ها"
     }
   },
   "logger": {

@@ -1286,6 +1286,8 @@ async def delete_camera(
     old_camera_config = frigate_config.cameras[camera_name]
     config_file = find_config_file()
     lock = FileLock(f"{config_file}.lock", timeout=5)
+    local_video_camera = False
+    managed_local_video_stream_removed = False
 
     try:
         with lock:
@@ -1298,6 +1300,25 @@ async def delete_camera(
 
                 with open(config_file) as f:
                     data = yaml.load(f)
+
+                try:
+                    from frigate.api.local_video import (
+                        has_managed_local_video_loop,
+                        remove_managed_local_video_go2rtc_stream,
+                    )
+
+                    if has_managed_local_video_loop(camera_name, old_camera_config):
+                        local_video_camera = True
+                        managed_local_video_stream_removed = (
+                            remove_managed_local_video_go2rtc_stream(
+                                data, camera_name, old_camera_config
+                            )
+                        )
+                except Exception:
+                    logger.warning(
+                        "Failed to inspect generated go2rtc stream for %s",
+                        camera_name,
+                    )
 
                 # Remove camera from config
                 if "cameras" in data and camera_name in data["cameras"]:
@@ -1405,16 +1426,18 @@ async def delete_camera(
         cleanup_camera_files, camera_name, export_paths if delete_exports else None
     )
 
-    # Best-effort go2rtc stream removal
-    try:
-        await asyncio.to_thread(
-            requests.delete,
-            "http://127.0.0.1:1984/api/streams",
-            params={"src": camera_name},
-            timeout=5,
-        )
-    except Exception:
-        logger.debug("Failed to remove go2rtc stream for %s", camera_name)
+    # Best-effort go2rtc stream removal. A local video camera may reuse a
+    # user-defined stream with the same name, which must be preserved.
+    if not local_video_camera or managed_local_video_stream_removed:
+        try:
+            await asyncio.to_thread(
+                requests.delete,
+                "http://127.0.0.1:1984/api/streams",
+                params={"src": camera_name},
+                timeout=5,
+            )
+        except Exception:
+            logger.debug("Failed to remove go2rtc stream for %s", camera_name)
 
     await asyncio.to_thread(
         sync_transcode_streams,

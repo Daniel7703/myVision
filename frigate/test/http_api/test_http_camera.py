@@ -180,6 +180,122 @@ class TestDeleteCameraRuntimeConfig(BaseTestHttp):
         finally:
             os.unlink(config_path)
 
+    @patch("frigate.api.local_video.cleanup_local_video_loop_path", return_value=True)
+    @patch("frigate.api.camera.requests.delete")
+    @patch("frigate.api.camera.cleanup_camera_files")
+    @patch("frigate.api.camera.cleanup_camera_db")
+    @patch("frigate.api.camera.find_config_file")
+    def test_delete_removes_managed_local_video_go2rtc_stream(
+        self,
+        mock_find_config,
+        mock_cleanup_db,
+        mock_cleanup_files,
+        mock_go2rtc_delete,
+        mock_cleanup_loop,
+    ):
+        playlist = "/config/.local_video_loop/front_door/loop.ffconcat"
+        source = f"ffmpeg:{playlist}#video=copy#audio=copy"
+        self.minimal_config["cameras"]["front_door"] = {
+            "ffmpeg": {
+                "inputs": [
+                    {
+                        "path": playlist,
+                        "input_args": "-f concat -safe 0 -re",
+                        "roles": ["detect", "record"],
+                    },
+                    {
+                        "path": "rtsp://127.0.0.1:8554/front_door",
+                        "input_args": "preset-rtsp-restream",
+                        "roles": ["audio"],
+                    },
+                ]
+            },
+            "detect": {"height": 1080, "width": 1920, "fps": 5},
+        }
+        self.minimal_config["go2rtc"] = {
+            "streams": {
+                "front_door": source,
+                "back_yard": "rtsp://10.0.0.9/live",
+            }
+        }
+        config_path = self._write_config_file()
+        mock_find_config.return_value = config_path
+        mock_cleanup_db.return_value = ({}, [])
+        dispatcher = MagicMock()
+        dispatcher.comms = []
+
+        try:
+            app, _ = self._create_app_with_dispatcher(dispatcher)
+
+            with AuthTestClient(app) as client:
+                resp = client.delete("/cameras/front_door")
+
+            self.assertEqual(resp.status_code, 200)
+            with open(config_path) as f:
+                saved = ruamel.yaml.YAML().load(f)
+            streams = saved.get("go2rtc", {}).get("streams", {})
+            self.assertNotIn("front_door", streams)
+            self.assertIn("back_yard", streams)
+            mock_go2rtc_delete.assert_called_once()
+        finally:
+            os.unlink(config_path)
+
+    @patch("frigate.api.local_video.cleanup_local_video_loop_path", return_value=True)
+    @patch("frigate.api.camera.requests.delete")
+    @patch("frigate.api.camera.cleanup_camera_files")
+    @patch("frigate.api.camera.cleanup_camera_db")
+    @patch("frigate.api.camera.find_config_file")
+    def test_delete_preserves_user_go2rtc_stream_for_local_video_camera(
+        self,
+        mock_find_config,
+        mock_cleanup_db,
+        mock_cleanup_files,
+        mock_go2rtc_delete,
+        mock_cleanup_loop,
+    ):
+        playlist = "/config/.local_video_loop/front_door/loop.ffconcat"
+        user_source = "rtsp://10.0.0.8:554/custom"
+        self.minimal_config["cameras"]["front_door"] = {
+            "ffmpeg": {
+                "inputs": [
+                    {
+                        "path": playlist,
+                        "input_args": "-f concat -safe 0 -re",
+                        "roles": ["detect", "record"],
+                    },
+                    {
+                        "path": "rtsp://127.0.0.1:8554/front_door",
+                        "input_args": "preset-rtsp-restream",
+                        "roles": ["audio"],
+                    },
+                ]
+            },
+            "detect": {"height": 1080, "width": 1920, "fps": 5},
+        }
+        self.minimal_config["go2rtc"] = {"streams": {"front_door": user_source}}
+        config_path = self._write_config_file()
+        mock_find_config.return_value = config_path
+        mock_cleanup_db.return_value = ({}, [])
+        dispatcher = MagicMock()
+        dispatcher.comms = []
+
+        try:
+            app, _ = self._create_app_with_dispatcher(dispatcher)
+
+            with AuthTestClient(app) as client:
+                resp = client.delete("/cameras/front_door")
+
+            self.assertEqual(resp.status_code, 200)
+            with open(config_path) as f:
+                saved = ruamel.yaml.YAML().load(f)
+            self.assertEqual(
+                saved["go2rtc"]["streams"]["front_door"],
+                user_source,
+            )
+            mock_go2rtc_delete.assert_not_called()
+        finally:
+            os.unlink(config_path)
+
 
 if __name__ == "__main__":
     unittest.main()

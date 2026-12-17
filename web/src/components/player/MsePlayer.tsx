@@ -2,6 +2,7 @@ import { baseUrl } from "@/api/baseUrl";
 import { useUserPersistence } from "@/hooks/use-user-persistence";
 import {
   LiveHealthSample,
+  LivePlaybackClock,
   LivePlayerError,
   PlayerStatsType,
   VideoResolutionType,
@@ -15,6 +16,7 @@ import {
   useState,
 } from "react";
 import { isIOS, isSafari } from "react-device-detect";
+import { nextTranscriptionConnectionId } from "@/utils/liveTranscriptionSync";
 
 type MSEPlayerProps = {
   camera: string;
@@ -30,6 +32,7 @@ type MSEPlayerProps = {
   setFullResolution?: React.Dispatch<SetStateAction<VideoResolutionType>>;
   onError?: (error: LivePlayerError) => void;
   onHealthSample?: (sample: LiveHealthSample) => void;
+  onPlaybackClock?: (clock: LivePlaybackClock) => void;
 };
 
 function MSEPlayer({
@@ -46,6 +49,7 @@ function MSEPlayer({
   setFullResolution,
   onError,
   onHealthSample,
+  onPlaybackClock,
 }: MSEPlayerProps) {
   const RECONNECT_TIMEOUT: number = 10000;
   const BUFFERING_COOLDOWN_TIMEOUT: number = 5000;
@@ -105,6 +109,58 @@ function MSEPlayer({
   useEffect(() => {
     onErrorRef.current = onError;
   }, [onError]);
+
+  const onPlaybackClockRef = useRef(onPlaybackClock);
+  useEffect(() => {
+    onPlaybackClockRef.current = onPlaybackClock;
+  }, [onPlaybackClock]);
+
+  const connectionIdRef = useRef<number | null>(null);
+
+  const emitPlaybackClock = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+
+    const currentTime = Number.isFinite(video.currentTime)
+      ? video.currentTime
+      : 0;
+    const buffered =
+      video.buffered && video.buffered.length > 0
+        ? video.buffered.end(video.buffered.length - 1)
+        : currentTime;
+
+    onPlaybackClockRef.current?.({
+      mode: "mse",
+      currentTime,
+      bufferedDelay: Math.max(0, buffered - currentTime),
+      playbackRate: video.playbackRate || 1,
+      playing: !video.paused && !video.ended && video.readyState >= 2,
+      connectionId: connectionIdRef.current,
+      audioAvailable: true,
+    });
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const interval = window.setInterval(emitPlaybackClock, 250);
+
+    video?.addEventListener("timeupdate", emitPlaybackClock);
+    video?.addEventListener("play", emitPlaybackClock);
+    video?.addEventListener("pause", emitPlaybackClock);
+    video?.addEventListener("ratechange", emitPlaybackClock);
+    video?.addEventListener("seeked", emitPlaybackClock);
+
+    return () => {
+      window.clearInterval(interval);
+      video?.removeEventListener("timeupdate", emitPlaybackClock);
+      video?.removeEventListener("play", emitPlaybackClock);
+      video?.removeEventListener("pause", emitPlaybackClock);
+      video?.removeEventListener("ratechange", emitPlaybackClock);
+      video?.removeEventListener("seeked", emitPlaybackClock);
+    };
+  }, [emitPlaybackClock]);
 
   const handleError = useCallback(
     (error: LivePlayerError, description: string = "Unknown error") => {
@@ -172,6 +228,7 @@ function MSEPlayer({
     }
 
     intentionalDisconnectRef.current = false;
+    connectionIdRef.current = nextTranscriptionConnectionId();
     setWsState(WebSocket.CONNECTING);
 
     setConnectTS(Date.now());

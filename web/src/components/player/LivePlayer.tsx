@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { useCameraActivity } from "@/hooks/use-camera-activity";
 import {
   LiveHealthSample,
+  LivePlaybackClock,
   LivePlayerError,
   TwoWayTalkError,
   LivePlayerMode,
@@ -59,6 +60,7 @@ type LivePlayerProps = {
   onMicrophoneError?: (error: TwoWayTalkError) => void;
   onResetLiveMode?: () => void;
   onLiveAspectChange?: (aspectRatio: number | undefined) => void;
+  onPlaybackClock?: (clock: LivePlaybackClock) => void;
 };
 
 export default function LivePlayer({
@@ -89,6 +91,7 @@ export default function LivePlayer({
   onMicrophoneError,
   onResetLiveMode,
   onLiveAspectChange,
+  onPlaybackClock,
 }: LivePlayerProps) {
   const { t } = useTranslation(["components/player"]);
 
@@ -334,6 +337,7 @@ export default function LivePlayer({
         onError={onError}
         onHealthSample={onHealthSample}
         onMicrophoneError={onMicrophoneError}
+        onPlaybackClock={onPlaybackClock}
       />
     );
   } else if (preferredLiveMode == "mse") {
@@ -354,6 +358,7 @@ export default function LivePlayer({
           setFullResolution={handleFullResolution}
           onError={onError}
           onHealthSample={onHealthSample}
+          onPlaybackClock={onPlaybackClock}
         />
       );
     } else {

@@ -12,6 +12,52 @@ export type WireToolCall = {
   function: ToolCallFunction;
 };
 
+export type ChatAttachmentKind = "image" | "video";
+
+export type ChatAttachmentPart = {
+  type: "attachment";
+  attachment_id: string;
+  kind: ChatAttachmentKind;
+  name: string;
+  media_type?: string;
+  size_bytes?: number;
+};
+
+export type ChatAttachment = {
+  id: string;
+  kind: ChatAttachmentKind;
+  name: string;
+  media_type: string;
+  size_bytes: number;
+  status: "pending" | "bound" | "failed";
+  preview?: {
+    width?: number;
+    height?: number;
+    duration?: number;
+    analysis_file?: string;
+    thumbnail_file?: string;
+  } | null;
+  url?: string;
+  conversation_id?: string | null;
+  message_id?: string | null;
+  created_at?: string | null;
+  expires_at?: string | null;
+};
+
+export type PendingChatAttachment = {
+  localId: string;
+  file: File;
+  kind: ChatAttachmentKind;
+  name: string;
+  mediaType: string;
+  sizeBytes: number;
+  previewUrl: string;
+  status: "uploading" | "ready" | "failed";
+  progress: number;
+  uploaded?: ChatAttachment;
+  error?: string;
+};
+
 export type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
   content: unknown;

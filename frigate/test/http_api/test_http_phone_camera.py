@@ -138,7 +138,7 @@ class TestPhoneCameraApi(BaseTestHttp):
             "enabled": True,
             "width": 1280,
             "height": 720,
-            "fps": 10,
+            "fps": 5,
         }
         assert camera["record"] == {"enabled": True}
         assert camera["live"]["streams"] == {"Stream 1": "phone"}

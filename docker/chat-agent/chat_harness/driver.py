@@ -319,21 +319,61 @@ def _write_tool_names(
     return names
 
 
+def _content_text(content: Any) -> str:
+    """Return the text parts of a message content value."""
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ""
+
+    texts: list[str] = []
+    for part in content:
+        if not isinstance(part, dict) or part.get("type") != "text":
+            continue
+        text = part.get("text")
+        if isinstance(text, str) and text.strip():
+            texts.append(text.strip())
+    return "\n".join(texts)
+
+
+def _content_images(content: Any) -> list[dict[str, Any]]:
+    """Return image_url parts of a multimodal message content list."""
+    if not isinstance(content, list):
+        return []
+
+    return [
+        part
+        for part in content
+        if isinstance(part, dict) and part.get("type") == "image_url"
+    ]
+
+
 def _last_user_message(request: c.CreateRunRequest) -> str:
-    """Return the message the run answers.
+    """Return the text query of the last user message.
 
     Args:
         request: The run request.
 
     Returns:
-        The content of the last user message.
+        The text the agent answers.
 
     Raises:
-        RunError: If the run carries no user message.
+        RunError: If the run carries no user message or no text and no image.
     """
     for message in reversed(request.messages):
-        if message.role == "user":
-            return message.content
+        if message.role != "user":
+            continue
+
+        content = message.content
+        if isinstance(content, str):
+            return content
+
+        text = _content_text(content)
+        if text:
+            return text
+        if _content_images(content):
+            return "Analyze the attached content."
+        raise RunError(422, "empty_query", "The run carries no user message.")
 
     raise RunError(422, "empty_query", "The run carries no user message.")
 
@@ -347,21 +387,48 @@ def _to_message(message: c.RunMessage) -> Any:
         return SystemMessage(role="system", content=message.content)
 
     if message.role == "tool":
-        return UserMessage(role="user", content=f"Tool result: {message.content}")
+        return UserMessage(
+            role="user", content=f"Tool result: {_content_text(message.content)}"
+        )
 
     return UserMessage(role="user", content=message.content)
 
 
 def _history_messages(request: c.CreateRunRequest) -> list[Any]:
-    """Return every message before the one the run answers."""
+    """Return every message before the one the run answers.
+
+    Current-message images are added as a user message before the text query
+    because OpenJiuwen agents accept a string query but support multimodal
+    user message content in the seeded conversation history.
+    """
     messages = list(request.messages)
+    last_user_index = next(
+        (
+            index
+            for index in range(len(messages) - 1, -1, -1)
+            if messages[index].role == "user"
+        ),
+        None,
+    )
+    if last_user_index is None:
+        return []
 
-    for index in range(len(messages) - 1, -1, -1):
-        if messages[index].role == "user":
-            return [_to_message(message) for message in messages[:index]]
-
-    return []
-
+    history = [_to_message(message) for message in messages[:last_user_index]]
+    current_images = _content_images(messages[last_user_index].content)
+    if current_images:
+        history.append(
+            UserMessage(
+                role="user",
+                content=[
+                    {
+                        "type": "text",
+                        "text": "Images attached to the current user message.",
+                    },
+                    *current_images,
+                ],
+            )
+        )
+    return history
 
 def _context_engine(agent: Any) -> Any:
     """Return the context engine of an agent, wherever it lives."""
@@ -672,6 +739,7 @@ class OpenJiuwenDriver:
         instance.set_enabled_skills(request.enabled_skills)
 
         if not request.mcp_url:
+            instance.configure_extra_messages(None, None)
             instance.approval.set_tools(())
             return
 
@@ -696,6 +764,7 @@ class OpenJiuwenDriver:
                 include_image_content=False,
             )
         )
+        instance.configure_extra_messages(request.mcp_url, request.run_token)
 
     async def _round(
         self, run: _Run, inputs: dict[str, Any]

@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { getSizedFieldClassName } from "../utils";
+import { resolveConfigEnumLabel } from "@/utils/configEnumI18n";
 
 export function SelectWidget(props: WidgetProps) {
   const {
@@ -26,22 +27,23 @@ export function SelectWidget(props: WidgetProps) {
   const { enumOptions = [] } = options;
   const enumI18nPrefix = options["enumI18nPrefix"] as string | undefined;
   const enumI18nOptional = options["enumI18nOptional"] === true;
+  const enumI18nRaw = options["enumI18nRaw"] === true;
   const fieldClassName = getSizedFieldClassName(options, "sm");
+  const currentLanguage = i18n.resolvedLanguage || i18n.language || "en";
 
-  const getLabel = (option: { value: unknown; label: string }) => {
-    if (enumI18nPrefix) {
-      const key = `${enumI18nPrefix}.${option.value}`;
-
-      // user-defined values (such as model scenes) are shown as named rather
-      // than humanized by the missing key handler
-      if (enumI18nOptional && !i18n.exists(key, { ns: "views/settings" })) {
-        return String(option.value);
-      }
-
-      return t(key);
-    }
-    return option.label;
-  };
+  const getLabel = (option: { value: unknown; label: string }) =>
+    resolveConfigEnumLabel({
+      prefix: enumI18nPrefix,
+      optional: enumI18nOptional,
+      optOut: enumI18nRaw,
+      value: option.value,
+      label: option.label,
+      currentLanguage,
+      translator: {
+        exists: (key, opts) => i18n.exists(key, { ns: opts.ns, lng: opts.lng }),
+        translate: (key, opts) => t(key, { ns: opts.ns, lng: opts.lng }),
+      },
+    });
 
   return (
     <Select

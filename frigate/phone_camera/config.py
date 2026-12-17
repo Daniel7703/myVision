@@ -22,11 +22,12 @@ logger = logging.getLogger(__name__)
 GO2RTC_SERVICE_PATH = "/var/run/service/go2rtc"
 GO2RTC_RESTART_TIMEOUT_SECONDS = 10
 
-# The phone publishes 720p at 10 fps by default. Keeping this explicit means
-# detection does not inherit the source resolution when the browser changes it.
+# The phone publishes 720p at 10 fps by default. Keeping detect explicit means
+# detection does not inherit the source resolution or frame rate when the
+# browser changes them.
 DEFAULT_PHONE_WIDTH = 1280
 DEFAULT_PHONE_HEIGHT = 720
-DEFAULT_PHONE_FPS = 10
+DEFAULT_PHONE_FPS = 5
 
 
 class PhoneCameraConfigError(Exception):

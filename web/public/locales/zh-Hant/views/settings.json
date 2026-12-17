@@ -1967,7 +1967,7 @@
   "review": {
     "imageSource": {
       "recordings": "錄影",
-      "previews": "預覽"
+      "preview": "預覽"
     }
   },
   "logger": {

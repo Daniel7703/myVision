@@ -1850,7 +1850,7 @@
   "review": {
     "imageSource": {
       "recordings": "Nagrania",
-      "previews": "Podglądy"
+      "preview": "Podglądy"
     }
   },
   "logger": {

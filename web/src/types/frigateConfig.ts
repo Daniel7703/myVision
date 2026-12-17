@@ -270,6 +270,10 @@ export interface CameraConfig {
         mode: string;
       };
     };
+    audio_events: {
+      enabled: boolean;
+      days: number;
+    };
     expire_interval: number;
     export: {
       timelapse_args: string;
@@ -706,6 +710,10 @@ export interface FrigateConfig {
         mode: string;
         objects: Record<string, unknown>;
       };
+    };
+    audio_events: {
+      enabled: boolean;
+      days: number;
     };
     expire_interval: number;
     export: {

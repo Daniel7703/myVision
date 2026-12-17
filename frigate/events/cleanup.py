@@ -202,6 +202,7 @@ class EventCleanup(threading.Thread):
         expire_days = max(
             self.config.record.effective_alert_days,
             self.config.record.effective_detection_days,
+            self.config.record.effective_audio_event_days,
         )
         update_params = {"has_clip": False}
 
@@ -250,6 +251,29 @@ class EventCleanup(threading.Thread):
             detection_expire_date = (
                 now - datetime.timedelta(days=camera.record.effective_detection_days)
             ).timestamp()
+            audio_expire_date = (
+                now
+                - datetime.timedelta(
+                    days=max(
+                        camera.record.effective_alert_days,
+                        camera.record.effective_audio_event_days,
+                    )
+                )
+            ).timestamp()
+            audio_event_filter = Event.data["type"] == "audio"
+            non_audio_event_filter = (Event.data["type"] != "audio") | (
+                Event.data["type"].is_null()
+            )
+            severity_filter = (
+                (
+                    (Event.data["max_severity"] != "detection")
+                    | (Event.data["max_severity"].is_null())
+                )
+                & (Event.end_time < alert_expire_date)
+            ) | (
+                (Event.data["max_severity"] == "detection")
+                & (Event.end_time < detection_expire_date)
+            )
             # grab all events after specific time
             camera_events = (
                 Event.select(
@@ -259,17 +283,8 @@ class EventCleanup(threading.Thread):
                 .where(
                     Event.camera == name,
                     Event.has_clip == True,
-                    (
-                        (
-                            (Event.data["max_severity"] != "detection")
-                            | (Event.data["max_severity"].is_null())
-                        )
-                        & (Event.end_time < alert_expire_date)
-                    )
-                    | (
-                        (Event.data["max_severity"] == "detection")
-                        & (Event.end_time < detection_expire_date)
-                    ),
+                    (audio_event_filter & (Event.end_time < audio_expire_date))
+                    | (non_audio_event_filter & severity_filter),
                 )
                 .namedtuples()
                 .iterator()

@@ -17,6 +17,9 @@ import { AxiosResponse } from "axios";
 import { toast } from "sonner";
 import { useOverlayState } from "@/hooks/use-overlay-state";
 import { useUserPersistence } from "@/hooks/use-user-persistence";
+import { useHlsAudioPreference } from "@/hooks/use-hls-audio-preference";
+import { type HlsAudioScene } from "@/utils/hlsAudioPolicy";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ASPECT_VERTICAL_LAYOUT, RecordingPlayerError } from "@/types/record";
 import { useTranslation } from "react-i18next";
@@ -73,6 +76,7 @@ type HlsVideoPlayerProps = {
   camera?: string;
   currentTimeOverride?: number;
   transformedOverlay?: ReactNode;
+  audioScene?: HlsAudioScene;
 };
 
 export default function HlsVideoPlayer({
@@ -110,6 +114,7 @@ export default function HlsVideoPlayer({
   camera,
   currentTimeOverride,
   transformedOverlay,
+  audioScene = "event",
 }: HlsVideoPlayerProps) {
   const { t } = useTranslation("components/player");
   const { getRateLimitMessage } = usePlusRateLimit();
@@ -129,6 +134,7 @@ export default function HlsVideoPlayer({
     onStallEnd,
     onSeekStart,
     onBandwidthSample,
+    onError,
     onFatalNetworkError,
     onFatalCodecError,
     initialBandwidthEstimate,
@@ -164,6 +170,7 @@ export default function HlsVideoPlayer({
       }
 
       failureReportedRef.current = true;
+      qualitySignalsRef.current.onError?.("startup");
       toast.error(t("toast.error.playRecordingsFailed", { code, message }), {
         position: "top-center",
       });
@@ -243,6 +250,7 @@ export default function HlsVideoPlayer({
       onStallEnd,
       onSeekStart,
       onBandwidthSample,
+      onError,
       onFatalNetworkError,
       onFatalCodecError,
       initialBandwidthEstimate,
@@ -252,6 +260,7 @@ export default function HlsVideoPlayer({
     onStallEnd,
     onSeekStart,
     onBandwidthSample,
+    onError,
     onFatalNetworkError,
     onFatalCodecError,
     initialBandwidthEstimate,
@@ -303,6 +312,11 @@ export default function HlsVideoPlayer({
           if (!handled && networkRecoveryAttempts < 2) {
             networkRecoveryAttempts += 1;
             hls.startLoad();
+          } else if (!handled) {
+            reportPlaybackFailureRef.current(
+              MediaError.MEDIA_ERR_NETWORK,
+              data.details,
+            );
           }
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
           // retrying the same codec cannot succeed, so a codec error
@@ -360,32 +374,13 @@ export default function HlsVideoPlayer({
     };
   }, [videoRef, hlsRef, useHlsCompat, currentSource]);
 
-  // state handling
-
-  const onPlayPause = useCallback(
-    (play: boolean) => {
-      if (!videoRef.current) {
-        return;
-      }
-
-      if (play) {
-        videoRef.current.play();
-      } else {
-        videoRef.current.pause();
-      }
-    },
-    [videoRef],
-  );
-
   // controls
 
   const [tallCamera, setTallCamera] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
-  const [persistedMuted, setPersistedMuted] = useUserPersistence(
-    "hlsPlayerMuted",
-    true,
-  );
+  const [persistedMuted, setPersistedMuted] = useHlsAudioPreference(audioScene);
   const [temporaryMuted, setTemporaryMuted] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [volume, setVolume] = useOverlayState("playerVolume", 1.0);
   const [defaultPlaybackRate] = useUserPersistence("playbackRate", 1);
   const [playbackRate, setPlaybackRate] = useOverlayState(
@@ -404,12 +399,63 @@ export default function HlsVideoPlayer({
 
   const muted = persistedMuted || temporaryMuted;
 
+  useEffect(() => {
+    setTemporaryMuted(false);
+    setAutoplayBlocked(false);
+  }, [audioScene, currentSource.playlist]);
+
   const onSetMuted = useCallback(
-    (muted: boolean) => {
+    (nextMuted: boolean) => {
       setTemporaryMuted(false);
-      setPersistedMuted(muted);
+      setAutoplayBlocked(false);
+      setPersistedMuted(nextMuted);
+      if (videoRef.current) {
+        videoRef.current.muted = nextMuted;
+        if (!nextMuted) {
+          void videoRef.current.play().catch(() => undefined);
+        }
+      }
     },
-    [setPersistedMuted],
+    [setPersistedMuted, videoRef],
+  );
+
+  const attemptPlayback = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+    const shouldMute = persistedMuted || temporaryMuted;
+    video.muted = shouldMute;
+    const promise = video.play();
+    if (!promise) {
+      return;
+    }
+    void promise.catch((error: { name?: string }) => {
+      if (error?.name !== "NotAllowedError" || video.muted) {
+        return;
+      }
+      setTemporaryMuted(true);
+      setAutoplayBlocked(true);
+      video.muted = true;
+      void video.play().catch(() => undefined);
+    });
+  }, [persistedMuted, temporaryMuted, videoRef]);
+
+  // state handling
+
+  const onPlayPause = useCallback(
+    (play: boolean) => {
+      if (!videoRef.current) {
+        return;
+      }
+
+      if (play) {
+        attemptPlayback();
+      } else {
+        videoRef.current.pause();
+      }
+    },
+    [attemptPlayback, videoRef],
   );
 
   useEffect(() => {
@@ -608,6 +654,26 @@ export default function HlsVideoPlayer({
                 />
               </div>
             )}
+          {autoplayBlocked && muted && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="absolute bottom-20 left-1/2 z-[60] flex max-w-[90%] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-lg bg-background/90 px-3 py-2 text-xs text-primary shadow-md"
+            >
+              <span>{t("audio.autoplayBlocked")}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSetMuted(false);
+                }}
+              >
+                {t("audio.enableSound")}
+              </Button>
+            </div>
+          )}
           <video
             ref={videoRef}
             className={`size-full rounded-lg bg-black md:rounded-2xl ${loadedMetadata ? "" : "invisible"} cursor-pointer`}
@@ -631,13 +697,22 @@ export default function HlsVideoPlayer({
               setVolume(videoRef.current.volume ?? 1.0, true);
 
               if (frigateControls) {
-                if (videoRef.current.muted && !persistedMuted) {
+                if (
+                  videoRef.current.muted &&
+                  !persistedMuted &&
+                  !temporaryMuted
+                ) {
                   setTemporaryMuted(true);
                 } else if (!videoRef.current.muted && temporaryMuted) {
                   setTemporaryMuted(false);
+                  setAutoplayBlocked(false);
                 }
               } else {
                 setPersistedMuted(videoRef.current.muted);
+                if (!videoRef.current.muted) {
+                  setTemporaryMuted(false);
+                  setAutoplayBlocked(false);
+                }
               }
             }}
             onPlay={() => {
@@ -729,6 +804,8 @@ export default function HlsVideoPlayer({
                 if (volume) {
                   videoRef.current.volume = volume;
                 }
+
+                attemptPlayback();
               }
             }}
             onEnded={() => {

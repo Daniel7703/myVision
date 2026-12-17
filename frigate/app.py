@@ -69,6 +69,7 @@ from frigate.jobs.motion_search import stop_all_motion_search_jobs
 from frigate.log import _stop_logging
 from frigate.models import (
     ChatArtifact,
+    ChatAttachment,
     ChatConversation,
     ChatMessage,
     ChatPendingApproval,
@@ -312,6 +313,35 @@ class FrigateApp:
         except Exception:
             logger.exception("Failed to clean up chat artifacts on startup")
 
+    def cleanup_chat_attachments(self) -> None:
+        """Purge expired pending and orphaned chat attachment files after migrations."""
+        from frigate.chat_attachments.lifecycle import cleanup_on_startup
+
+        try:
+            cleanup_on_startup()
+        except Exception:
+            logger.exception("Failed to clean up chat attachments on startup")
+
+    def start_chat_attachment_maintenance(self) -> None:
+        """Start periodic cleanup for chat attachments when enabled."""
+        from frigate.chat_attachments.lifecycle import ChatAttachmentMaintenance
+
+        self.chat_attachment_maintenance = None
+        attachments_config = self.config.chat.attachments
+        if not attachments_config.cleanup_enabled:
+            logger.info("Chat attachment maintenance disabled by config")
+            return
+
+        try:
+            maintenance = ChatAttachmentMaintenance(
+                attachments_config.cleanup_interval_minutes * 60,
+                stop_event=self.stop_event,
+            )
+            maintenance.start()
+            self.chat_attachment_maintenance = maintenance
+        except Exception:
+            logger.exception("Failed to start chat attachment maintenance")
+
     def init_go2rtc(self) -> None:
         for proc in psutil.process_iter(["pid", "name"]):
             if proc.info["name"] == "go2rtc":
@@ -361,6 +391,7 @@ class FrigateApp:
         )
         models = [
             ChatArtifact,
+            ChatAttachment,
             ChatConversation,
             ChatMessage,
             ChatPendingApproval,
@@ -795,6 +826,8 @@ class FrigateApp:
         self.bind_database()
         self.check_db_data_migrations()
         self.cleanup_chat_artifacts()
+        self.cleanup_chat_attachments()
+        self.start_chat_attachment_maintenance()
         self.install_notice_registry()
 
         # Clean up any stale replay camera artifacts (filesystem + DB)
@@ -947,6 +980,9 @@ class FrigateApp:
         self.analytics_reporter.join(timeout=5)
         self.frigate_watchdog.join()
         self.camera_maintainer.join()
+        maintenance = getattr(self, "chat_attachment_maintenance", None)
+        if maintenance is not None:
+            maintenance.stop(timeout=5)
         self.db.stop()
 
         # Save embeddings stats to disk

@@ -16,6 +16,7 @@ from frigate.genai.tool_registry import (
 )
 
 EXPECTED_TOOL_NAMES = {
+    "get_video_attachment_frames",
     "search_objects",
     "get_categorized_object_names",
     "find_similar_objects",

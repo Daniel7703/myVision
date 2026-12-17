@@ -7,7 +7,12 @@ from frigate.util.env import EnvString
 
 from ..base import FrigateBaseModel
 
-__all__ = ["GenAIConfig", "GenAIProviderEnum", "GenAIRoleEnum"]
+__all__ = [
+    "GenAIConfig",
+    "GenAIProviderEnum",
+    "GenAIRoleEnum",
+    "GenAITranscriptionProtocolEnum",
+]
 
 
 class GenAIProviderEnum(str, Enum):
@@ -16,6 +21,12 @@ class GenAIProviderEnum(str, Enum):
     gemini = "gemini"
     ollama = "ollama"
     llamacpp = "llamacpp"
+
+
+class GenAITranscriptionProtocolEnum(str, Enum):
+    auto = "auto"
+    openai = "openai"
+    dashscope_multimodal = "dashscope_multimodal"
 
 
 class GenAIRoleEnum(str, Enum):
@@ -77,6 +88,16 @@ class GenAIConfig(FrigateBaseModel):
         title="Runtime options",
         description="Runtime options passed to the provider for each inference call.",
         json_schema_extra={"additionalProperties": {}},
+    )
+    transcription_protocol: GenAITranscriptionProtocolEnum = Field(
+        default=GenAITranscriptionProtocolEnum.auto,
+        title="Transcription protocol",
+        description="Protocol used when this provider serves the transcribe role: auto, openai, or dashscope_multimodal.",
+    )
+    transcription_endpoint: str | None = Field(
+        default=None,
+        title="Transcription endpoint",
+        description="Optional explicit endpoint URL for transcription requests; overrides the endpoint derived from base_url and protocol.",
     )
 
     @model_validator(mode="after")

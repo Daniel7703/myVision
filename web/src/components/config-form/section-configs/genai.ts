@@ -23,6 +23,8 @@ const genai: SectionConfigOverrides = {
           "api_key",
           "base_url",
           "model",
+          "transcription_protocol",
+          "transcription_endpoint",
           "provider_options",
           "runtime_options",
           "*",
@@ -43,7 +45,10 @@ const genai: SectionConfigOverrides = {
         "ui:options": { size: "xs" },
       },
       "*.provider": {
-        "ui:options": { size: "xs" },
+        "ui:options": { size: "xs", enumI18nPrefix: "genaiProvider" },
+      },
+      "*.transcription_protocol": {
+        "ui:options": { size: "xs", enumI18nPrefix: "transcriptionProtocol" },
       },
       "*.provider_options": {
         "ui:field": "DictAsYamlField",

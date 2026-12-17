@@ -1,4 +1,14 @@
 export type LivePlayerMode = "webrtc" | "mse" | "jsmpeg" | "debug";
+
+export type LivePlaybackClock = {
+  mode: LivePlayerMode;
+  currentTime: number;
+  bufferedDelay: number;
+  playbackRate: number;
+  playing: boolean;
+  connectionId: number | null;
+  audioAvailable: boolean;
+};
 export type VideoResolutionType = {
   width: number;
   height: number;

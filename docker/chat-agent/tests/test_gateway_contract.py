@@ -221,6 +221,26 @@ class TestRunLifecycle(GatewayTestCase):
         self.assertEqual(request.run_token, TOKEN)
         self.assertEqual(request.messages[0].content, "hello")
 
+
+    def test_multimodal_messages_reach_the_driver(self):
+        content = [
+            {"type": "text", "text": "what is this?"},
+            {
+                "type": "image_url",
+                "image_url": {"url": "data:image/png;base64,abc"},
+            },
+        ]
+
+        with self.client() as client:
+            self.create(
+                client,
+                messages=[{"role": "user", "content": content}],
+            )
+            self.events(client, "run-1")
+
+        self.assertEqual(len(self.driver.started), 1)
+        self.assertEqual(self.driver.started[0].messages[0].content, content)
+
     def test_the_run_token_is_never_echoed(self):
         self.driver.start_events = [c.run_terminal(c.COMPLETED)]
 

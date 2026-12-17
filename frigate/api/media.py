@@ -1694,6 +1694,7 @@ async def _vod_response(
         return JSONResponse(
             content={
                 "success": False,
+                "code": "no_recordings",
                 "message": "No recordings found.",
             },
             status_code=404,
@@ -1797,6 +1798,7 @@ async def vod_event(
         return JSONResponse(
             content={
                 "success": False,
+                "code": "event_not_found",
                 "message": "Event not found.",
             },
             status_code=404,
@@ -1818,6 +1820,18 @@ async def vod_event(
         and vod_response.status_code == 404
     ):
         Event.update(has_clip=False).where(Event.id == event_id).execute()
+        event_data = event.data or {}
+        if event_data.get("type") == "audio":
+            camera_cfg = request.app.frigate_config.cameras.get(event.camera)
+            content = {
+                "success": False,
+                "code": "no_recordings",
+                "message": "No recordings found.",
+                "event_type": "audio",
+            }
+            if camera_cfg is None or camera_cfg.record.audio_events.enabled is not True:
+                content["reason"] = "audio_event_retention_disabled"
+            vod_response = JSONResponse(content=content, status_code=404)
 
     return vod_response
 

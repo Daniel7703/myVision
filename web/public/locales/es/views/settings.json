@@ -1901,7 +1901,7 @@
   "review": {
     "imageSource": {
       "recordings": "Grabaciones",
-      "previews": "Vistas previas"
+      "preview": "Vistas previas"
     }
   },
   "logger": {

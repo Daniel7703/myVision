@@ -98,15 +98,33 @@ export const test = base.extend<FrigateFixtures>({
       ...expectedErrors,
     ]);
     await use(collector);
+    const diagnostics = [
+      `test: ${testInfo.title}`,
+      `project: ${testInfo.project.name}`,
+      `page: ${page.url()}`,
+      ...collector.errors.map(
+        (e) => `[${e.kind}] ${e.message}${e.url ? ` (${e.url})` : ""}`,
+      ),
+    ].join("\n");
+    if (testInfo.status !== testInfo.expectedStatus) {
+      await testInfo.attach("failure-diagnostics.txt", {
+        body: diagnostics,
+        contentType: "text/plain",
+      });
+    }
     if (process.env.E2E_STRICT_ERRORS === "1") {
+      if (collector.errors.length > 0) {
+        await testInfo.attach("collected-errors.txt", {
+          body: diagnostics,
+          contentType: "text/plain",
+        });
+      }
       collector.assertClean();
     } else if (collector.errors.length > 0) {
       // Soft mode: attach errors to the test report so they're visible
       // without failing the run.
       await testInfo.attach("collected-errors.txt", {
-        body: collector.errors
-          .map((e) => `[${e.kind}] ${e.message}${e.url ? ` (${e.url})` : ""}`)
-          .join("\n"),
+        body: diagnostics,
         contentType: "text/plain",
       });
     }

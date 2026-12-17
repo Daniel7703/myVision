@@ -180,6 +180,11 @@ genai:
     base_url: https://<your-bailian-host>/compatible-mode/v1
     provider: openai
     model: qwen-audio-3.0-asr-flash
+    # Token Plan gateways serve Qwen ASR through the DashScope multimodal
+    # generation protocol rather than OpenAI /audio/transcriptions.
+    transcription_protocol: dashscope_multimodal
+    # Optional: override the derived endpoint (scheme://host + DashScope path).
+    # transcription_endpoint: https://<your-bailian-host>/api/v1/services/aigc/multimodal-generation/generation
     roles:
       - transcribe
   volce:

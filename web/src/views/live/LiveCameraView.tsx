@@ -33,6 +33,7 @@ import { useWebRTCAvailableForStream } from "@/hooks/use-webrtc-availability";
 import { CameraConfig, FrigateConfig } from "@/types/frigateConfig";
 import {
   LiveAutoReason,
+  LivePlaybackClock,
   LivePlayerError,
   TwoWayTalkError,
   LivePlayerMode,
@@ -106,6 +107,12 @@ import { useTranslation } from "react-i18next";
 import { useDocDomain } from "@/hooks/use-doc-domain";
 import { detectCameraAudioFeatures } from "@/utils/cameraUtil";
 import { isRestreamedStream } from "@/utils/liveTranscode";
+import {
+  createTranscriptionQueueState,
+  enqueueTranscriptionMessage,
+  selectLiveTranscriptionText,
+  type LiveTranscriptionMessage,
+} from "@/utils/liveTranscriptionSync";
 import PtzControlPanel from "@/components/overlay/PtzControlPanel";
 import ObjectSettingsView from "../settings/ObjectSettingsView";
 import { useSearchEffect } from "@/hooks/use-overlay-state";
@@ -285,29 +292,6 @@ export default function LiveCameraView({
   // camera enabled state
   const { payload: enabledState } = useEnabledState(camera.name);
   const cameraEnabled = enabledState === "ON";
-
-  // for audio transcriptions
-
-  const { payload: audioTranscriptionState, send: sendTranscription } =
-    useAudioTranscriptionState(camera.name);
-  const { payload: transcription } = useAudioLiveTranscription(camera.name);
-  const transcriptionRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (transcription) {
-      if (transcriptionRef.current) {
-        transcriptionRef.current.scrollTop =
-          transcriptionRef.current.scrollHeight;
-      }
-    }
-  }, [transcription]);
-
-  useEffect(() => {
-    return () => {
-      // disable transcriptions when unmounting
-      if (audioTranscriptionState == "ON") sendTranscription("OFF");
-    };
-  }, [audioTranscriptionState, sendTranscription]);
 
   // click-to-move / drag-to-zoom overlay for PTZ cameras
 
@@ -497,6 +481,94 @@ export default function LiveCameraView({
     isWebRTCAvailable,
     autoStream.atFloor,
   ]);
+
+  // for audio transcriptions
+
+  const { payload: audioTranscriptionState, send: sendTranscription } =
+    useAudioTranscriptionState(camera.name);
+  const { payload: transcriptionMessage } = useAudioLiveTranscription(
+    camera.name,
+  );
+  const transcriptionQueueRef = useRef(createTranscriptionQueueState());
+  const lastTranscriptionMessageRef = useRef<LiveTranscriptionMessage | null>(
+    null,
+  );
+  const [transcription, setTranscription] = useState("");
+  const [playbackClock, setPlaybackClock] = useState<LivePlaybackClock>(() => ({
+    mode:
+      preferredLiveMode === "webrtc" || preferredLiveMode === "mse"
+        ? preferredLiveMode
+        : "jsmpeg",
+    currentTime: 0,
+    bufferedDelay: 0,
+    playbackRate: 1,
+    playing: false,
+    connectionId: null,
+    audioAvailable:
+      preferredLiveMode === "webrtc" || preferredLiveMode === "mse",
+  }));
+  const transcriptionRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (preferredLiveMode === "jsmpeg") {
+      setPlaybackClock((previous) => ({
+        ...previous,
+        mode: "jsmpeg",
+        audioAvailable: false,
+        playing: false,
+      }));
+    } else if (preferredLiveMode === "mse" || preferredLiveMode === "webrtc") {
+      setPlaybackClock((previous) => ({
+        ...previous,
+        mode: preferredLiveMode,
+        audioAvailable: true,
+      }));
+    }
+  }, [preferredLiveMode]);
+
+  const handlePlaybackClock = useCallback((clock: LivePlaybackClock) => {
+    setPlaybackClock(clock);
+  }, []);
+
+  useEffect(() => {
+    let queue = transcriptionQueueRef.current;
+
+    if (transcriptionMessage !== lastTranscriptionMessageRef.current) {
+      lastTranscriptionMessageRef.current = transcriptionMessage;
+      if (transcriptionMessage) {
+        queue = enqueueTranscriptionMessage(
+          queue,
+          transcriptionMessage,
+          playbackClock,
+        );
+      }
+    }
+
+    const selection = selectLiveTranscriptionText(queue, playbackClock);
+    transcriptionQueueRef.current = selection.state;
+    setTranscription(selection.text);
+  }, [playbackClock, transcriptionMessage]);
+
+  const transcriptionUnavailable =
+    audioTranscriptionState === "ON" &&
+    (preferredLiveMode === "jsmpeg" ||
+      (!cameraMetadataLoading && !supportsAudioOutput));
+
+  useEffect(() => {
+    if (transcription) {
+      if (transcriptionRef.current) {
+        transcriptionRef.current.scrollTop =
+          transcriptionRef.current.scrollHeight;
+      }
+    }
+  }, [transcription]);
+
+  useEffect(() => {
+    return () => {
+      // disable transcriptions when unmounting
+      if (audioTranscriptionState == "ON") sendTranscription("OFF");
+    };
+  }, [audioTranscriptionState, sendTranscription]);
 
   // A latched error fallback would keep overriding the user's new choice.
   useEffect(() => {
@@ -943,19 +1015,34 @@ export default function LiveCameraView({
                   onHealthSample={autoSelected ? onHealthSample : undefined}
                   streamAuto={autoSelected}
                   onMicrophoneError={handleMicrophoneError}
+                  onPlaybackClock={handlePlaybackClock}
                 />
               </div>
             </TransformComponent>
             {camera?.audio?.enabled_in_config &&
               audioTranscriptionState == "ON" &&
-              transcription != null && (
+              (transcriptionUnavailable ? (
                 <div
-                  ref={transcriptionRef}
-                  className="scrollbar-container absolute bottom-4 left-1/2 max-h-[15vh] w-[75%] -translate-x-1/2 overflow-y-auto rounded-lg bg-black/70 p-2 text-white md:w-[50%]"
+                  role="status"
+                  aria-live="polite"
+                  className="absolute bottom-4 left-1/2 max-h-[15vh] w-[75%] -translate-x-1/2 overflow-y-auto rounded-lg bg-black/70 p-2 text-center text-sm text-white md:w-[50%]"
                 >
-                  {transcription}
+                  {t("transcription.unavailable")}
                 </div>
-              )}
+              ) : (
+                transcription && (
+                  <div
+                    ref={transcriptionRef}
+                    role="status"
+                    aria-live="polite"
+                    aria-atomic="true"
+                    aria-label={t("transcription.captions")}
+                    className="scrollbar-container absolute bottom-4 left-1/2 max-h-[15vh] w-[75%] -translate-x-1/2 overflow-y-auto rounded-lg bg-black/70 p-2 text-white md:w-[50%]"
+                  >
+                    {transcription}
+                  </div>
+                )
+              ))}
           </div>
         ) : (
           <TransformComponent

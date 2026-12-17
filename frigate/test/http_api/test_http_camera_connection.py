@@ -628,7 +628,7 @@ class TestCameraConnection(BaseTestHttp):
         detect = body.config_data["cameras"]["device"]["detect"]
         assert detect["width"] == 640
         assert detect["height"] == 480
-        assert detect["fps"] == 10
+        assert detect["fps"] == 5
         assert body.requires_restart == 0
         assert body.update_topic == "config/cameras/device/detect"
         restart.assert_called_once()

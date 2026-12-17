@@ -33,6 +33,9 @@ const audioTranscription: SectionConfigOverrides = {
     advancedFields: ["language", "device", "model_size"],
     overrideFields: ["enabled", "live_enabled"],
     uiSchema: {
+      device: {
+        "ui:options": { size: "xs", enumI18nPrefix: "device" },
+      },
       model_size: {
         "ui:options": { size: "xs", enumI18nPrefix: "modelSize" },
       },
@@ -56,6 +59,9 @@ const audioTranscription: SectionConfigOverrides = {
       },
     ],
     uiSchema: {
+      device: {
+        "ui:options": { size: "xs", enumI18nPrefix: "device" },
+      },
       model: {
         "ui:widget": "audioTranscriptionModel",
       },

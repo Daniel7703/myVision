@@ -6,6 +6,7 @@ import os
 import queue
 import threading
 import time
+import uuid
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -16,6 +17,10 @@ from frigate.config.classification import AudioTranscriptionModelEnum
 from frigate.const import AUDIO_DURATION, MODEL_CACHE_DIR
 from frigate.data_processing.common.audio_transcription.model import (
     AudioTranscriptionModelRunner,
+)
+from frigate.data_processing.real_time.transcription_protocol import (
+    TranscriptionMessage,
+    serialize_transcription_message,
 )
 from frigate.data_processing.real_time.whisper_online import (
     FasterWhisperASR,
@@ -52,6 +57,52 @@ AUDIO_QUEUE_MAXSIZE = int(30 / AUDIO_DURATION)
 # A backed-up queue drops a chunk per cycle, so warning on each one would spam
 # the log once a second per camera for as long as the provider stays slow.
 AUDIO_DROP_WARN_INTERVAL = 10.0
+
+# Bound long continuous utterances so live captions do not accumulate an
+# ever-growing block of text. These are intentionally conservative: short
+# pauses still end utterances normally, and these limits only force a stable
+# break for continuous speech.
+MAX_UTTERANCE_SECONDS = 15.0
+MAX_UTTERANCE_CHARS = 240
+
+# Bounded retry behavior for transient cloud transcription failures.
+GENAI_TRANSCRIBE_MAX_ATTEMPTS = 3
+GENAI_RETRY_BASE_DELAY_SECONDS = 0.25
+_RETRYABLE_TRANSCRIPTION_STATUSES = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
+_RETRYABLE_TRANSCRIPTION_TYPE_HINTS = (
+    "timeout",
+    "connection",
+    "ratelimit",
+    "serviceunavailable",
+)
+
+
+def _transcription_status_code(exc: Exception) -> int | None:
+    for candidate in (
+        getattr(exc, "status_code", None),
+        getattr(exc, "status", None),
+        getattr(getattr(exc, "response", None), "status_code", None),
+    ):
+        if isinstance(candidate, int):
+            return candidate
+    return None
+
+
+def _is_retryable_transcription_error(exc: Exception) -> bool:
+    status = _transcription_status_code(exc)
+    if status is not None:
+        return status in _RETRYABLE_TRANSCRIPTION_STATUSES
+
+    error_name = type(exc).__name__.lower()
+    return any(hint in error_name for hint in _RETRYABLE_TRANSCRIPTION_TYPE_HINTS)
+
+
+def _legacy_transcription_protocol_enabled() -> bool:
+    return os.environ.get("FRIGATE_LEGACY_LIVE_TRANSCRIPTION", "").lower() in {
+        "1",
+        "true",
+        "yes",
+    }
 
 
 class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
@@ -91,6 +142,120 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
         # audio it is about to receive is not contiguous with what it buffered
         self._audio_dropped = threading.Event()
         self._last_drop_warning = 0.0
+        self._utterance_id = ""
+        self._utterance_seq = 0
+        self._utterance_started_at: float | None = None
+        self._last_emitted_text = ""
+        self._pending_timestamp: float | None = None
+        self._pending_audio_timestamp: float | None = None
+        self._pending_window_seconds: float | None = None
+        self._start_new_utterance()
+
+    def _start_new_utterance(self) -> None:
+        self._utterance_id = f"{self.camera_config.name}-{uuid.uuid4().hex[:12]}"
+        self._utterance_seq = 0
+        self._utterance_started_at = None
+        self._last_emitted_text = ""
+
+    def _record_window_timing(self, window_seconds: float | None) -> None:
+        self._pending_timestamp = time.time()
+        self._pending_audio_timestamp = time.monotonic()
+        self._pending_window_seconds = window_seconds
+
+    def _should_force_endpoint(self, text: str) -> bool:
+        now = time.monotonic()
+        if self._utterance_started_at is None:
+            self._utterance_started_at = now
+
+        return (
+            len(text) >= MAX_UTTERANCE_CHARS
+            or (now - self._utterance_started_at) >= MAX_UTTERANCE_SECONDS
+        )
+
+    def _emit_transcription(
+        self,
+        mode: str,
+        text: str,
+        *,
+        timestamp: float | None = None,
+        window_seconds: float | None = None,
+    ) -> None:
+        message = TranscriptionMessage(
+            utterance_id=self._utterance_id,
+            seq=self._utterance_seq,
+            mode=mode,  # type: ignore[arg-type]
+            text=text,
+            timestamp=timestamp
+            if timestamp is not None
+            else (
+                self._pending_timestamp
+                if self._pending_timestamp is not None
+                else time.time()
+            ),
+            audio_timestamp=self._pending_audio_timestamp,
+            window_seconds=window_seconds
+            if window_seconds is not None
+            else self._pending_window_seconds,
+        )
+        self._utterance_seq += 1
+        payload = serialize_transcription_message(
+            message,
+            legacy=_legacy_transcription_protocol_enabled(),
+        )
+        self.requestor.send_data(
+            f"{self.camera_config.name}/audio/transcription",
+            payload,
+        )
+
+    def _send_clear(self) -> None:
+        self._emit_transcription(
+            "clear",
+            "",
+            timestamp=time.time(),
+        )
+
+    def _publish_transcription_result(
+        self,
+        text: str,
+        is_endpoint: bool,
+        *,
+        timestamp: float | None = None,
+        window_seconds: float | None = None,
+    ) -> None:
+        if not text:
+            return
+
+        if is_endpoint:
+            self._emit_transcription(
+                "end",
+                text,
+                timestamp=timestamp,
+                window_seconds=window_seconds,
+            )
+            return
+
+        if text == self._last_emitted_text:
+            return
+
+        if self._last_emitted_text and text.startswith(self._last_emitted_text):
+            delta = text[len(self._last_emitted_text) :]
+            if delta:
+                self._emit_transcription(
+                    "delta",
+                    delta,
+                    timestamp=timestamp,
+                    window_seconds=window_seconds,
+                )
+                self._last_emitted_text = text
+            return
+
+        self._emit_transcription(
+            "cumulative",
+            text,
+            timestamp=timestamp,
+            window_seconds=window_seconds,
+        )
+        self._last_emitted_text = text
 
     def __build_recognizer(self) -> None:
         if self._use_genai:
@@ -146,6 +311,8 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
             self.__build_recognizer()
 
         try:
+            self._record_window_timing(AUDIO_DURATION)
+
             if audio_data.dtype != np.float32:
                 audio_data = audio_data.astype(np.float32)
 
@@ -188,6 +355,7 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
                 logger.debug("No transcription, returning")
                 return None
 
+            is_endpoint = is_endpoint or self._should_force_endpoint(text)
             logger.debug(f"Endpoint detected: {is_endpoint}")
 
             if is_endpoint and self.config.audio_transcription.model_size == "small":
@@ -199,8 +367,49 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
             logger.error(f"Error processing audio stream: {e}")
             return None
 
+    def _transcribe_with_retry(
+        self,
+        client: Any,
+        wav: bytes,
+        language: str | None,
+    ) -> Any:
+        last_error: Exception | None = None
+
+        for attempt in range(1, GENAI_TRANSCRIBE_MAX_ATTEMPTS + 1):
+            try:
+                return client.transcribe(wav, language=language)
+            except Exception as exc:
+                status = _transcription_status_code(exc)
+                retryable = _is_retryable_transcription_error(exc)
+                logger.warning(
+                    "Live transcription request failed for %s "
+                    "(type=%s, status=%s, attempt=%d/%d, retryable=%s)",
+                    self.camera_config.name,
+                    type(exc).__name__,
+                    status,
+                    attempt,
+                    GENAI_TRANSCRIBE_MAX_ATTEMPTS,
+                    retryable,
+                )
+                last_error = exc
+
+                if (
+                    not retryable
+                    or attempt >= GENAI_TRANSCRIBE_MAX_ATTEMPTS
+                    or self.stop_event.wait(
+                        GENAI_RETRY_BASE_DELAY_SECONDS * (2 ** (attempt - 1))
+                    )
+                ):
+                    raise
+
+        if last_error is not None:
+            raise last_error
+
+        return None
+
     def __process_audio_genai(self, audio_data: np.ndarray) -> tuple[str, bool] | None:
         """Transcribe a sliding overlapped window through the GenAI provider."""
+        self._record_window_timing(AUDIO_DURATION)
         client = self.genai_manager.transcribe_client if self.genai_manager else None
 
         if not client:
@@ -231,6 +440,7 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
             return None
 
         window = np.concatenate(list(self._genai_window))
+        self._record_window_timing(AUDIO_DURATION * len(self._genai_window))
 
         # Silence gate, using the same threshold audio detection uses. Gate the
         # whole window rather than individual chunks; this is the primary cost
@@ -244,10 +454,25 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
             )
             return self.__end_genai_utterance()
 
-        text = client.transcribe(
-            pcm16_to_wav(window),
-            language=resolve_language(self.config.audio_transcription.language),
-        )
+        try:
+            resolved_language = resolve_language(
+                self.config.audio_transcription.language
+            )
+            text = self._transcribe_with_retry(
+                client,
+                pcm16_to_wav(window),
+                resolved_language,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Live transcription request failed for %s after retries "
+                "(type=%s, status=%s); resetting utterance and keeping the stream alive",
+                self.camera_config.name,
+                type(exc).__name__,
+                _transcription_status_code(exc),
+            )
+            self._genai_window.clear()
+            return self.__end_genai_utterance()
 
         # cleaning has to come first: a silent window often comes back as the
         # model's preamble alone, which is silence, not a word to commit
@@ -262,7 +487,7 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
         is_endpoint = (
             self._genai_committed.endswith((".", "!", "?"))
             and len(self._genai_committed) > 300
-        )
+        ) or self._should_force_endpoint(self._genai_committed)
 
         logger.debug(f"GenAI transcription: '{self._genai_committed}'")
 
@@ -324,36 +549,39 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
         )
 
         # start with an empty transcription
-        self.requestor.send_data(
-            f"{self.camera_config.name}/audio/transcription",
-            "",
-        )
+        self._send_clear()
+        self._start_new_utterance()
 
         while not self.stop_event.is_set():
             try:
                 # Get audio data from queue with a timeout to check stop_event
                 _, audio = self.audio_queue.get(timeout=0.1)
-                result = self.__process_audio_stream(audio)
-
-                if not result:
-                    continue
-
-                text, is_endpoint = result
-                logger.debug(f"Transcribed audio: '{text}', Endpoint: {is_endpoint}")
-
-                self.requestor.send_data(
-                    f"{self.camera_config.name}/audio/transcription", text
-                )
-
-                self.audio_queue.task_done()
-
-                if is_endpoint:
-                    self.reset()
-
             except queue.Empty:
                 continue
-            except Exception as e:
-                logger.error(f"Error processing audio in thread: {e}")
+
+            try:
+                result = self.__process_audio_stream(audio)
+
+                if result:
+                    text, is_endpoint = result
+                    logger.debug(
+                        f"Transcribed audio: '{text}', Endpoint: {is_endpoint}"
+                    )
+                    self._publish_transcription_result(
+                        text,
+                        is_endpoint,
+                        timestamp=self._pending_timestamp,
+                        window_seconds=self._pending_window_seconds,
+                    )
+                    if is_endpoint:
+                        self.reset()
+            except Exception as exc:
+                logger.error(
+                    "Error processing audio in thread for %s (%s)",
+                    self.camera_config.name,
+                    type(exc).__name__,
+                )
+            finally:
                 self.audio_queue.task_done()
 
         logger.debug(
@@ -375,18 +603,14 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
             # stale audio carried across an utterance boundary would be
             # re-transcribed into the next one
             self._genai_window.clear()
+            self._start_new_utterance()
             logger.debug("Stream reset")
             return
 
         if self.config.audio_transcription.model_size == "large":
-            # get final output from whisper
-            output = self.stream.finish()
+            # finalize the local whisper stream before resetting it
+            self.stream.finish()
             self.transcription_segments = []
-
-            self.requestor.send_data(
-                f"{self.camera_config.name}/audio/transcription",
-                (output[2].strip() + " "),
-            )
 
             # reset whisper
             self.stream.init()
@@ -395,6 +619,7 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
             # reset sherpa
             self.model_runner.model.reset(self.stream)
 
+        self._start_new_utterance()
         logger.debug("Stream reset")
 
     def check_unload_model(self) -> None:
@@ -409,11 +634,8 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
                 self.clear_audio_queue()
                 self._genai_committed = ""
                 self._genai_window.clear()
-
-                self.requestor.send_data(
-                    f"{self.camera_config.name}/audio/transcription",
-                    "",
-                )
+                self._send_clear()
+                self._start_new_utterance()
 
             return
 
@@ -426,22 +648,16 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
             self.transcription_segments = []
             self.stream = None
             self.whisper_model = None
-
-            self.requestor.send_data(
-                f"{self.camera_config.name}/audio/transcription",
-                "",
-            )
+            self._send_clear()
+            self._start_new_utterance()
         if (
             self.config.audio_transcription.model_size == "small"
             and self.stream is not None
         ):
             logger.debug(f"Clearing sherpa stream for {self.camera_config.name}")
             self.stream = None
-
-            self.requestor.send_data(
-                f"{self.camera_config.name}/audio/transcription",
-                "",
-            )
+            self._send_clear()
+            self._start_new_utterance()
 
     def stop(self) -> None:
         """Stop the transcription thread and clean up."""
@@ -461,12 +677,14 @@ class AudioTranscriptionRealTimeProcessor(RealTimeProcessorApi):
         self, topic: str, request_data: dict[str, Any]
     ) -> dict[str, Any] | None:
         if topic == "clear_audio_recognizer":
+            self._send_clear()
             if self._use_genai:
                 self.reset()
                 return {"message": "Audio transcription state cleared", "success": True}
 
             self.stream = None
             self.__build_recognizer()
+            self._start_new_utterance()
             return {"message": "Audio recognizer cleared and rebuilt", "success": True}
         return None
 

@@ -458,21 +458,8 @@ class TestLocalVideoPaths(unittest.TestCase):
                     expected,
                 )
 
-    def test_calculates_detect_fps_range(self):
-        cases = {
-            None: 5,
-            0: 5,
-            -2: 5,
-            float("nan"): 5,
-            1: 1,
-            7.6: 8,
-            15: 10,
-            120: 10,
-        }
-
-        for source, expected in cases.items():
-            with self.subTest(source=source):
-                self.assertEqual(local_video.calculate_detect_fps(source), expected)
+    def test_default_detect_fps_is_five(self):
+        self.assertEqual(local_video.DEFAULT_DETECT_FPS, 5)
 
     def test_probe_returns_audio_metadata(self):
         path = self.create_video("front.mp4")
@@ -553,7 +540,7 @@ class TestLocalVideoPaths(unittest.TestCase):
             },
         )
 
-    def test_builds_looping_camera_config_without_go2rtc(self):
+    def test_builds_looping_camera_config_with_go2rtc(self):
         metadata = {
             "video": {
                 "codec": "h264",
@@ -571,7 +558,7 @@ class TestLocalVideoPaths(unittest.TestCase):
             friendly_name="Local Demo",
         )
 
-        self.assertEqual(set(config), {"cameras"})
+        self.assertEqual(set(config), {"cameras", "go2rtc"})
         camera = config["cameras"]["local_demo"]
         self.assertTrue(camera["enabled"])
         self.assertEqual(camera["friendly_name"], "Local Demo")
@@ -582,13 +569,39 @@ class TestLocalVideoPaths(unittest.TestCase):
                     "path": str(playlist),
                     "input_args": "-f concat -safe 0 -re",
                     "roles": ["detect", "record"],
-                }
+                },
+                {
+                    "path": "rtsp://127.0.0.1:8554/local_demo",
+                    "input_args": "preset-rtsp-restream",
+                    "roles": ["audio"],
+                },
             ],
         )
-        self.assertEqual(camera["detect"], {"width": 1280, "height": 720, "fps": 10})
+        self.assertEqual(camera["detect"], {"width": 1280, "height": 720, "fps": 5})
         self.assertEqual(camera["live"]["streams"], {"Stream 1": "local_demo"})
+        source = config["go2rtc"]["streams"]["local_demo"]
+        self.assertEqual(
+            source,
+            f"ffmpeg:{playlist}#video=copy#audio=copy",
+        )
 
-    def test_config_loads_without_matching_go2rtc_stream(self):
+    def test_generated_go2rtc_source_passes_security_filter(self):
+        playlist = Path("/config/.local_video_loop/local_demo/loop.ffconcat")
+        source = local_video.build_local_video_go2rtc_source(playlist)
+
+        from frigate.util.services import is_restricted_go2rtc_api_source
+
+        self.assertFalse(is_restricted_go2rtc_api_source(source))
+
+    def test_generated_go2rtc_source_rejects_unsafe_path(self):
+        playlist = Path("/config/.local_video loop/local_demo/loop.ffconcat")
+
+        with self.assertRaises(local_video.LocalVideoError) as context:
+            local_video.build_local_video_go2rtc_source(playlist)
+
+        self.assertEqual(context.exception.code, "unsafe_go2rtc_source")
+
+    def test_config_loads_with_matching_go2rtc_stream(self):
         path = self.create_video("demo.mp4")
         metadata = {
             "video": {
@@ -612,6 +625,7 @@ class TestLocalVideoPaths(unittest.TestCase):
             config = FrigateConfig(
                 mqtt={"host": "mqtt"},
                 cameras=camera_config["cameras"],
+                go2rtc=camera_config["go2rtc"],
             )
 
         self.assertIn("local_demo", config.cameras)
@@ -619,9 +633,13 @@ class TestLocalVideoPaths(unittest.TestCase):
             config.cameras["local_demo"].live.streams,
             {"Stream 1": "local_demo"},
         )
-        self.assertNotIn(
+        self.assertIn(
             "local_demo",
             config.go2rtc.model_dump().get("streams", {}),
+        )
+        self.assertEqual(
+            [input.roles for input in config.cameras["local_demo"].ffmpeg.inputs],
+            [["detect", "record"], ["audio"]],
         )
 
     def test_probe_invalid_json_returns_error(self):
@@ -671,7 +689,7 @@ class TestCreateLocalVideoCamera(unittest.TestCase):
             friendly_name="Local Demo",
         )
 
-    def test_creates_camera_and_persists_config_without_go2rtc(self):
+    def test_creates_camera_and_persists_config_with_go2rtc(self):
         with (
             patch.object(
                 local_video,
@@ -696,6 +714,7 @@ class TestCreateLocalVideoCamera(unittest.TestCase):
         self.assertNotIn("file_count", response)
         self.assertNotIn("preview_ready", response)
         self.assertNotIn("warning", response)
+        self.assertFalse(response["go2rtc_stream_reused"])
         self.assertTrue(response["restart_required"])
         self.assertEqual(response["loop_gap_seconds"], 5)
         self.assertEqual(response["playlist"], str(self.playlist))
@@ -706,15 +725,26 @@ class TestCreateLocalVideoCamera(unittest.TestCase):
             config_body.update_topic,
             "config/cameras/local_demo/add",
         )
-        self.assertEqual(set(config_body.config_data), {"cameras"})
-        self.assertNotIn("go2rtc", config_body.config_data)
+        self.assertEqual(set(config_body.config_data), {"cameras", "go2rtc"})
         camera = config_body.config_data["cameras"]["local_demo"]
         self.assertEqual(camera["friendly_name"], "Local Demo")
-        self.assertEqual(camera["detect"], {"width": 1280, "height": 720, "fps": 10})
+        self.assertEqual(camera["detect"], {"width": 1280, "height": 720, "fps": 5})
         self.assertEqual(camera["ffmpeg"]["inputs"][0]["path"], str(self.playlist))
         self.assertEqual(
             camera["ffmpeg"]["inputs"][0]["input_args"],
             "-f concat -safe 0 -re",
+        )
+        self.assertEqual(
+            camera["ffmpeg"]["inputs"][1],
+            {
+                "path": "rtsp://127.0.0.1:8554/local_demo",
+                "input_args": "preset-rtsp-restream",
+                "roles": ["audio"],
+            },
+        )
+        self.assertEqual(
+            config_body.config_data["go2rtc"]["streams"]["local_demo"],
+            f"ffmpeg:{self.playlist}#video=copy#audio=copy",
         )
 
     def test_allows_existing_go2rtc_stream_name(self):
@@ -744,7 +774,41 @@ class TestCreateLocalVideoCamera(unittest.TestCase):
             response = local_video.create_local_video_camera(self.request, self.body())
 
         self.assertTrue(response["success"])
-        self.assertNotIn("go2rtc", apply_config.call_args.args[1].config_data)
+        self.assertTrue(response["go2rtc_stream_reused"])
+        config_data = apply_config.call_args.args[1].config_data
+        self.assertNotIn("go2rtc", config_data)
+        self.assertEqual(
+            config_data["cameras"]["local_demo"]["ffmpeg"]["inputs"][1]["roles"],
+            ["audio"],
+        )
+
+    def test_rejects_unsafe_go2rtc_source_without_writing_config(self):
+        self.prepare_loop.return_value = Path(
+            "/config/.local video_loop/local_demo/loop.ffconcat"
+        )
+
+        with (
+            patch.object(
+                local_video,
+                "validate_local_video_source",
+                return_value=(self.path, "file"),
+            ),
+            patch.object(
+                local_video,
+                "probe_local_video",
+                return_value=self.metadata,
+            ),
+            patch.object(local_video, "apply_config_set") as apply_config,
+        ):
+            response = local_video.create_local_video_camera(self.request, self.body())
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            json.loads(response.body)["error"],
+            "unsafe_go2rtc_source",
+        )
+        apply_config.assert_not_called()
+        self.cleanup_loop.assert_called_once_with("local_demo")
 
     def test_config_write_failure_returns_error_without_side_effects(self):
         with tempfile.TemporaryDirectory() as media_root:
@@ -943,14 +1007,18 @@ class TestCreateLocalVideoCamera(unittest.TestCase):
         self.assertEqual(response["playlist"], str(self.playlist))
         prepare_directory.assert_called_once()
         config_data = apply_config.call_args.args[1].config_data
-        self.assertNotIn("go2rtc", config_data)
+        self.assertEqual(
+            config_data["go2rtc"]["streams"]["local_demo"],
+            f"ffmpeg:{self.playlist}#video=copy#audio=copy",
+        )
         camera = config_data["cameras"]["local_demo"]
-        self.assertEqual(camera["detect"], {"width": 1280, "height": 720, "fps": 10})
+        self.assertEqual(camera["detect"], {"width": 1280, "height": 720, "fps": 5})
         self.assertEqual(camera["ffmpeg"]["inputs"][0]["path"], str(self.playlist))
         self.assertEqual(
             camera["ffmpeg"]["inputs"][0]["input_args"],
             "-f concat -safe 0 -re",
         )
+        self.assertEqual(camera["ffmpeg"]["inputs"][1]["roles"], ["audio"])
 
     def test_directory_generation_failure_does_not_write_config(self):
         directory = Path("/media/frigate/clips")
@@ -1200,8 +1268,13 @@ class TestLocalVideoLoopArtifacts(unittest.TestCase):
         self.assertEqual(playlist, self.loop_root / "front_door" / "loop.ffconcat")
         self.assertTrue(playlist.exists())
         self.assertTrue((self.loop_root / "front_door" / "gap.mkv").exists())
+        source_link = self.loop_root / "front_door" / "source.mp4"
+        self.assertTrue(source_link.is_symlink())
+        self.assertEqual(source_link.resolve(), source.resolve())
         contents = playlist.read_text(encoding="utf-8")
-        self.assertIn(str(source), contents)
+        self.assertIn("file 'source.mp4'", contents)
+        self.assertIn("file 'gap.mkv'", contents)
+        self.assertNotIn(str(source), contents)
         self.assertEqual(
             contents.count("file "),
             local_video_loop.calculate_loop_repetitions(60.0) * 2,
@@ -1281,9 +1354,10 @@ class TestLocalVideoLoopArtifacts(unittest.TestCase):
         self.assertEqual(result_manifest, manifest)
         self.assertEqual(result_target, target)
         contents = playlist.read_text(encoding="utf-8")
-        self.assertIn(str(final / "media/aa-clip1.mkv"), contents)
-        self.assertIn(str(final / "media/bb-clip10.mkv"), contents)
-        self.assertIn(str(final / "gap.mkv"), contents)
+        self.assertIn("file 'media/aa-clip1.mkv'", contents)
+        self.assertIn("file 'media/bb-clip10.mkv'", contents)
+        self.assertIn("file 'gap.mkv'", contents)
+        self.assertNotIn(str(final), contents)
         repetitions = local_video_loop.calculate_sequence_repetitions([2.0, 3.0])
         self.assertEqual(contents.count("file "), repetitions * 2 * 2)
         self.assertEqual(
@@ -1429,6 +1503,23 @@ class TestLocalVideoLoopArtifacts(unittest.TestCase):
         local_video.cleanup_local_video_loop("front_door")
         self.assertFalse(managed.exists())
         self.assertTrue(source.exists())
+
+    def test_cleanup_removes_source_symlink_without_deleting_source(self):
+        source = self.root / "source.mp4"
+        source.write_bytes(b"source-video")
+        managed = self.loop_root / "front_door"
+        managed.mkdir()
+        source_link = managed / "source.mp4"
+        os.symlink(source, source_link)
+        playlist = managed / "loop.ffconcat"
+        playlist.write_text(
+            "ffconcat version 1.0\nfile 'source.mp4'\n", encoding="utf-8"
+        )
+
+        self.assertTrue(local_video.cleanup_local_video_loop_path(playlist))
+        self.assertFalse(managed.exists())
+        self.assertTrue(source.exists())
+        self.assertEqual(source.read_bytes(), b"source-video")
 
     def test_cleanup_ignores_source_paths(self):
         source_dir = self.root / "clips"

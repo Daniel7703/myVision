@@ -348,6 +348,35 @@ class ChatPendingApproval(Model):
         )
 
 
+class ChatAttachment(Model):
+    """A media file uploaded by a user for a chat message."""
+
+    id = CharField(null=False, primary_key=True, max_length=32)
+    user = CharField(max_length=30)
+    conversation_id = CharField(null=True, max_length=32)
+    message_id = CharField(null=True, max_length=32)
+    # image or video
+    kind = CharField(max_length=20)
+    name = CharField(max_length=200)
+    media_type = CharField(max_length=100)
+    storage_path = CharField(max_length=500)
+    size_bytes = IntegerField(default=0)
+    # pending, bound or failed
+    status = CharField(default="pending", max_length=20)
+    preview = JSONField(null=True)
+    created_at = DateTimeField()
+    expires_at = DateTimeField(null=True)
+
+    class Meta:
+        indexes = (
+            (("user",), False),
+            (("conversation_id", "created_at"), False),
+            (("message_id",), False),
+            (("status",), False),
+            (("expires_at",), False),
+        )
+
+
 class ChatArtifact(Model):
     """A downloadable file produced during a chat conversation."""
 

@@ -813,7 +813,7 @@
   "review": {
     "imageSource": {
       "recordings": "Salvestused",
-      "previews": "Eelvaated"
+      "preview": "Eelvaated"
     }
   }
 }

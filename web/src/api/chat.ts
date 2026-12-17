@@ -1,6 +1,7 @@
 import axios from "axios";
 
 import type { ChatArtifact } from "@/types/artifact";
+import type { ChatAttachment } from "@/types/chat";
 
 export type ChatArtifactsResponse = {
   artifacts: ChatArtifact[];
@@ -28,6 +29,36 @@ export function chatArtifactContentUrl(
   const base = axios.defaults.baseURL ?? "";
   const content = `${base}chat/artifacts/${encodeURIComponent(artifactId)}/content`;
   return download ? `${content}?download=1` : content;
+}
+
+/** Build the content URL for an uploaded chat attachment. */
+export function chatAttachmentContentUrl(
+  attachmentId: string,
+  download = false,
+): string {
+  const base = axios.defaults.baseURL ?? "";
+  const content = `${base}chat/attachments/${encodeURIComponent(attachmentId)}/content`;
+  return download ? `${content}?download=1` : content;
+}
+
+export async function uploadChatAttachment(
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<ChatAttachment> {
+  const data = new FormData();
+  data.append("file", file);
+  const response = await axios.post<{ attachment: ChatAttachment }>(
+    "chat/attachments",
+    data,
+    {
+      onUploadProgress: (event) => {
+        if (onProgress && event.total) {
+          onProgress(Math.round((event.loaded * 100) / event.total));
+        }
+      },
+    },
+  );
+  return response.data.attachment;
 }
 
 /** Delete an artifact and its file. Deleting a missing artifact succeeds. */

@@ -1851,7 +1851,7 @@
   "review": {
     "imageSource": {
       "recordings": "Записи",
-      "previews": "Превью"
+      "preview": "Превью"
     }
   },
   "logger": {

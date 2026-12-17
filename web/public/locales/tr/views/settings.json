@@ -1967,7 +1967,7 @@
   "review": {
     "imageSource": {
       "recordings": "Kayıtlar",
-      "previews": "Önizlemeler"
+      "preview": "Önizlemeler"
     },
     "frameMode": {
       "frames": "Görüntü kareleri",

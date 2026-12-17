@@ -24,7 +24,7 @@ from frigate.api.defs.tags import Tags
 from frigate.config import FfmpegConfig
 from frigate.const import BASE_DIR, CONFIG_DIR, REGEX_CAMERA_NAME
 from frigate.util import local_video_directory, local_video_loop
-from frigate.util.services import ffprobe_stream
+from frigate.util.services import ffprobe_stream, is_restricted_go2rtc_api_source
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +37,9 @@ MEDIA_ROOT = Path(BASE_DIR)
 LOCAL_VIDEO_LOOP_ROOT = Path(CONFIG_DIR) / ".local_video_loop"
 LOCAL_VIDEO_LOOP_INPUT_ARGS = local_video_loop.LOCAL_VIDEO_LOOP_INPUT_ARGS
 LOCAL_VIDEO_GAP_SECONDS = local_video_loop.LOCAL_VIDEO_GAP_SECONDS
+LOCAL_VIDEO_RTSP_SERVER = "rtsp://127.0.0.1:8554"
+LOCAL_VIDEO_RESTREAM_INPUT_ARGS = "preset-rtsp-restream"
+DEFAULT_DETECT_FPS = 5
 
 
 class LocalVideoError(Exception):
@@ -369,14 +372,6 @@ def calculate_detect_dimensions(width: int, height: int) -> tuple[int, int]:
     detect_width = max(2, int(width * scale) // 2 * 2)
     detect_height = max(2, int(height * scale) // 2 * 2)
     return detect_width, detect_height
-
-
-def calculate_detect_fps(fps: float | None) -> int:
-    """Clamp the probe frame rate to a stable detect range."""
-    if fps is None or not math.isfinite(fps) or fps <= 0:
-        return 5
-
-    return max(1, min(10, round(fps)))
 
 
 _VIDEO_ENCODERS: dict[str, tuple[str, ...]] = {
@@ -727,13 +722,31 @@ def prepare_local_video_loop(
         gap_path = temp_dir / f"gap{suffix}"
         generate_gap_media(ffmpeg, metadata, gap_path)
 
-        final_gap = final_dir / gap_path.name
+        # The go2rtc ffmpeg source cannot pass concat's -safe 0 flag through
+        # its allowlisted URL parameters, so the playlist uses relative entries
+        # and a symlink to the source file. This keeps live restreaming and the
+        # FFmpeg loop inputs reading the same controlled playlist.
+        source_link_name = f"source{source_path.suffix.lower()}"
+        source_link = temp_dir / source_link_name
+        try:
+            os.symlink(source_path, source_link)
+        except OSError as error:
+            raise LocalVideoError(
+                "source_link_failed",
+                "The local video source could not be linked for playback.",
+            ) from error
+
         playlist_path = temp_dir / "loop.ffconcat"
         source_duration = (metadata.get("container") or {}).get("duration") or (
             metadata.get("video") or {}
         ).get("duration")
         repetitions = local_video_loop.calculate_loop_repetitions(source_duration)
-        _write_loop_playlist(playlist_path, source_path, final_gap, repetitions)
+        _write_loop_playlist(
+            playlist_path,
+            Path(source_link_name),
+            Path(gap_path.name),
+            repetitions,
+        )
         try:
             local_video_loop.write_source_metadata(temp_dir, source_path, "file")
         except OSError as error:
@@ -803,15 +816,14 @@ def prepare_local_video_directory_loop(
             temp_dir,
             reusable=reusable,
         )
-        final_gap = final_dir / local_video_directory.LOCAL_VIDEO_GAP_NAME
-        final_files = [final_dir / entry["intermediate"] for entry in manifest["files"]]
+        relative_files = [Path(entry["intermediate"]) for entry in manifest["files"]]
         repetitions = local_video_loop.calculate_sequence_repetitions(
             [entry["duration"] for entry in manifest["files"]]
         )
         local_video_loop.write_sequence_playlist(
             temp_dir / "loop.ffconcat",
-            final_files,
-            final_gap,
+            relative_files,
+            Path(local_video_directory.LOCAL_VIDEO_GAP_NAME),
             repetitions,
         )
         try:
@@ -972,11 +984,55 @@ def cleanup_local_video_loop_path(input_path: str | Path) -> bool:
     return True
 
 
+def build_local_video_go2rtc_source(playlist_path: Path) -> str:
+    """Build the safe go2rtc ffmpeg source for a managed loop playlist."""
+    source = f"ffmpeg:{playlist_path}#video=copy#audio=copy"
+
+    if is_restricted_go2rtc_api_source(source):
+        raise LocalVideoError(
+            "unsafe_go2rtc_source",
+            "The generated go2rtc source does not pass the local stream security policy.",
+        )
+
+    return source
+
+
+def build_local_video_audio_input(name: str) -> dict[str, Any]:
+    """Build the audio-only input that reads the camera go2rtc restream."""
+    return {
+        "path": f"{LOCAL_VIDEO_RTSP_SERVER}/{name}",
+        "input_args": LOCAL_VIDEO_RESTREAM_INPUT_ARGS,
+        "roles": ["audio"],
+    }
+
+
+def get_go2rtc_streams(frigate_config: Any) -> dict[str, Any]:
+    """Return configured go2rtc streams from a runtime config or test stub."""
+    go2rtc = getattr(frigate_config, "go2rtc", None)
+
+    if isinstance(go2rtc, dict):
+        streams = go2rtc.get("streams")
+        return streams if isinstance(streams, dict) else {}
+
+    if go2rtc is not None and hasattr(go2rtc, "model_dump"):
+        try:
+            dumped = go2rtc.model_dump()
+        except Exception:
+            dumped = None
+        if isinstance(dumped, dict):
+            streams = dumped.get("streams")
+            return streams if isinstance(streams, dict) else {}
+
+    streams = getattr(go2rtc, "streams", None)
+    return streams if isinstance(streams, dict) else {}
+
+
 def build_camera_config(
     name: str,
     path: Path,
     metadata: dict,
     friendly_name: str | None = None,
+    include_go2rtc: bool = True,
 ) -> dict:
     """Build the camera configuration for a local video."""
     video = metadata["video"]
@@ -991,13 +1047,14 @@ def build_camera_config(
                     "path": str(path),
                     "input_args": LOCAL_VIDEO_LOOP_INPUT_ARGS,
                     "roles": ["detect", "record"],
-                }
+                },
+                build_local_video_audio_input(name),
             ]
         },
         "detect": {
             "width": detect_width,
             "height": detect_height,
-            "fps": calculate_detect_fps(video.get("fps")),
+            "fps": DEFAULT_DETECT_FPS,
         },
         "live": {
             "streams": {
@@ -1009,7 +1066,12 @@ def build_camera_config(
     if friendly_name:
         camera["friendly_name"] = friendly_name
 
-    return {"cameras": {name: camera}}
+    config: dict[str, Any] = {"cameras": {name: camera}}
+
+    if include_go2rtc:
+        config["go2rtc"] = {"streams": {name: build_local_video_go2rtc_source(path)}}
+
+    return config
 
 
 def probe_local_video(ffmpeg: FfmpegConfig, path: Path) -> dict:
@@ -1217,8 +1279,11 @@ def _validate_camera_name(name: str) -> str:
     summary="Create a camera from a local video",
     description=(
         "Validate and probe a local video, then add it as a looping camera. "
-        "Live view uses the built-in jsmpeg player when no matching go2rtc "
-        "restream exists; no go2rtc configuration is written."
+        "A same-name go2rtc stream with video and audio copy is generated when "
+        "none exists (an existing same-name stream is reused without being "
+        "overwritten), and an audio-only RTSP input is added so live view, "
+        "audio detection, and transcription share the same stream. Restart is "
+        "required to apply the generated configuration."
     ),
 )
 def create_local_video_camera(request: Request, body: LocalVideoCameraBody):
@@ -1238,6 +1303,7 @@ def create_local_video_camera(request: Request, body: LocalVideoCameraBody):
 
         path, source_type = validate_local_video_source(body.path)
         ffmpeg = request.app.frigate_config.ffmpeg
+        go2rtc_stream_reused = name in get_go2rtc_streams(request.app.frigate_config)
 
         if source_type == "file":
             metadata = probe_local_video(ffmpeg, path)
@@ -1250,6 +1316,7 @@ def create_local_video_camera(request: Request, body: LocalVideoCameraBody):
                 friendly_name=(
                     body.friendly_name.strip() if body.friendly_name else None
                 ),
+                include_go2rtc=not go2rtc_stream_reused,
             )
         else:
             files = local_video_directory.scan_directory_videos(path, strict=True)
@@ -1277,6 +1344,7 @@ def create_local_video_camera(request: Request, body: LocalVideoCameraBody):
                 friendly_name=(
                     body.friendly_name.strip() if body.friendly_name else None
                 ),
+                include_go2rtc=not go2rtc_stream_reused,
             )
     except (
         LocalVideoError,
@@ -1319,6 +1387,7 @@ def create_local_video_camera(request: Request, body: LocalVideoCameraBody):
         "playlist": str(playlist_path),
         "source_type": source_type,
         "loop_gap_seconds": LOCAL_VIDEO_GAP_SECONDS,
+        "go2rtc_stream_reused": go2rtc_stream_reused,
         "restart_required": True,
         "message": "Camera created. Restart myVision to apply all changes.",
     }
@@ -1337,6 +1406,115 @@ def _local_video_loop(camera_config, camera: str) -> tuple[Path, Path] | None:
             return playlist, playlist.parent
 
     return None
+
+
+def _go2rtc_stream_sources(stream: Any) -> list[str]:
+    """Return non-empty string sources from a go2rtc stream config value."""
+    if isinstance(stream, str):
+        stripped = stream.strip()
+        return [stripped] if stripped else []
+
+    if isinstance(stream, list):
+        return [
+            source.strip()
+            for source in stream
+            if isinstance(source, str) and source.strip()
+        ]
+
+    return []
+
+
+def is_managed_local_video_go2rtc_stream(
+    camera: str,
+    camera_config: Any,
+    stream: Any,
+) -> bool:
+    """Return whether a go2rtc stream value is the one generated for a camera."""
+    loop = _local_video_loop(camera_config, camera)
+    if loop is None:
+        return False
+
+    try:
+        expected = build_local_video_go2rtc_source(loop[0])
+    except LocalVideoError:
+        return False
+
+    sources = _go2rtc_stream_sources(stream)
+    return len(sources) == 1 and sources[0] == expected
+
+
+def has_managed_local_video_loop(camera: str, camera_config: Any) -> bool:
+    """Return whether a camera still uses a managed local-video loop input."""
+    return _local_video_loop(camera_config, camera) is not None
+
+
+def remove_managed_local_video_go2rtc_stream(
+    config_data: dict[str, Any],
+    camera: str,
+    camera_config: Any,
+) -> bool:
+    """Remove a generated go2rtc stream from raw config data when it is managed."""
+    go2rtc = config_data.get("go2rtc")
+    if not isinstance(go2rtc, dict):
+        return False
+
+    streams = go2rtc.get("streams")
+    if not isinstance(streams, dict) or camera not in streams:
+        return False
+
+    if not is_managed_local_video_go2rtc_stream(camera, camera_config, streams[camera]):
+        return False
+
+    del streams[camera]
+    return True
+
+
+def _updated_local_video_inputs(
+    camera_config: Any, camera: str, path: Path
+) -> list[dict[str, Any]]:
+    """Keep the loop and audio inputs synchronized during a source update."""
+    audio_path = f"{LOCAL_VIDEO_RTSP_SERVER}/{camera}"
+    inputs: list[dict[str, Any]] = []
+    loop_updated = False
+
+    for camera_input in camera_config.ffmpeg.inputs:
+        input_data = camera_input.model_dump(
+            mode="json", exclude_none=True, exclude_unset=True
+        )
+        input_path = str(input_data.get("path", ""))
+
+        if local_video_loop.managed_loop_camera(input_path) == camera:
+            if loop_updated:
+                continue
+
+            input_data["path"] = str(path)
+            input_data["input_args"] = LOCAL_VIDEO_LOOP_INPUT_ARGS
+            roles = [role for role in input_data.get("roles", []) if role != "audio"]
+            for role in ("detect", "record"):
+                if role not in roles:
+                    roles.append(role)
+            input_data["roles"] = roles
+            loop_updated = True
+            inputs.append(input_data)
+            continue
+
+        if input_path == audio_path and "audio" in input_data.get("roles", []):
+            continue
+
+        inputs.append(input_data)
+
+    if not loop_updated:
+        inputs.insert(
+            0,
+            {
+                "path": str(path),
+                "input_args": LOCAL_VIDEO_LOOP_INPUT_ARGS,
+                "roles": ["detect", "record"],
+            },
+        )
+
+    inputs.append(build_local_video_audio_input(camera))
+    return inputs
 
 
 def _current_local_video_source(
@@ -1405,8 +1583,10 @@ def _probe_replacement_source(
     response_model=None,
     description=(
         "Replace a local video camera's file or directory with another source "
-        "of the same type. Generated loop artifacts and detect dimensions are "
-        "rebuilt, and the old source remains untouched."
+        "of the same type. Generated loop artifacts, the audio-only RTSP input, "
+        "and a managed go2rtc stream are synchronized, detect dimensions are "
+        "rebuilt, and the old source remains untouched. A user-defined "
+        "same-name go2rtc stream is preserved."
     ),
 )
 def update_local_video_source(
@@ -1476,6 +1656,13 @@ def update_local_video_source(
         }
 
     ffmpeg = request.app.frigate_config.ffmpeg
+    go2rtc_streams = get_go2rtc_streams(request.app.frigate_config)
+    update_go2rtc_stream = (
+        camera not in go2rtc_streams
+        or is_managed_local_video_go2rtc_stream(
+            camera, camera_config, go2rtc_streams[camera]
+        )
+    )
     backup = loop_dir.with_name(f".{loop_dir.name}.backup")
     try:
         if backup.exists() or backup.is_symlink():
@@ -1499,13 +1686,32 @@ def update_local_video_source(
         detect_width, detect_height = calculate_detect_dimensions(
             int(video.get("width") or 0), int(video.get("height") or 0)
         )
-        detect_fps = calculate_detect_fps(video.get("fps"))
         detect_data = camera_config.detect.model_dump(mode="json", exclude_none=True)
         detect_data.update(
-            {"width": detect_width, "height": detect_height, "fps": detect_fps}
+            {
+                "width": detect_width,
+                "height": detect_height,
+                "fps": DEFAULT_DETECT_FPS,
+            }
         )
+        config_data: dict[str, Any] = {
+            "cameras": {
+                camera: {
+                    "detect": detect_data,
+                    "ffmpeg": {
+                        "inputs": _updated_local_video_inputs(
+                            camera_config, camera, new_playlist
+                        )
+                    },
+                }
+            }
+        }
+        if update_go2rtc_stream:
+            config_data["go2rtc"] = {
+                "streams": {camera: build_local_video_go2rtc_source(new_playlist)}
+            }
         body_config = AppConfigSetBody(
-            config_data={"cameras": {camera: {"detect": detect_data}}},
+            config_data=config_data,
             requires_restart=1,
             update_topic=f"config/cameras/{camera}/detect",
         )
@@ -1543,6 +1749,7 @@ def update_local_video_source(
         "source_type": source_type,
         "source_path": str(path),
         "playlist": str(new_playlist),
+        "go2rtc_stream_reused": not update_go2rtc_stream,
         "restart_required": True,
         "message": "Camera source updated. Restart myVision to apply all changes.",
     }

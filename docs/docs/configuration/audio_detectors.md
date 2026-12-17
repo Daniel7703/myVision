@@ -11,7 +11,7 @@ Frigate provides a builtin audio detector which runs on the CPU. Compared to obj
 
 ## Configuration
 
-Audio events work by detecting a type of audio and creating an event, the event will end once the type of audio has not been heard for the configured amount of time. Audio events save a snapshot at the beginning of the event as well as recordings throughout the event. The recordings are retained using the configured recording retention.
+Audio events work by detecting a type of audio and creating an event, the event will end once the type of audio has not been heard for the configured amount of time. Audio events save a snapshot at the beginning of the event as well as recordings throughout the event. The recordings are retained using the configured recording retention. Because audio events are not visual review items, enable `record.audio_events.enabled` (and set `record.audio_events.days`) if you want recordings overlapping audio events, including speech, to be retained independently of continuous, motion, or visual review retention. See [Audio Event Recording](/configuration/record#audio-event-recording) for details.
 
 ### Enabling Audio Events
 
@@ -87,6 +87,12 @@ Volume is considered motion for recordings, this means when the `record -> retai
 :::
 
 ### Configuring Audio Events
+
+:::note
+
+The built-in audio event detector uses the YAMNet model at `/cpu_audio_model.tflite`. The container image ships this model automatically. When running the local development harness (`.devrun/up.sh`), the harness prepares and validates the model via `.devrun/prepare-audio-model.sh` before startup, storing it in `.devrun/models/cpu_audio_model.tflite` unless `FRIGATE_AUDIO_MODEL_PATH` overrides the location. Use `FRIGATE_AUDIO_MODEL_URL` / `FRIGATE_AUDIO_MODEL_SHA256` for mirrors or pre-seeded models, and `FRIGATE_AUDIO_MODEL_SKIP=1` only when intentionally skipping audio detection. Verify with `./.devrun/prepare-audio-model.sh --verify-only`.
+
+:::
 
 The included audio model has over [500 different types](https://github.com/blakeblackshear/frigate/blob/dev/audio-labelmap.txt) of audio that can be detected, many of which are not practical. By default `bark`, `fire_alarm`, `speech`, and `yell` are enabled but these can be customized.
 
@@ -348,9 +354,37 @@ Three things keep this opt-in: `transcribe` is not one of the default roles, liv
 
 When set explicitly, it is sent as the transcription endpoint's native `language` parameter for OpenAI, Azure, and llama.cpp, and as part of the prompt for Gemini. This matters for dedicated ASR models such as Qwen3-ASR: they read the prompt as contextual biasing rather than as an instruction, so a language named in the prompt is ignored, while the endpoint parameter is honored.
 
+##### Transcription protocol and endpoint
+
+For a provider with the `transcribe` role, Frigate defaults to the standard OpenAI-compatible `/audio/transcriptions` API. Some gateways, such as Alibaba Cloud Token Plan, expose audio models through the DashScope multimodal generation protocol instead. Configure `transcription_protocol` explicitly to avoid relying on gateway detection:
+
+- `auto` (default): use the standard OpenAI transcription route unless `base_url` matches a known Token Plan gateway. The actual protocol selection is logged.
+- `openai`: always use the standard OpenAI-compatible transcription request, optionally sent to an exact `transcription_endpoint`.
+- `dashscope_multimodal`: use the DashScope `/api/v1/services/aigc/multimodal-generation/generation` JSON `input_audio` protocol. The endpoint is derived from the scheme and host of `base_url` unless `transcription_endpoint` is set.
+
+```yaml
+genai:
+  bailian:
+    provider: openai
+    base_url: https://<your-bailian-host>/compatible-mode/v1
+    model: qwen-audio-3.0-asr-flash
+    api_key: "{FRIGATE_BAILIAN_API_KEY}"
+    transcription_protocol: dashscope_multimodal
+    # Optional explicit endpoint; overrides the derived endpoint.
+    # transcription_endpoint: https://<your-bailian-host>/api/v1/services/aigc/multimodal-generation/generation
+    roles:
+      - transcribe
+```
+
+Transcription failures are logged with a category (authentication, endpoint not found, invalid request, rate limited, timeout, or server error) without API keys or audio data. Timeouts, rate limits, and server errors are retried a bounded number of times; authentication and other client errors fail fast. The audio pipeline continues processing later windows or events after a failure.
+
 #### Live transcription
 
-The single camera Live view in the Frigate UI supports live transcription of audio for streams defined with the `audio` role. Use the Enable/Disable Live Audio Transcription button/switch to toggle transcription processing, or toggle it outside of the UI with the [`frigate/<camera_name>/audio_transcription/set`](/integrations/mqtt#frigatecamera_nameaudio_transcriptionset) MQTT topic or the HTTP API. When speech is heard, the UI will display a black box over the top of the camera stream with text. The MQTT topic `frigate/<camera_name>/audio/transcription` will also be updated in real-time with transcribed text.
+The single camera Live view in the Frigate UI supports live transcription of audio for streams defined with the `audio` role. Use the Enable/Disable Live Audio Transcription button/switch to toggle transcription processing, or toggle it outside of the UI with the [`frigate/<camera_name>/audio_transcription/set`](/integrations/mqtt#frigatecamera_nameaudio_transcriptionset) MQTT topic or the HTTP API. When speech is heard, the UI displays live captions over the bottom of the camera stream.
+
+Live transcription updates are published on `frigate/<camera_name>/audio/transcription` as JSON objects containing `utterance_id`, `seq`, `mode`, `text`, and timestamp/window metadata. The `mode` distinguishes `delta` and `cumulative` text updates from `end` and `clear` lifecycle events so clients can discard duplicate or out-of-order sequence numbers and reset stale captions. Plain-text string messages remain supported for compatibility, and setting `FRIGATE_LEGACY_LIVE_TRANSCRIPTION=1` makes the backend emit old plain-text payloads for one release.
+
+The web UI consumes captions against the MSE/WebRTC playback clock and buffer delay instead of showing each update immediately, so captions do not run ahead of the displayed video. Pausing holds queued updates, a player reconnect or backward time jump clears stale captions, and the JSMpeg fallback (which has no audio) shows an explicit unavailable state instead of captions. Long continuous speech is split into a new utterance after about 15 seconds or 240 characters, and silent windows end the current utterance and clear its state.
 
 Results can be error-prone due to a number of factors, including:
 

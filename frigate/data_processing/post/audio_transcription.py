@@ -182,10 +182,17 @@ class AudioTranscriptionPostProcessor(PostProcessorApi):
             )
             return None
 
-        text = client.transcribe(
-            audio_data,
-            language=resolve_language(self.config.audio_transcription.language),
-        )
+        try:
+            text = client.transcribe(
+                audio_data,
+                language=resolve_language(self.config.audio_transcription.language),
+            )
+        except Exception as exc:
+            logger.warning(
+                "Audio transcription request failed (%s); the event remains unchanged",
+                type(exc).__name__,
+            )
+            return None
         return clean_transcript(text) or None
 
     def __transcribe_audio_whisper(self, audio_data: bytes) -> str | None:

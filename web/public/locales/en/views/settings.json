@@ -2433,6 +2433,11 @@
     "low": "Low",
     "very_low": "Very Low"
   },
+  "recordExportChapters": {
+    "none": "None",
+    "recording_segments": "Recording segments",
+    "review_items": "Review items"
+  },
   "ui": {
     "timeFormat": {
       "browser": "Browser",
@@ -2447,7 +2452,7 @@
   "review": {
     "imageSource": {
       "recordings": "Recordings",
-      "previews": "Previews"
+      "preview": "Previews"
     },
     "frameMode": {
       "frames": "Frames",
@@ -3009,5 +3014,21 @@
       "saveFailed": "Failed to save chat agent settings.",
       "probeFailed": "The connection test failed."
     }
+  },
+  "device": {
+    "GPU": "GPU",
+    "CPU": "CPU"
+  },
+  "genaiProvider": {
+    "openai": "OpenAI",
+    "azure_openai": "Azure OpenAI",
+    "gemini": "Google Gemini",
+    "ollama": "Ollama",
+    "llamacpp": "llama.cpp"
+  },
+  "transcriptionProtocol": {
+    "auto": "Auto (OpenAI, with Token Plan fallback)",
+    "openai": "OpenAI audio transcription",
+    "dashscope_multimodal": "DashScope multimodal"
   }
 }

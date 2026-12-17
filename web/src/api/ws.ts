@@ -4,6 +4,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import {
@@ -20,6 +21,13 @@ import {
 } from "@/types/ws";
 import { FrigateStats } from "@/types/stats";
 import { isEqual } from "lodash";
+import {
+  applyTranscriptionOrder,
+  createTranscriptionOrderState,
+  parseLiveTranscriptionPayload,
+  type LiveTranscriptionMessage,
+  type TranscriptionOrderState,
+} from "@/utils/liveTranscriptionSync";
 import { WsSendContext } from "./wsContext";
 import type { Update, WsSend } from "./wsContext";
 
@@ -718,12 +726,38 @@ export function useAudioActivity(camera: string): { payload: number } {
 }
 
 export function useAudioLiveTranscription(camera: string): {
-  payload: string;
+  payload: LiveTranscriptionMessage | null;
 } {
   const {
-    value: { payload },
+    value: { payload: rawPayload },
   } = useWs(`${camera}/audio/transcription`, "");
-  return { payload: payload as string };
+  const orderStateRef = useRef<TranscriptionOrderState>(
+    createTranscriptionOrderState(),
+  );
+  const lastCameraRef = useRef(camera);
+  const [payload, setPayload] = useState<LiveTranscriptionMessage | null>(null);
+
+  useEffect(() => {
+    if (lastCameraRef.current !== camera) {
+      lastCameraRef.current = camera;
+      orderStateRef.current = createTranscriptionOrderState();
+      setPayload(null);
+    }
+
+    const parsed = parseLiveTranscriptionPayload(rawPayload);
+    if (!parsed) {
+      return;
+    }
+
+    const ordered = applyTranscriptionOrder(orderStateRef.current, parsed);
+    orderStateRef.current = ordered.state;
+
+    if (ordered.message) {
+      setPayload(ordered.message);
+    }
+  }, [camera, rawPayload]);
+
+  return { payload };
 }
 
 export function useMotionThreshold(camera: string): {

@@ -2059,7 +2059,7 @@
   "review": {
     "imageSource": {
       "recordings": "Gravações",
-      "previews": "Prévias"
+      "preview": "Prévias"
     },
     "frameMode": {
       "annotated_frames": "Quadros anotados",

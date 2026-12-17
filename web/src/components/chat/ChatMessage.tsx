@@ -16,11 +16,12 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ChatAttachmentChip } from "@/components/chat/ChatAttachmentChip";
+import { ChatMediaAttachment } from "@/components/chat/ChatMediaAttachment";
 import {
   artifactIdFromHref,
   useChatArtifactContext,
 } from "@/components/chat/chatArtifactContext";
-import { parseAttachedEvent } from "@/utils/chatUtil";
+import { parseAttachedEvent, parseChatContent } from "@/utils/chatUtil";
 import type { ChatStats, ShowStatsMode } from "@/types/chat";
 import { baseUrl } from "@/api/baseUrl";
 
@@ -37,7 +38,7 @@ function isSameOrigin(url: string | undefined): boolean {
 
 type MessageBubbleProps = {
   role: "user" | "assistant";
-  content: string;
+  content: unknown;
   messageIndex?: number;
   onEditSubmit?: (messageIndex: number, newContent: string) => void;
   isComplete?: boolean;
@@ -68,13 +69,20 @@ export function MessageBubble({
   const { t } = useTranslation(["views/chat", "common"]);
   const artifactContext = useChatArtifactContext();
   const isUser = role === "user";
+  const parsedContent = isUser
+    ? parseChatContent(content)
+    : { text: typeof content === "string" ? content : "", attachments: [] };
+  const displayText = parsedContent.text;
+  const assistantText =
+    typeof content === "string" ? content : parseChatContent(content).text;
+  const messageText = isUser ? displayText : assistantText;
   const [isEditing, setIsEditing] = useState(false);
-  const [draftContent, setDraftContent] = useState(content);
+  const [draftContent, setDraftContent] = useState(messageText);
   const editInputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    setDraftContent(content);
-  }, [content]);
+    setDraftContent(messageText);
+  }, [messageText]);
 
   useEffect(() => {
     if (isEditing) {
@@ -89,17 +97,17 @@ export function MessageBubble({
   const [copied, setCopied] = useState(false);
 
   const handleCopy = useCallback(async () => {
-    const text = content?.trim() || "";
+    const text = messageText.trim();
     if (!text) return;
     if (await copy(text)) {
       setCopied(true);
       toast.success(t("button.copiedToClipboard", { ns: "common" }));
       setTimeout(() => setCopied(false), 2000);
     }
-  }, [content, t]);
+  }, [messageText, t]);
 
   const handleEditClick = () => {
-    setDraftContent(content);
+    setDraftContent(messageText);
     setIsEditing(true);
   };
 
@@ -111,7 +119,7 @@ export function MessageBubble({
   };
 
   const handleEditCancel = () => {
-    setDraftContent(content);
+    setDraftContent(messageText);
     setIsEditing(false);
   };
 
@@ -162,8 +170,8 @@ export function MessageBubble({
   }
 
   const { eventId: attachedEventId, body: displayContent } = isUser
-    ? parseAttachedEvent(content)
-    : { eventId: null, body: content };
+    ? parseAttachedEvent(displayText)
+    : { eventId: null, body: assistantText };
 
   return (
     <div
@@ -183,7 +191,15 @@ export function MessageBubble({
             {attachedEventId && (
               <ChatAttachmentChip eventId={attachedEventId} mode="bubble" />
             )}
-            <div className="whitespace-pre-wrap">{displayContent}</div>
+            {parsedContent.attachments.map((attachment) => (
+              <ChatMediaAttachment
+                key={attachment.attachment_id}
+                attachment={attachment}
+              />
+            ))}
+            {displayContent && (
+              <div className="whitespace-pre-wrap">{displayContent}</div>
+            )}
           </div>
         ) : (
           <div
@@ -273,7 +289,7 @@ export function MessageBubble({
                 },
               }}
             >
-              {content}
+              {assistantText}
             </ReactMarkdown>
           </div>
         )}
@@ -305,7 +321,7 @@ export function MessageBubble({
                 size="icon"
                 className="size-7 text-muted-foreground hover:text-foreground"
                 onClick={handleCopy}
-                disabled={!content?.trim()}
+                disabled={!messageText.trim()}
                 aria-label={t("button.copy", { ns: "common" })}
               >
                 {copied ? (

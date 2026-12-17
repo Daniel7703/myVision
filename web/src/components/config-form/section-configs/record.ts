@@ -64,12 +64,13 @@ const record: SectionConfigOverrides = {
       "motion",
       "alerts",
       "detections",
+      "audio_events",
       "sub",
       "preview",
       "export",
     ],
     fieldGroups: {
-      retention: ["continuous", "motion"],
+      retention: ["continuous", "motion", "audio_events"],
       events: ["alerts", "detections"],
     },
     hiddenFields: ["enabled_in_config", "sync_recordings"],
@@ -81,8 +82,14 @@ const record: SectionConfigOverrides = {
       motion: {
         "ui:options": { defaultOpen: true, disableCollapsible: true },
       },
+      audio_events: {
+        "ui:options": { defaultOpen: true, disableCollapsible: true },
+      },
       export: {
         "ui:options": { defaultOpen: true, disableCollapsible: true },
+        chapters: {
+          "ui:options": { enumI18nPrefix: "recordExportChapters" },
+        },
         hwaccel_args: {
           "ui:widget": "FfmpegArgsWidget",
           "ui:options": {

@@ -21,11 +21,18 @@ import {
   LuChevronDown,
   LuChevronRight,
   LuCircle,
+  LuClock,
   LuFolderX,
   LuMaximize2,
+  LuRefreshCw,
   LuTriangleAlert,
 } from "react-icons/lu";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import {
+  deriveTrackingConfigState,
+  deriveTrackingVideoState,
+} from "@/utils/trackingDetailsState";
 import HlsVideoPlayer from "@/components/player/HlsVideoPlayer";
 import { baseUrl } from "@/api/baseUrl";
 import { REVIEW_PADDING } from "@/types/review";
@@ -89,6 +96,8 @@ export function TrackingDetails({
   const [plateImgError, setPlateImgError] = useState(false);
   const [plateZoomOpen, setPlateZoomOpen] = useState(false);
   const [isVideoLoading, setIsVideoLoading] = useState(true);
+  const [playerError, setPlayerError] = useState<string | null>(null);
+  const [playerReloadKey, setPlayerReloadKey] = useState(0);
   const [displaySource, _setDisplaySource] = useState<"video" | "image">(
     "video",
   );
@@ -132,11 +141,19 @@ export function TrackingDetails({
     (event.start_time ?? 0) + annotationOffset / 1000 - REVIEW_PADDING,
   );
 
+  const isEventOngoing = event.end_time == null;
+
   useEffect(() => {
     setIsVideoLoading(true);
+    setPlayerError(null);
   }, [event.id]);
 
-  const { data: eventSequence } = useSWR<TrackingDetailsSequence[]>(
+  const {
+    data: eventSequence,
+    error: eventSequenceError,
+    isValidating: eventSequenceValidating,
+    mutate: mutateEventSequence,
+  } = useSWR<TrackingDetailsSequence[]>(
     ["timeline", { source_id: event.id }],
     null,
     {
@@ -146,7 +163,12 @@ export function TrackingDetails({
     },
   );
 
-  const { data: config } = useSWR<FrigateConfig>("config");
+  const {
+    data: config,
+    error: configError,
+    isValidating: configValidating,
+    mutate: mutateConfig,
+  } = useSWR<FrigateConfig>("config");
 
   // Fetch recording segments for the event's time range to handle motion-only gaps.
   // Use the source offset (stable per event) so recordings don't refetch on every
@@ -163,7 +185,12 @@ export function TrackingDetails({
     [event.end_time, event.id],
   );
 
-  const { data: recordings } = useSWR<Recording[]>(
+  const {
+    data: recordings,
+    error: recordingsError,
+    isValidating: recordingsValidating,
+    mutate: mutateRecordings,
+  } = useSWR<Recording[]>(
     event.camera
       ? [
           `${event.camera}/recordings`,
@@ -180,6 +207,8 @@ export function TrackingDetails({
       dedupingInterval: 30000,
     },
   );
+  const timelineError = eventSequenceError || recordingsError;
+  const timelineValidating = eventSequenceValidating || recordingsValidating;
 
   // Fetch the VOD manifest JSON to get the actual clipFrom after keyframe
   // snapping. The backend may snap clipFrom backwards to a keyframe, making
@@ -196,11 +225,28 @@ export function TrackingDetails({
     return `vod/clip/${event.camera}/start/${startTime}/end/${endTime}`;
   }, [event]);
 
-  const { data: vodManifest } = useSWR<VodManifest>(vodManifestUrl, null, {
+  const {
+    data: vodManifest,
+    error: vodManifestError,
+    isValidating: vodManifestValidating,
+    mutate: mutateVodManifest,
+  } = useSWR<VodManifest>(vodManifestUrl, null, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     dedupingInterval: 30000,
+    refreshInterval: isEventOngoing ? 5000 : 0,
   });
+
+  const videoState = useMemo(
+    () =>
+      deriveTrackingVideoState({
+        vodManifestUrl,
+        manifest: vodManifest,
+        error: vodManifestError,
+        isOngoing: isEventOngoing,
+      }),
+    [vodManifest, vodManifestError, vodManifestUrl, isEventOngoing],
+  );
 
   // Derive the actual video start time from the VOD manifest's first clip.
   // Without this correction the timeline-to-player-time mapping is off by
@@ -385,10 +431,11 @@ export function TrackingDetails({
       return fullResolution.width / fullResolution.height;
     }
 
-    return (
-      config.cameras[event.camera].detect.width /
-      config.cameras[event.camera].detect.height
-    );
+    const cameraDetect = config.cameras[event.camera]?.detect;
+    if (!cameraDetect) {
+      return 16 / 9;
+    }
+    return cameraDetect.width / cameraDetect.height;
   }, [config, event, fullResolution]);
 
   const label = event.sub_label
@@ -716,9 +763,63 @@ export function TrackingDetails({
     return `${apiHost}api/${event.camera}/recordings/${currentTime}/snapshot.jpg?height=500`;
   }, [apiHost, event.camera, currentTime]);
 
+  const retryVideo = useCallback(() => {
+    setPlayerError(null);
+    setIsVideoLoading(true);
+    setPlayerReloadKey((key) => key + 1);
+    void mutateVodManifest();
+  }, [mutateVodManifest]);
+
+  const retryTimeline = useCallback(() => {
+    void mutateEventSequence();
+    void mutateRecordings();
+  }, [mutateEventSequence, mutateRecordings]);
+
   if (!config) {
-    return <ActivityIndicator />;
+    const configState = deriveTrackingConfigState({
+      config,
+      error: configError,
+    });
+    if (configState === "error") {
+      return (
+        <div
+          role="alert"
+          className="flex size-full min-h-[200px] flex-col items-center justify-center gap-3 p-4 text-center text-sm text-muted-foreground"
+        >
+          <LuTriangleAlert className="size-8 text-danger" />
+          <span>{t("trackingDetails.configError")}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void mutateConfig()}
+            disabled={configValidating}
+            aria-label={t("trackingDetails.retryConfig")}
+          >
+            <LuRefreshCw
+              className={cn("mr-1 size-4", configValidating && "animate-spin")}
+            />
+            {t("trackingDetails.retry")}
+          </Button>
+        </div>
+      );
+    }
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-label={t("trackingDetails.loading")}
+        className="flex size-full min-h-[200px] items-center justify-center"
+      >
+        <ActivityIndicator />
+        <span className="sr-only">{t("trackingDetails.loading")}</span>
+      </div>
+    );
   }
+
+  const isAudioEvent = event.data?.type === "audio";
+  const audioEventRetentionEnabled =
+    config.cameras[event.camera]?.record?.audio_events?.enabled === true;
 
   return (
     <div
@@ -749,33 +850,139 @@ export function TrackingDetails({
             cameraAspect === "tall" ? "h-full" : "w-full",
           )}
         >
-          {displaySource == "video" && (
-            <>
-              <HlsVideoPlayer
-                videoRef={videoRef}
-                containerRef={containerRef}
-                visible={true}
-                currentSource={videoSource}
-                hotKeys={false}
-                supportsFullscreen={supportsFullScreen}
-                fullscreen={fullscreen}
-                frigateControls={true}
-                onTimeUpdate={handleTimeUpdate}
-                onSeekToTime={handleSeekToTime}
-                onUploadFrame={onUploadFrameToPlus}
-                getSnapshotUrl={getSnapshotUrlForPlus}
-                onPlaying={() => setIsVideoLoading(false)}
-                setFullResolution={setFullResolution}
-                toggleFullscreen={toggleFullscreen}
-                isDetailMode={true}
-                camera={event.camera}
-                currentTimeOverride={currentTime}
-              />
-              {isVideoLoading && (
-                <ActivityIndicator className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
-              )}
-            </>
-          )}
+          {displaySource == "video" &&
+            (videoState.state === "no_recording" ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex size-full min-h-[200px] flex-col items-center justify-center gap-2 p-4 text-center text-sm text-muted-foreground"
+              >
+                <LuFolderX className="size-8" />
+                <span>
+                  {t("noRecordingsFoundForThisTime", {
+                    ns: "components/player",
+                  })}
+                </span>
+                {isAudioEvent && !audioEventRetentionEnabled && (
+                  <span className="max-w-md text-xs">
+                    {t("trackingDetails.audioEventRetentionHint")}
+                  </span>
+                )}
+              </div>
+            ) : videoState.state === "in_progress" ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex size-full min-h-[200px] flex-col items-center justify-center gap-2 p-4 text-center text-sm text-muted-foreground"
+              >
+                <LuClock className="size-8" />
+                <span>{t("trackingDetails.recordingInProgress")}</span>
+                {videoState.retryable && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={retryVideo}
+                    disabled={vodManifestValidating}
+                    aria-label={t("trackingDetails.retryVideo")}
+                  >
+                    <LuRefreshCw
+                      className={cn(
+                        "mr-1 size-4",
+                        vodManifestValidating && "animate-spin",
+                      )}
+                    />
+                    {t("trackingDetails.retry")}
+                  </Button>
+                )}
+              </div>
+            ) : videoState.state === "error" ? (
+              <div
+                role="alert"
+                className="flex size-full min-h-[200px] flex-col items-center justify-center gap-2 p-4 text-center text-sm text-muted-foreground"
+              >
+                <LuTriangleAlert className="size-8 text-danger" />
+                <span>{t("trackingDetails.videoError")}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={retryVideo}
+                  disabled={vodManifestValidating}
+                  aria-label={t("trackingDetails.retryVideo")}
+                >
+                  <LuRefreshCw
+                    className={cn(
+                      "mr-1 size-4",
+                      vodManifestValidating && "animate-spin",
+                    )}
+                  />
+                  {t("trackingDetails.retry")}
+                </Button>
+              </div>
+            ) : playerError ? (
+              <div
+                role="alert"
+                className="flex size-full min-h-[200px] flex-col items-center justify-center gap-2 p-4 text-center text-sm text-muted-foreground"
+              >
+                <LuTriangleAlert className="size-8 text-danger" />
+                <span>{t("trackingDetails.playerError")}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={retryVideo}
+                  aria-label={t("trackingDetails.retryVideo")}
+                >
+                  <LuRefreshCw className="mr-1 size-4" />
+                  {t("trackingDetails.retry")}
+                </Button>
+              </div>
+            ) : videoState.state === "ready" ? (
+              <>
+                <HlsVideoPlayer
+                  key={`${event.id}-${playerReloadKey}`}
+                  videoRef={videoRef}
+                  containerRef={containerRef}
+                  visible={true}
+                  currentSource={videoSource}
+                  hotKeys={false}
+                  supportsFullscreen={supportsFullScreen}
+                  fullscreen={fullscreen}
+                  frigateControls={true}
+                  onTimeUpdate={handleTimeUpdate}
+                  onSeekToTime={handleSeekToTime}
+                  onUploadFrame={onUploadFrameToPlus}
+                  getSnapshotUrl={getSnapshotUrlForPlus}
+                  onPlaying={() => {
+                    setIsVideoLoading(false);
+                    setPlayerError(null);
+                  }}
+                  onError={() => {
+                    setIsVideoLoading(false);
+                    setPlayerError("player");
+                  }}
+                  setFullResolution={setFullResolution}
+                  toggleFullscreen={toggleFullscreen}
+                  isDetailMode={true}
+                  camera={event.camera}
+                  currentTimeOverride={currentTime}
+                />
+                {isVideoLoading && (
+                  <ActivityIndicator className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
+                )}
+              </>
+            ) : (
+              <div
+                role="status"
+                aria-live="polite"
+                aria-label={t("trackingDetails.loading")}
+                className="flex size-full min-h-[200px] items-center justify-center"
+              >
+                <ActivityIndicator />
+                <span className="sr-only">{t("trackingDetails.loading")}</span>
+              </div>
+            ))}
           {displaySource == "image" && (
             <>
               <ImageLoadingIndicator
@@ -849,8 +1056,8 @@ export function TrackingDetails({
             isDesktop && "scrollbar-container max-h-[70vh] overflow-y-auto",
           )}
         >
-          {config?.cameras[event.camera]?.onvif.autotracking
-            .enabled_in_config && (
+          {config?.cameras?.[event.camera]?.onvif?.autotracking
+            ?.enabled_in_config && (
             <div className="mb-4 ml-3 text-sm text-danger">
               {t("trackingDetails.autoTrackingTips")}
             </div>
@@ -887,9 +1094,13 @@ export function TrackingDetails({
                     {event.end_time != null ? (
                       <> - {formattedEnd}</>
                     ) : (
-                      <div className="inline-block">
-                        <ActivityIndicator className="ml-3 size-4" />
-                      </div>
+                      <span
+                        className="ml-2 text-muted-foreground"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        {t("trackingDetails.inProgress")}
+                      </span>
                     )}
                   </div>
                   {event.data?.recognized_license_plate && (
@@ -1036,8 +1247,37 @@ export function TrackingDetails({
             )}
 
             <div className="mt-2">
+              {timelineError && (
+                <div
+                  role="alert"
+                  className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-danger/40 bg-danger/10 p-2 text-sm text-danger"
+                >
+                  <LuTriangleAlert className="size-4 shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    {t("trackingDetails.timelineError")}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={retryTimeline}
+                    disabled={timelineValidating}
+                    aria-label={t("trackingDetails.retryTimeline")}
+                  >
+                    <LuRefreshCw
+                      className={cn(
+                        "mr-1 size-4",
+                        timelineValidating && "animate-spin",
+                      )}
+                    />
+                    {t("trackingDetails.retry")}
+                  </Button>
+                </div>
+              )}
               {!sequence ? (
-                <ActivityIndicator className="size-2" size={2} />
+                timelineError ? null : (
+                  <ActivityIndicator className="size-2" size={2} />
+                )
               ) : sequence.length === 0 ? (
                 <div className="py-2 text-muted-foreground">
                   {t("detail.noObjectDetailData", { ns: "views/events" })}

@@ -103,3 +103,9 @@ class ChatCompletionRequest(BaseModel):
             "model configured for that role."
         ),
     )
+    attachment_ids: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Attachment ids uploaded for this user message, in display order."
+        ),
+    )

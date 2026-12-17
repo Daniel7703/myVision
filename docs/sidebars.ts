@@ -121,6 +121,7 @@ const sidebars: SidebarsConfig = {
         type: "category",
         label: "Extra Configuration",
         items: [
+          "configuration/chat_attachments",
           "configuration/authentication",
           "configuration/notifications",
           "configuration/profiles",
@@ -202,6 +203,7 @@ const sidebars: SidebarsConfig = {
     ],
     Development: [
       "development/contributing",
+      "development/testing",
       "development/contributing-boards",
     ],
   },

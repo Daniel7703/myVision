@@ -20,6 +20,7 @@ import PreviewPlayer from "../PreviewPlayer";
 import { PreviewController } from "../PreviewController";
 import { DynamicVideoController } from "./DynamicVideoController";
 import HlsVideoPlayer, { HlsSource } from "../HlsVideoPlayer";
+import { type HlsAudioScene } from "@/utils/hlsAudioPolicy";
 import { useDetailStream } from "@/context/detail-stream-context";
 import { TimeRange } from "@/types/timeline";
 import ActivityIndicator from "@/components/indicators/activity-indicator";
@@ -85,6 +86,7 @@ type DynamicVideoPlayerProps = {
     lowQuality: boolean,
     reason: AutoQualityReason | undefined,
   ) => void;
+  audioScene?: HlsAudioScene;
 };
 export default function DynamicVideoPlayer({
   className,
@@ -109,6 +111,7 @@ export default function DynamicVideoPlayer({
   onSelectTarget,
   quality,
   onAutoQualityChange,
+  audioScene = "event",
 }: DynamicVideoPlayerProps) {
   const { t } = useTranslation(["components/player", "views/live"]);
   const apiHost = useApiHost();
@@ -912,6 +915,7 @@ export default function DynamicVideoPlayer({
           camera={contextCamera || camera}
           currentTimeOverride={currentTime}
           transformedOverlay={transformedOverlay}
+          audioScene={audioScene}
         />
       )}
       <PreviewPlayer

@@ -219,8 +219,11 @@ export default function VideoControls({
     >
       {video && features.volume && (
         <div className="flex cursor-pointer items-center justify-normal gap-2">
-          <VolumeIcon
-            className="size-5"
+          <button
+            type="button"
+            className="flex items-center"
+            aria-label={muted ? t("audio.unmute") : t("audio.mute")}
+            title={muted ? t("audio.unmute") : t("audio.mute")}
             onClick={(e: React.MouseEvent) => {
               e.stopPropagation();
 
@@ -228,7 +231,9 @@ export default function VideoControls({
                 setMuted(!muted);
               }
             }}
-          />
+          >
+            <VolumeIcon className="size-5" />
+          </button>
           {muted == false && (
             <VolumeSlider
               className="w-20"

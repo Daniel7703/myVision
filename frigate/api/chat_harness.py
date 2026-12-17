@@ -36,6 +36,10 @@ from frigate.api.defs.response.chat_response import (
     ToolCallInvocation,
 )
 from frigate.genai.agent_skills import default_roots, discover_skills
+from frigate.chat_attachments.expansion import (
+    AttachmentExpansionError,
+    expand_attachments_for_model,
+)
 from frigate.genai.trace_blocks import (
     TraceBlock,
     TraceRecorder,
@@ -679,7 +683,11 @@ def _run_payload(
 
     for message in conversation:
         role = str(message.get("role") or "user")
-        content = _message_text(message.get("content"))
+        raw_content = message.get("content")
+        if role == "system":
+            content: Any = _message_text(raw_content)
+        else:
+            content = raw_content if isinstance(raw_content, list) else _message_text(raw_content)
 
         if role == "system" and not system_prompt and not messages:
             system_prompt = content
@@ -1301,6 +1309,7 @@ async def _start(
     cameras: list[str],
     conversation: list[dict[str, Any]],
     new_message: dict[str, Any] | None,
+    attachment_ids: list[str] | None = None,
     fallback: Fallback | None = None,
 ) -> Response | None:
     """Create a run and return its response, or None to use the built-in loop."""
@@ -1328,6 +1337,12 @@ async def _start(
         return None
 
     messages = conversation + [new_message] if new_message is not None else conversation
+    try:
+        messages_for_model = await asyncio.to_thread(
+            expand_attachments_for_model, messages
+        )
+    except AttachmentExpansionError as err:
+        return _error(str(err), 400)
     # The skill roots are scanned for every run, so a skill that was added or
     # removed is seen by the next run.
     enabled_skills = await asyncio.to_thread(
@@ -1338,7 +1353,7 @@ async def _start(
         conversation_id=conversation_id,
         settings=run_settings,
         run_token=run_token,
-        conversation=messages,
+        conversation=messages_for_model,
         username=username,
         enabled_skills=enabled_skills,
     )
@@ -1355,7 +1370,13 @@ async def _start(
         registry.finish(run_id)
 
         if new_message is not None:
-            await asyncio.to_thread(_append_messages, conversation_id, [new_message])
+            await asyncio.to_thread(
+                _append_messages,
+                conversation_id,
+                [new_message],
+                attachment_ids=attachment_ids,
+                username=username,
+            )
             conversation.append(new_message)
 
         logger.warning("The harness refused run %s: %s", run_id, err)
@@ -1364,7 +1385,13 @@ async def _start(
         )
 
     if new_message is not None:
-        await asyncio.to_thread(_append_messages, conversation_id, [new_message])
+        await asyncio.to_thread(
+            _append_messages,
+            conversation_id,
+            [new_message],
+            attachment_ids=attachment_ids,
+            username=username,
+        )
         conversation.append(new_message)
 
     state = _RunState(
@@ -1385,6 +1412,8 @@ async def complete(
     username: str,
     allowed_cameras: list[str],
     conversation: list[dict[str, Any]],
+    new_message: dict[str, Any] | None = None,
+    attachment_ids: list[str] | None = None,
     fallback: Fallback | None = None,
 ) -> Response | None:
     """Answer a chat request with the harness.
@@ -1452,11 +1481,8 @@ async def complete(
                 paused=paused,
             )
 
-        new_message = (
-            {"role": "user", "content": body.message.content}
-            if body.message is not None
-            else None
-        )
+        if new_message is None and body.message is not None:
+            new_message = {"role": "user", "content": body.message.content}
         response = await _start(
             client,
             registry,
@@ -1469,6 +1495,7 @@ async def complete(
             cameras=cameras,
             conversation=conversation,
             new_message=new_message,
+            attachment_ids=attachment_ids,
             fallback=fallback,
         )
 

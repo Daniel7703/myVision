@@ -2069,7 +2069,7 @@
   "review": {
     "imageSource": {
       "recordings": "Gravacions",
-      "previews": "Previsualitzacions"
+      "preview": "Previsualitzacions"
     },
     "frameMode": {
       "frames": "Fotogrames",

@@ -1521,6 +1521,419 @@ class TestOpenAITranscribe(unittest.TestCase):
 
         self.assertIsNone(client.transcribe(WAV_BYTES))
 
+    def test_token_plan_uses_dashscope_generation_endpoint(self):
+        client = _make_client(
+            "openai",
+            model="qwen-audio-3.0-asr-flash",
+            api_key="token-key",
+            base_url="https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+        )
+        response = MagicMock()
+        response.json.return_value = {
+            "output": {
+                "text": " 你好世界 \n",
+                "sentence": {"text": "你好世界"},
+            }
+        }
+        create = MagicMock()
+        client.provider = SimpleNamespace(
+            audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create))
+        )
+
+        with patch(
+            "frigate.genai.plugins.openai.httpx.post", return_value=response
+        ) as post:
+            result = client.transcribe(WAV_BYTES, language="zh")
+
+        self.assertEqual(result, "你好世界")
+        create.assert_not_called()
+        response.raise_for_status.assert_called_once()
+        post.assert_called_once()
+        args, kwargs = post.call_args
+        self.assertEqual(
+            args[0],
+            "https://token-plan.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+        )
+        self.assertEqual(
+            kwargs["headers"],
+            {
+                "Authorization": "Bearer token-key",
+                "Content-Type": "application/json",
+            },
+        )
+        self.assertEqual(kwargs["timeout"], 5)
+        payload = kwargs["json"]
+        self.assertEqual(payload["model"], "qwen-audio-3.0-asr-flash")
+        self.assertEqual(
+            payload["parameters"], {"format": "wav", "language_hints": ["zh"]}
+        )
+        content = payload["input"]["messages"][0]["content"][0]
+        self.assertEqual(content["type"], "input_audio")
+        encoded = base64.b64encode(WAV_BYTES).decode("utf-8")
+        self.assertEqual(
+            content["input_audio"]["data"], f"data:audio/wav;base64,{encoded}"
+        )
+
+    def test_token_plan_omits_language_hints_and_accepts_top_level_text(self):
+        client = _make_client(
+            "openai",
+            model="qwen-audio-3.0-asr-flash",
+            api_key="token-key",
+            base_url="https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+        )
+        response = MagicMock()
+        response.json.return_value = {"text": "plain transcript"}
+        with patch(
+            "frigate.genai.plugins.openai.httpx.post", return_value=response
+        ) as post:
+            result = client.transcribe(WAV_BYTES, mime_type="audio/mpeg")
+
+        self.assertEqual(result, "plain transcript")
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["parameters"], {"format": "mp3"})
+        content = payload["input"]["messages"][0]["content"][0]
+        self.assertEqual(
+            content["input_audio"]["data"],
+            f"data:audio/mpeg;base64,{base64.b64encode(WAV_BYTES).decode('utf-8')}",
+        )
+
+    def test_token_plan_error_returns_none(self):
+        client = _make_client(
+            "openai",
+            model="qwen-audio-3.0-asr-flash",
+            api_key="token-key",
+            base_url="https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+        )
+        response = MagicMock()
+        response.raise_for_status.side_effect = httpx.HTTPStatusError(
+            "bad request", request=MagicMock(), response=MagicMock(status_code=400)
+        )
+        with patch("frigate.genai.plugins.openai.httpx.post", return_value=response):
+            with self.assertLogs("frigate.genai.plugins.openai", level="WARNING"):
+                self.assertIsNone(client.transcribe(WAV_BYTES))
+
+    def _http_error(self, status_code: int, payload: dict | None = None):
+        response = MagicMock(status_code=status_code)
+        response.json.return_value = payload or {}
+        response.text = json.dumps(payload or {})
+        return httpx.HTTPStatusError(
+            f"http {status_code}", request=MagicMock(), response=response
+        )
+
+    def test_explicit_dashscope_protocol_with_custom_endpoint(self):
+        client = _make_client(
+            "openai",
+            model="qwen-audio-3.0-asr-flash",
+            api_key="secret-key",
+            base_url="https://gateway.example.com/compatible-mode/v1",
+            transcription_protocol="dashscope_multimodal",
+            transcription_endpoint="https://gateway.example.com/custom/asr",
+        )
+        response = MagicMock()
+        response.json.return_value = {"output": {"text": "  custom endpoint  "}}
+
+        with (
+            patch(
+                "frigate.genai.plugins.openai.httpx.post", return_value=response
+            ) as post,
+            self.assertLogs("frigate.genai.plugins.openai", level="INFO") as logs,
+        ):
+            result = client.transcribe(WAV_BYTES)
+
+        self.assertEqual(result, "custom endpoint")
+        post.assert_called_once()
+        self.assertEqual(
+            post.call_args.args[0], "https://gateway.example.com/custom/asr"
+        )
+        joined = "\n".join(logs.output)
+        self.assertIn("protocol=dashscope_multimodal", joined)
+        self.assertNotIn("secret-key", joined)
+
+    def test_explicit_openai_protocol_overrides_token_plan_detection(self):
+        client = _make_client(
+            "openai",
+            model="qwen-audio-3.0-asr-flash",
+            api_key="k",
+            base_url="https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+            transcription_protocol="openai",
+        )
+        create = MagicMock(return_value="sdk transcript")
+        client.provider = SimpleNamespace(
+            audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create))
+        )
+
+        with patch("frigate.genai.plugins.openai.httpx.post") as post:
+            result = client.transcribe(WAV_BYTES)
+
+        self.assertEqual(result, "sdk transcript")
+        post.assert_not_called()
+        create.assert_called_once()
+
+    def test_explicit_openai_endpoint_uses_multipart_http(self):
+        client = _make_client(
+            "openai",
+            model="gpt-4o-transcribe",
+            api_key="k",
+            base_url="https://gateway.example.com/v1",
+            transcription_protocol="openai",
+            transcription_endpoint="https://gateway.example.com/custom/transcriptions",
+        )
+        response = MagicMock()
+        response.text = "  explicit transcript  "
+        with patch(
+            "frigate.genai.plugins.openai.httpx.post", return_value=response
+        ) as post:
+            result = client.transcribe(WAV_BYTES, language="en")
+
+        self.assertEqual(result, "explicit transcript")
+        self.assertEqual(
+            post.call_args.args[0],
+            "https://gateway.example.com/custom/transcriptions",
+        )
+        kwargs = post.call_args.kwargs
+        self.assertEqual(kwargs["data"]["model"], "gpt-4o-transcribe")
+        self.assertEqual(kwargs["data"]["language"], "en")
+        self.assertEqual(kwargs["files"]["file"][1], WAV_BYTES)
+
+    def test_legacy_token_plan_route_logs_protocol(self):
+        client = _make_client(
+            "openai",
+            model="qwen-audio-3.0-asr-flash",
+            api_key="token-key",
+            base_url="https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+        )
+        response = MagicMock()
+        response.json.return_value = {"text": "legacy"}
+        with (
+            patch("frigate.genai.plugins.openai.httpx.post", return_value=response),
+            self.assertLogs("frigate.genai.plugins.openai", level="INFO") as logs,
+        ):
+            self.assertEqual(client.transcribe(WAV_BYTES), "legacy")
+        self.assertIn("protocol=dashscope_multimodal", "\n".join(logs.output))
+
+    def test_auth_error_fails_fast_and_redacts_key(self):
+        client = _make_client(
+            "openai",
+            model="qwen-audio-3.0-asr-flash",
+            api_key="super-secret-token",
+            base_url="https://gateway.example.com/compatible-mode/v1",
+            transcription_protocol="dashscope_multimodal",
+        )
+        error = self._http_error(
+            401, {"error": {"message": "Invalid key super-secret-token"}}
+        )
+        response = MagicMock()
+        response.raise_for_status.side_effect = error
+        response.json.return_value = {
+            "error": {"message": "Invalid key super-secret-token"}
+        }
+
+        with (
+            patch(
+                "frigate.genai.plugins.openai.httpx.post", return_value=response
+            ) as post,
+            patch("frigate.genai.plugins.openai.time.sleep") as sleep,
+            self.assertLogs("frigate.genai.plugins.openai", level="WARNING") as logs,
+        ):
+            self.assertIsNone(client.transcribe(WAV_BYTES))
+
+        post.assert_called_once()
+        sleep.assert_not_called()
+        joined = "\n".join(logs.output)
+        self.assertIn("category=authentication", joined)
+        self.assertNotIn("super-secret-token", joined)
+
+    def test_endpoint_not_found_fails_fast(self):
+        client = _make_client(
+            "openai",
+            model="qwen-audio-3.0-asr-flash",
+            api_key="token-key",
+            base_url="https://gateway.example.com/compatible-mode/v1",
+            transcription_protocol="dashscope_multimodal",
+        )
+        response = MagicMock()
+        response.raise_for_status.side_effect = self._http_error(
+            404, {"code": "NotFound", "message": "Api not found."}
+        )
+        response.json.return_value = {"code": "NotFound", "message": "Api not found."}
+
+        with (
+            patch(
+                "frigate.genai.plugins.openai.httpx.post", return_value=response
+            ) as post,
+            patch("frigate.genai.plugins.openai.time.sleep") as sleep,
+            self.assertLogs("frigate.genai.plugins.openai", level="WARNING") as logs,
+        ):
+            self.assertIsNone(client.transcribe(WAV_BYTES))
+
+        post.assert_called_once()
+        sleep.assert_not_called()
+        self.assertIn("category=endpoint_not_found", "\n".join(logs.output))
+
+    def test_transient_errors_retry_then_succeed(self):
+        client = _make_client(
+            "openai",
+            model="qwen-audio-3.0-asr-flash",
+            api_key="token-key",
+            base_url="https://gateway.example.com/compatible-mode/v1",
+            transcription_protocol="dashscope_multimodal",
+        )
+        ok_response = MagicMock()
+        ok_response.json.return_value = {"text": "recovered"}
+        server_error = MagicMock()
+        server_error.raise_for_status.side_effect = self._http_error(
+            503, {"message": "unavailable"}
+        )
+        server_error.json.return_value = {"message": "unavailable"}
+        timeout = httpx.TimeoutException("timed out")
+
+        with (
+            patch(
+                "frigate.genai.plugins.openai.httpx.post",
+                side_effect=[server_error, timeout, ok_response],
+            ) as post,
+            patch("frigate.genai.plugins.openai.time.sleep") as sleep,
+            self.assertLogs("frigate.genai.plugins.openai", level="WARNING") as logs,
+        ):
+            self.assertEqual(client.transcribe(WAV_BYTES), "recovered")
+
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+        joined = "\n".join(logs.output)
+        self.assertIn("category=server_error", joined)
+        self.assertIn("category=timeout", joined)
+
+    def test_retries_are_bounded(self):
+        client = _make_client(
+            "openai",
+            model="qwen-audio-3.0-asr-flash",
+            api_key="token-key",
+            base_url="https://gateway.example.com/compatible-mode/v1",
+            transcription_protocol="dashscope_multimodal",
+        )
+        response = MagicMock()
+        response.raise_for_status.side_effect = self._http_error(
+            429, {"message": "rate limited"}
+        )
+        response.json.return_value = {"message": "rate limited"}
+
+        with (
+            patch(
+                "frigate.genai.plugins.openai.httpx.post", return_value=response
+            ) as post,
+            patch("frigate.genai.plugins.openai.time.sleep") as sleep,
+            self.assertLogs("frigate.genai.plugins.openai", level="WARNING"),
+        ):
+            self.assertIsNone(client.transcribe(WAV_BYTES))
+
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_openai_sdk_retries_rate_limit_then_succeeds(self):
+        client = _make_client(
+            "openai",
+            model="gpt-4o-transcribe",
+            api_key="k",
+            base_url="http://localhost:9999/v1",
+        )
+        create = MagicMock(
+            side_effect=[self._http_error(429, {"message": "slow down"}), "ok"]
+        )
+        client.provider = SimpleNamespace(
+            audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create))
+        )
+
+        with (
+            patch("frigate.genai.plugins.openai.time.sleep") as sleep,
+            self.assertLogs("frigate.genai.plugins.openai", level="WARNING"),
+        ):
+            self.assertEqual(client.transcribe(WAV_BYTES), "ok")
+
+        self.assertEqual(create.call_count, 2)
+        sleep.assert_called_once()
+
+    def test_exhausted_timeout_retries_are_classified_and_redacted(self):
+        client = _make_client(
+            "openai",
+            model="qwen-audio-3.0-asr-flash",
+            api_key="top-secret-token",
+            base_url="https://gateway.example.com/compatible-mode/v1",
+            transcription_protocol="dashscope_multimodal",
+        )
+        timeout = httpx.ReadTimeout(
+            "Read timed out for key top-secret-token", request=MagicMock()
+        )
+
+        with (
+            patch(
+                "frigate.genai.plugins.openai.httpx.post",
+                side_effect=timeout,
+            ) as post,
+            patch("frigate.genai.plugins.openai.time.sleep") as sleep,
+            self.assertLogs("frigate.genai.plugins.openai", level="WARNING") as logs,
+        ):
+            self.assertIsNone(client.transcribe(WAV_BYTES))
+
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+        joined = "\n".join(logs.output)
+        self.assertIn("category=timeout", joined)
+        self.assertNotIn("top-secret-token", joined)
+
+    def test_invalid_request_error_fails_fast_without_retry(self):
+        client = _make_client(
+            "openai",
+            model="qwen-audio-3.0-asr-flash",
+            api_key="top-secret-token",
+            base_url="https://gateway.example.com/compatible-mode/v1",
+            transcription_protocol="dashscope_multimodal",
+        )
+        response = MagicMock()
+        error = self._http_error(
+            400, {"message": "invalid audio for key top-secret-token"}
+        )
+        response.raise_for_status.side_effect = error
+        response.json.return_value = {
+            "message": "invalid audio for key top-secret-token"
+        }
+
+        with (
+            patch(
+                "frigate.genai.plugins.openai.httpx.post", return_value=response
+            ) as post,
+            patch("frigate.genai.plugins.openai.time.sleep") as sleep,
+            self.assertLogs("frigate.genai.plugins.openai", level="WARNING") as logs,
+        ):
+            self.assertIsNone(client.transcribe(WAV_BYTES))
+
+        post.assert_called_once()
+        sleep.assert_not_called()
+        joined = "\n".join(logs.output)
+        self.assertIn("category=invalid_request", joined)
+        self.assertNotIn("top-secret-token", joined)
+
+    def test_openai_sdk_client_error_fails_fast(self):
+        client = _make_client(
+            "openai",
+            model="gpt-4o-transcribe",
+            api_key="k",
+            base_url="http://localhost:9999/v1",
+        )
+        create = MagicMock(side_effect=self._http_error(401, {"message": "bad key"}))
+        client.provider = SimpleNamespace(
+            audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create))
+        )
+
+        with (
+            patch("frigate.genai.plugins.openai.time.sleep") as sleep,
+            self.assertLogs("frigate.genai.plugins.openai", level="WARNING") as logs,
+        ):
+            self.assertIsNone(client.transcribe(WAV_BYTES))
+
+        create.assert_called_once()
+        sleep.assert_not_called()
+        self.assertIn("category=authentication", "\n".join(logs.output))
+
 
 class TestAzureOpenAITranscribe(unittest.TestCase):
     def _client(self):

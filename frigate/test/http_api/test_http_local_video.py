@@ -433,6 +433,7 @@ class TestHttpLocalVideo(BaseTestHttp):
         self.assertNotIn("preview_ready", payload)
         self.assertNotIn("warning", payload)
         self.assertTrue(payload["restart_required"])
+        self.assertFalse(payload["go2rtc_stream_reused"])
         self.assertEqual(payload["loop_gap_seconds"], 5)
         self.assertEqual(payload["playlist"], str(playlist))
         prepare_loop.assert_called_once()
@@ -440,13 +441,24 @@ class TestHttpLocalVideo(BaseTestHttp):
         go2rtc_add_stream.assert_not_called()
         apply_config.assert_called_once()
         config_data = apply_config.call_args.args[1].config_data
-        self.assertEqual(set(config_data), {"cameras"})
-        self.assertNotIn("go2rtc", config_data)
+        self.assertEqual(set(config_data), {"cameras", "go2rtc"})
+        self.assertEqual(
+            config_data["go2rtc"]["streams"]["local_demo"],
+            f"ffmpeg:{playlist}#video=copy#audio=copy",
+        )
         camera = config_data["cameras"]["local_demo"]
         self.assertEqual(camera["ffmpeg"]["inputs"][0]["path"], str(playlist))
         self.assertEqual(
             camera["ffmpeg"]["inputs"][0]["input_args"],
             "-f concat -safe 0 -re",
+        )
+        self.assertEqual(
+            camera["ffmpeg"]["inputs"][1],
+            {
+                "path": "rtsp://127.0.0.1:8554/local_demo",
+                "input_args": "preset-rtsp-restream",
+                "roles": ["audio"],
+            },
         )
 
     def test_create_directory_camera_succeeds_for_admin(self):
@@ -531,10 +543,14 @@ class TestHttpLocalVideo(BaseTestHttp):
         cleanup_loop.assert_not_called()
         go2rtc_add_stream.assert_not_called()
         config_data = apply_config.call_args.args[1].config_data
-        self.assertNotIn("go2rtc", config_data)
+        self.assertEqual(
+            config_data["go2rtc"]["streams"]["local_demo"],
+            f"ffmpeg:{playlist}#video=copy#audio=copy",
+        )
         camera = config_data["cameras"]["local_demo"]
-        self.assertEqual(camera["detect"], {"width": 640, "height": 480, "fps": 10})
+        self.assertEqual(camera["detect"], {"width": 640, "height": 480, "fps": 5})
         self.assertEqual(camera["ffmpeg"]["inputs"][0]["path"], str(playlist))
+        self.assertEqual(camera["ffmpeg"]["inputs"][1]["roles"], ["audio"])
 
     def test_create_directory_reports_transcode_failure(self):
         directory = self.media_root / "clips"
@@ -717,7 +733,48 @@ class TestUpdateLocalVideoSource(BaseTestHttp):
         self.assertEqual(
             (detect["width"], detect["height"], detect["fps"]), (1280, 720, 5)
         )
+        self.assertEqual(
+            config_body.config_data["go2rtc"]["streams"]["front_door"],
+            f"ffmpeg:{self.playlist}#video=copy#audio=copy",
+        )
+        inputs = config_body.config_data["cameras"]["front_door"]["ffmpeg"]["inputs"]
+        self.assertCountEqual(inputs[0]["roles"], ["detect", "record"])
+        self.assertEqual(inputs[0]["input_args"], "-f concat -safe 0 -re")
+        self.assertEqual(
+            inputs[1],
+            {
+                "path": "rtsp://127.0.0.1:8554/front_door",
+                "input_args": "preset-rtsp-restream",
+                "roles": ["audio"],
+            },
+        )
+        self.assertFalse(payload["go2rtc_stream_reused"])
         self.assertEqual(new_file.read_bytes(), b"new")
+
+    def test_replaces_source_without_overwriting_user_go2rtc_stream(self):
+        custom_source = "rtsp://10.0.0.5:554/custom"
+        self.app.frigate_config.go2rtc.streams = {"front_door": custom_source}
+        new_file = self.media_root / "new.mp4"
+        new_file.write_bytes(b"new")
+        probe, prepare = self._prepare_file()
+
+        with (
+            probe,
+            prepare,
+            patch(
+                "frigate.api.local_video.apply_config_set",
+                return_value=JSONResponse(status_code=200, content={"success": True}),
+            ) as apply_config,
+        ):
+            response = self._put(new_file)
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["go2rtc_stream_reused"])
+        config_data = apply_config.call_args.args[1].config_data
+        self.assertNotIn("go2rtc", config_data)
+        camera_data = config_data["cameras"]["front_door"]
+        self.assertEqual(camera_data["ffmpeg"]["inputs"][1]["roles"], ["audio"])
 
     def test_replaces_a_directory_source(self):
         directory = self.media_root / "new_clips"
@@ -755,7 +812,7 @@ class TestUpdateLocalVideoSource(BaseTestHttp):
             "detect"
         ]
         self.assertEqual(
-            (detect["width"], detect["height"], detect["fps"]), (1280, 720, 8)
+            (detect["width"], detect["height"], detect["fps"]), (1280, 720, 5)
         )
 
     def test_rejects_a_source_type_change(self):

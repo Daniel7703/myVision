@@ -27,12 +27,12 @@ GO2RTC_RESTART_TIMEOUT_SECONDS = 10
 DEFAULT_DEVICE_WIDTH = 1280
 DEFAULT_DEVICE_HEIGHT = 720
 DEFAULT_DEVICE_FPS = 10
+DEFAULT_DETECT_FPS = 5
 
 # Browser cameras negotiate their own capture size, but detection uses a fixed
 # size so a resolution change does not restart every detect process.
 DEFAULT_BROWSER_WIDTH = 1280
 DEFAULT_BROWSER_HEIGHT = 720
-DEFAULT_BROWSER_FPS = 10
 
 # Only formats understood by ffmpeg's v4l2 input are passed through.
 _SAFE_INPUT_FORMATS = {
@@ -71,8 +71,8 @@ class LocalCameraGo2rtcError(LocalCameraConfigError):
     """go2rtc could not be restarted after a configuration change."""
 
 
-def _detect_fps(fps: float | None) -> int:
-    """Clamp the probed frame rate to the supported detect range."""
+def _capture_fps(fps: float | None) -> int:
+    """Clamp the probed frame rate to the supported capture range."""
     if fps is None or not math.isfinite(fps) or fps <= 0:
         return DEFAULT_DEVICE_FPS
 
@@ -98,7 +98,7 @@ def go2rtc_source(
     if width < 1 or height < 1:
         raise LocalCameraConfigError("Invalid device dimensions")
 
-    rate = _detect_fps(fps)
+    rate = _capture_fps(fps)
     command = [
         "ffmpeg",
         "-hide_banner",
@@ -141,7 +141,7 @@ def go2rtc_source(
     return "exec:" + " ".join(command)
 
 
-def _camera_config(name: str, width: int, height: int, fps: float | None) -> dict:
+def _camera_config(name: str, width: int, height: int) -> dict:
     """Return the Frigate camera entry for a server device camera."""
     return {
         "enabled": True,
@@ -158,7 +158,7 @@ def _camera_config(name: str, width: int, height: int, fps: float | None) -> dic
             "enabled": True,
             "width": width,
             "height": height,
-            "fps": _detect_fps(fps),
+            "fps": DEFAULT_DETECT_FPS,
         },
         "record": {"enabled": True},
         "live": {"streams": {"Stream 1": name}},
@@ -252,7 +252,7 @@ def add_device_camera(
             source = go2rtc_source(device, width, height, fps, pixel_format)
             updates = {
                 f"go2rtc.streams.{name}": source,
-                f"cameras.{name}": _camera_config(name, width, height, fps),
+                f"cameras.{name}": _camera_config(name, width, height),
             }
 
             _apply(config_file, old_raw, updates)
@@ -300,7 +300,6 @@ def add_browser_camera(config_file: str, name: str) -> FrigateConfig:
                     name,
                     DEFAULT_BROWSER_WIDTH,
                     DEFAULT_BROWSER_HEIGHT,
-                    DEFAULT_BROWSER_FPS,
                 ),
             }
 
@@ -351,7 +350,7 @@ def update_device_camera(
                 f"go2rtc.streams.{name}": source,
                 f"cameras.{name}.detect.width": width,
                 f"cameras.{name}.detect.height": height,
-                f"cameras.{name}.detect.fps": _detect_fps(fps),
+                f"cameras.{name}.detect.fps": DEFAULT_DETECT_FPS,
             }
 
             _apply(config_file, old_raw, updates)

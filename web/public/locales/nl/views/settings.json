@@ -1645,7 +1645,7 @@
   "review": {
     "imageSource": {
       "recordings": "Opnames",
-      "previews": "Voorbeelden"
+      "preview": "Voorbeelden"
     }
   },
   "logger": {

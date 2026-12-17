@@ -1071,6 +1071,73 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+  /chat/attachments:
+    post:
+      tags:
+        - Chat
+      summary: Upload a chat attachment
+      description: |-
+        **Access:** Admin role required.
+
+        Upload an image or video attachment for a subsequent user message.
+      operationId: upload_chat_attachment
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_chat_attachment'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /chat/attachments/{attachment_id}/content:
+    get:
+      tags:
+        - Chat
+      summary: Read chat attachment content
+      description: |-
+        **Access:** Admin role required.
+
+        Returns an uploaded chat attachment inline, or as an attachment with download=1.
+      operationId: get_chat_attachment_content
+      parameters:
+        - name: attachment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Attachment Id
+        - name: download
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+            title: Download
+      responses:
+        '200':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /chat/tools:
     get:
       tags:
@@ -7281,7 +7348,7 @@ paths:
       description: |-
         **Access:** Admin role required.
 
-        Validate and probe a local video, then add it as a looping camera. Live view uses the built-in jsmpeg player when no matching go2rtc restream exists; no go2rtc configuration is written.
+        Validate and probe a local video, then add it as a looping camera. A same-name go2rtc stream with video and audio copy is generated when none exists (an existing same-name stream is reused without being overwritten), and an audio-only RTSP input is added so live view, audio detection, and transcription share the same stream. Restart is required to apply the generated configuration.
       operationId: create_local_video_camera_local_videos_cameras_post
       requestBody:
         required: true
@@ -7312,7 +7379,7 @@ paths:
       description: |-
         **Access:** Admin role required.
 
-        Replace a local video camera's file or directory with another source of the same type. Generated loop artifacts and detect dimensions are rebuilt, and the old source remains untouched.
+        Replace a local video camera's file or directory with another source of the same type. Generated loop artifacts, the audio-only RTSP input, and a managed go2rtc stream are synchronized, detect dimensions are rebuilt, and the old source remains untouched. A user-defined same-name go2rtc stream is preserved.
       operationId: 
         update_local_video_source_local_videos_cameras__camera__source_put
       parameters:
@@ -10160,6 +10227,16 @@ components:
       required:
         - file
       title: Body_register_face_faces__name__register_post
+    Body_upload_chat_attachment:
+      properties:
+        file:
+          type: string
+          contentMediaType: application/octet-stream
+          title: File
+      type: object
+      required:
+        - file
+      title: Body_upload_chat_attachment
     CameraConnectionUpdateBody:
       properties:
         source:
@@ -10285,6 +10362,13 @@ components:
           description: Model to use for this request. It must be one of the 
             models the Generative AI provider with the chat role serves. None 
             uses the model configured for that role.
+        attachment_ids:
+          items:
+            type: string
+          type: array
+          title: Attachment Ids
+          description: Attachment ids uploaded for this user message, in display
+            order.
       type: object
       title: ChatCompletionRequest
       description: Request for chat completion with tool calling.

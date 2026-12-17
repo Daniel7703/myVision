@@ -1,6 +1,6 @@
 from enum import Enum
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from frigate.const import MAX_PRE_CAPTURE, STREAM_TYPE_SUB
 from frigate.review.types import SeverityEnum
@@ -8,6 +8,7 @@ from frigate.review.types import SeverityEnum
 from ..base import FrigateBaseModel
 
 __all__ = [
+    "AudioEventRetentionConfig",
     "ChaptersEnum",
     "RecordConfig",
     "RecordExportConfig",
@@ -19,6 +20,30 @@ __all__ = [
     "RecordRetainConfig",
     "RetainModeEnum",
 ]
+
+
+class AudioEventRetentionConfig(FrigateBaseModel):
+    """Retention policy for recording segments overlapping audio events."""
+
+    enabled: bool = Field(
+        default=False,
+        title="Retain audio event recordings",
+        description="Retain recording segments that overlap detected audio events, including speech, even without a visual review item. Enabling this can increase storage usage.",
+    )
+    days: float = Field(
+        default=10,
+        ge=0,
+        title="Audio event retention days",
+        description="Number of days to retain recordings overlapping audio events when audio event recording retention is enabled.",
+    )
+
+    @model_validator(mode="after")
+    def validate_retention(self):
+        if self.enabled and self.days <= 0:
+            raise ValueError(
+                "audio_events.days must be greater than 0 when audio event retention is enabled"
+            )
+        return self
 
 
 class RecordRetainConfig(FrigateBaseModel):
@@ -171,6 +196,11 @@ class RecordConfig(FrigateBaseModel):
         title="Alert retention",
         description="Recording retention settings for alert events including pre/post capture durations.",
     )
+    audio_events: AudioEventRetentionConfig = Field(
+        default_factory=AudioEventRetentionConfig,
+        title="Audio event retention",
+        description="Retention settings for recording segments that overlap detected audio events.",
+    )
     export: RecordExportConfig = Field(
         default_factory=RecordExportConfig,
         title="Export config",
@@ -216,6 +246,13 @@ class RecordConfig(FrigateBaseModel):
         if self.sub.enabled:
             return max(self.detections.retain.days, self.sub.detections.days)
         return self.detections.retain.days
+
+    @property
+    def effective_audio_event_days(self) -> float:
+        """Audio event recording retention window, or 0 when disabled."""
+        if self.audio_events.enabled:
+            return self.audio_events.days
+        return 0
 
     @property
     def event_pre_capture(self) -> int:

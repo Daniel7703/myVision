@@ -583,6 +583,18 @@
         }
       }
     },
+    "audio_events": {
+      "label": "Audio event retention",
+      "description": "Retention settings for recording segments that overlap detected audio events.",
+      "enabled": {
+        "label": "Retain audio event recordings",
+        "description": "Retain recording segments that overlap detected audio events, including speech, even without a visual review item. Enabling this can increase storage usage."
+      },
+      "days": {
+        "label": "Audio event retention days",
+        "description": "Number of days to retain recordings overlapping audio events when audio event recording retention is enabled."
+      }
+    },
     "export": {
       "label": "Export config",
       "description": "Settings used when exporting recordings such as timelapse and hardware acceleration.",

@@ -3,13 +3,16 @@
 import base64
 import json
 import logging
+import time
 from collections.abc import AsyncGenerator
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
+import httpx
 from httpx import TimeoutException
 from openai import AsyncOpenAI, OpenAI
 
-from frigate.config import GenAIProviderEnum
+from frigate.config import GenAIProviderEnum, GenAITranscriptionProtocolEnum
 from frigate.genai import GenAIClient, register_genai_provider
 from frigate.genai.utils import interleave_images
 
@@ -21,6 +24,199 @@ logger = logging.getLogger(__name__)
 # (gpt-4o-transcribe, gpt-4o-mini-transcribe, whisper-1) still take the singular
 # form. https://developers.openai.com/api/docs/guides/speech-to-text
 _LANGUAGES_ARRAY_MODEL_PREFIX = "gpt-transcribe"
+
+# Alibaba Cloud Token Plan gateways expose the Qwen audio models through the
+# DashScope multimodal generation API instead of the OpenAI transcription route.
+_TOKEN_PLAN_ASR_PATH = "/api/v1/services/aigc/multimodal-generation/generation"
+
+# Keep transcription failures bounded: retries apply only to transient errors.
+_TRANSCRIPTION_MAX_ATTEMPTS = 3
+_TRANSCRIPTION_RETRY_BACKOFF_SECONDS = 0.25
+
+_AUDIO_FORMAT_ALIASES = {
+    "wav": "wav",
+    "wave": "wav",
+    "vnd.wave": "wav",
+    "x-wav": "wav",
+    "mpeg": "mp3",
+    "mp3": "mp3",
+    "ogg": "ogg",
+    "opus": "opus",
+    "flac": "flac",
+    "aac": "aac",
+    "m4a": "m4a",
+    "mp4": "mp4",
+    "webm": "webm",
+}
+
+
+def _token_plan_asr_endpoint(base_url: str | None) -> str | None:
+    """Return the DashScope ASR endpoint for a Token Plan base URL, if applicable."""
+    if not base_url:
+        return None
+
+    parts = urlsplit(base_url)
+    host = (parts.hostname or "").lower()
+    if not (
+        host.startswith("token-plan.")
+        and host.endswith(".maas.aliyuncs.com")
+        and "/compatible-mode/" in parts.path
+    ):
+        return None
+
+    return urlunsplit((parts.scheme, parts.netloc, _TOKEN_PLAN_ASR_PATH, "", ""))
+
+
+def _dashscope_endpoint_from_base_url(base_url: str | None) -> str | None:
+    """Derive the DashScope multimodal endpoint from a provider base URL."""
+    if not base_url:
+        return None
+    parts = urlsplit(base_url)
+    if not parts.scheme or not parts.netloc:
+        return None
+    return urlunsplit((parts.scheme, parts.netloc, _TOKEN_PLAN_ASR_PATH, "", ""))
+
+
+def _safe_endpoint_for_log(endpoint: str | None) -> str:
+    """Strip credentials and query strings before logging an endpoint."""
+    if not endpoint:
+        return "sdk"
+    parts = urlsplit(endpoint)
+    host = parts.hostname or ""
+    try:
+        if parts.port is not None:
+            host = f"{host}:{parts.port}"
+    except ValueError:
+        pass
+    return urlunsplit((parts.scheme, host, parts.path, "", "")) or "<invalid>"
+
+
+def _sanitize_transcription_detail(value: Any, api_key: str | None) -> str:
+    """Return a short, safe error detail for logs."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        value = str(value)
+    if api_key:
+        value = value.replace(str(api_key), "[redacted]")
+    value = " ".join(value.split())
+    return value[:200]
+
+
+def _extract_response_error_detail(response: Any, api_key: str | None) -> str:
+    """Extract a short error message from an HTTP response without headers."""
+    payload: Any = None
+    try:
+        payload = response.json()
+    except Exception:
+        payload = None
+
+    if isinstance(payload, dict):
+        error = payload.get("error")
+        if isinstance(error, dict):
+            message = error.get("message") or error.get("code")
+            if message:
+                return _sanitize_transcription_detail(message, api_key)
+        message = payload.get("message") or payload.get("error") or payload.get("code")
+        if message:
+            return _sanitize_transcription_detail(message, api_key)
+
+    text = getattr(response, "text", None)
+    if isinstance(text, str) and text.strip():
+        return _sanitize_transcription_detail(text, api_key)
+    return ""
+
+
+def _classify_transcription_status(status_code: int | None) -> str:
+    """Map an HTTP status code to a stable error category."""
+    if status_code in (401, 403):
+        return "authentication"
+    if status_code == 404:
+        return "endpoint_not_found"
+    if status_code == 429:
+        return "rate_limited"
+    if status_code == 408:
+        return "timeout"
+    if status_code in (400, 422):
+        return "invalid_request"
+    if status_code is not None and 500 <= status_code <= 599:
+        return "server_error"
+    return "http_error"
+
+
+def _classify_transcription_exception(
+    exc: Exception, api_key: str | None
+) -> tuple[int | None, str, str]:
+    """Return (status_code, category, safe detail) for a transcription failure."""
+    status_code = getattr(exc, "status_code", None)
+    if not isinstance(status_code, int):
+        response = getattr(exc, "response", None)
+        status_code = getattr(response, "status_code", None)
+        if not isinstance(status_code, int):
+            status_code = None
+
+    if status_code is not None:
+        response = getattr(exc, "response", None)
+        detail = (
+            _extract_response_error_detail(response, api_key)
+            if response is not None
+            else ""
+        )
+        body = getattr(exc, "body", None)
+        if not detail and body is not None:
+            detail = _sanitize_transcription_detail(body, api_key)
+        if not detail:
+            detail = _sanitize_transcription_detail(str(exc), api_key)
+        return status_code, _classify_transcription_status(status_code), detail
+
+    name = type(exc).__name__.lower()
+    if isinstance(exc, TimeoutException) or "timeout" in name:
+        return None, "timeout", ""
+    if (
+        "connection" in name
+        or "network" in name
+        or isinstance(exc, httpx.TransportError)
+    ):
+        return None, "network_error", ""
+    return None, "unknown", _sanitize_transcription_detail(str(exc), api_key)
+
+
+def _is_retryable_transcription_error(status_code: int | None, category: str) -> bool:
+    if category in ("timeout", "network_error", "rate_limited", "server_error"):
+        return True
+    return status_code in (408, 429) or (
+        status_code is not None and 500 <= status_code <= 599
+    )
+
+
+def _audio_format_from_mime_type(mime_type: str | None) -> str:
+    """Map a MIME type to the format name expected by DashScope ASR."""
+    mime = (mime_type or "audio/wav").split(";", 1)[0].strip().lower()
+    if "/" not in mime:
+        return _AUDIO_FORMAT_ALIASES.get(mime, "wav")
+
+    subtype = mime.split("/", 1)[1]
+    return _AUDIO_FORMAT_ALIASES.get(subtype, subtype or "wav")
+
+
+def _dashscope_transcription_text(payload: Any) -> str | None:
+    """Extract transcript text from a DashScope multimodal response."""
+    if not isinstance(payload, dict):
+        return None
+
+    output = payload.get("output")
+    if isinstance(output, dict):
+        text = output.get("text")
+        if isinstance(text, str) and text.strip():
+            return text.strip()
+        sentence = output.get("sentence")
+        if isinstance(sentence, dict):
+            text = sentence.get("text")
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+
+    text = payload.get("text")
+    return text.strip() if isinstance(text, str) and text.strip() else None
 
 
 def _stats_from_openai_usage(usage: Any) -> dict[str, Any] | None:
@@ -195,45 +391,266 @@ class OpenAIClient(GenAIClient):
         """OpenAI exposes /v1/audio/transcriptions for its speech models."""
         return True
 
+    def _resolve_transcription_route(self) -> tuple[str, str | None]:
+        """Resolve the transcription protocol and optional explicit endpoint."""
+        configured = getattr(
+            self.genai_config,
+            "transcription_protocol",
+            GenAITranscriptionProtocolEnum.auto,
+        )
+        if isinstance(configured, GenAITranscriptionProtocolEnum):
+            configured_protocol = configured.value
+        else:
+            configured_protocol = str(configured or "auto")
+
+        configured_endpoint = getattr(self.genai_config, "transcription_endpoint", None)
+        explicit_endpoint = (
+            configured_endpoint.strip()
+            if isinstance(configured_endpoint, str) and configured_endpoint.strip()
+            else None
+        )
+        base_url = self.genai_config.base_url
+
+        if configured_protocol == GenAITranscriptionProtocolEnum.openai.value:
+            return "openai", explicit_endpoint
+        if (
+            configured_protocol
+            == GenAITranscriptionProtocolEnum.dashscope_multimodal.value
+        ):
+            endpoint = explicit_endpoint or _dashscope_endpoint_from_base_url(base_url)
+            return "dashscope_multimodal", endpoint
+
+        # auto: honor an explicit endpoint, otherwise keep the legacy Token Plan
+        # detection for existing configurations.
+        token_plan_endpoint = _token_plan_asr_endpoint(base_url)
+        if explicit_endpoint:
+            if token_plan_endpoint or _TOKEN_PLAN_ASR_PATH in explicit_endpoint:
+                return "dashscope_multimodal", explicit_endpoint
+            return "openai", explicit_endpoint
+        if token_plan_endpoint:
+            return "dashscope_multimodal", token_plan_endpoint
+        return "openai", None
+
+    def _logged_transcription_route(self, protocol: str, endpoint: str | None) -> None:
+        route = (protocol, endpoint)
+        if getattr(self, "_transcription_route_logged", None) == route:
+            return
+        self._transcription_route_logged = route
+        logger.info(
+            "Using transcription protocol=%s endpoint=%s",
+            protocol,
+            _safe_endpoint_for_log(endpoint),
+        )
+
+    def _run_transcription_attempts(
+        self,
+        protocol: str,
+        endpoint: str | None,
+        operation: Any,
+    ) -> str | None:
+        """Run a transcription attempt with classified, bounded retries."""
+        api_key = self.genai_config.api_key
+        for attempt in range(1, _TRANSCRIPTION_MAX_ATTEMPTS + 1):
+            try:
+                return operation()
+            except Exception as exc:
+                status_code, category, detail = _classify_transcription_exception(
+                    exc, api_key
+                )
+                logger.warning(
+                    "Transcription request failed: protocol=%s endpoint=%s "
+                    "category=%s status=%s attempt=%d/%d detail=%s",
+                    protocol,
+                    _safe_endpoint_for_log(endpoint),
+                    category,
+                    status_code
+                    if status_code is not None
+                    else "timeout"
+                    if category == "timeout"
+                    else "none",
+                    attempt,
+                    _TRANSCRIPTION_MAX_ATTEMPTS,
+                    detail or category,
+                )
+                if not _is_retryable_transcription_error(status_code, category):
+                    return None
+                if attempt >= _TRANSCRIPTION_MAX_ATTEMPTS:
+                    return None
+                time.sleep(_TRANSCRIPTION_RETRY_BACKOFF_SECONDS * (2 ** (attempt - 1)))
+        return None
+
+    def _transcribe_token_plan(
+        self,
+        endpoint: str,
+        audio: bytes,
+        language: str | None,
+        mime_type: str,
+    ) -> str | None:
+        """Transcribe audio through the DashScope protocol used by Token Plan."""
+        encoded = base64.b64encode(audio).decode("utf-8")
+        audio_format = _audio_format_from_mime_type(mime_type)
+        parameters: dict[str, Any] = {"format": audio_format}
+        if language:
+            parameters["language_hints"] = [language]
+
+        payload = {
+            "model": self.genai_config.model,
+            "input": {
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "input_audio",
+                                "input_audio": {
+                                    "data": f"data:{mime_type};base64,{encoded}"
+                                },
+                            }
+                        ],
+                    }
+                ]
+            },
+            "parameters": parameters,
+        }
+
+        def request() -> str | None:
+            response = httpx.post(
+                endpoint,
+                headers={
+                    "Authorization": f"Bearer {self.genai_config.api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            try:
+                response_payload = response.json()
+            except Exception:
+                logger.warning(
+                    "Transcription response failed to parse: protocol=dashscope_multimodal endpoint=%s",
+                    _safe_endpoint_for_log(endpoint),
+                )
+                return None
+            text = _dashscope_transcription_text(response_payload)
+            if not text:
+                logger.warning(
+                    "Transcription response contained no text: protocol=dashscope_multimodal endpoint=%s",
+                    _safe_endpoint_for_log(endpoint),
+                )
+            return text
+
+        return self._run_transcription_attempts(
+            "dashscope_multimodal", endpoint, request
+        )
+
+    def _transcribe_openai_endpoint(
+        self,
+        endpoint: str,
+        audio: bytes,
+        language: str | None,
+        mime_type: str,
+    ) -> str | None:
+        """Transcribe via an explicit OpenAI-compatible endpoint URL."""
+        headers: dict[str, str] = {}
+        if self.genai_config.api_key:
+            headers["Authorization"] = f"Bearer {self.genai_config.api_key}"
+        data: dict[str, str] = {
+            "model": self.genai_config.model,
+            "response_format": "text",
+        }
+        if language:
+            data["language"] = language
+        files = {"file": ("audio.wav", audio, mime_type)}
+
+        def request() -> str | None:
+            response = httpx.post(
+                endpoint,
+                headers=headers,
+                data=data,
+                files=files,
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            text = getattr(response, "text", None)
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+            try:
+                payload = response.json()
+            except Exception:
+                return None
+            if isinstance(payload, str):
+                return payload.strip() or None
+            if isinstance(payload, dict):
+                value = payload.get("text")
+                return (
+                    value.strip() if isinstance(value, str) and value.strip() else None
+                )
+            return None
+
+        return self._run_transcription_attempts("openai", endpoint, request)
+
+    def _transcribe_openai_sdk(
+        self,
+        audio: bytes,
+        language: str | None,
+        mime_type: str,
+    ) -> str | None:
+        """Transcribe via the OpenAI SDK audio/transcriptions route."""
+        # runtime_options are chat-completion parameters; the transcriptions
+        # endpoint rejects unknown fields, so they are deliberately not splatted
+        # in here the way _send() does.
+        request_params: dict[str, Any] = {
+            "model": self.genai_config.model,
+            "file": ("audio.wav", audio, mime_type),
+            "response_format": "text",
+            "timeout": self.timeout,
+        }
+        if language:
+            if (
+                self.genai_config.model.strip()
+                .lower()
+                .startswith(_LANGUAGES_ARRAY_MODEL_PREFIX)
+            ):
+                # not a typed parameter on the SDK method, so it has to ride
+                # along in extra_body
+                request_params["extra_body"] = {"languages": [language]}
+            else:
+                request_params["language"] = language
+
+        result = self.provider.audio.transcriptions.create(**request_params)
+        # response_format="text" yields a bare string, but some compatible
+        # servers still return the object form
+        text = result if isinstance(result, str) else getattr(result, "text", None)
+        return text.strip() if text else None
+
     def transcribe(
         self,
         audio: bytes,
         language: str | None = None,
         mime_type: str = "audio/wav",
     ) -> str | None:
-        """Transcribe audio via the OpenAI audio transcriptions endpoint."""
-        try:
-            # runtime_options are chat-completion parameters; the transcriptions
-            # endpoint rejects unknown fields, so they are deliberately not splatted
-            # in here the way _send() does.
-            request_params: dict[str, Any] = {
-                "model": self.genai_config.model,
-                "file": ("audio.wav", audio, mime_type),
-                "response_format": "text",
-                "timeout": self.timeout,
-            }
+        """Transcribe audio via explicit protocol or legacy compatibility route."""
+        protocol, endpoint = self._resolve_transcription_route()
+        self._logged_transcription_route(protocol, endpoint)
 
-            if language:
-                if (
-                    self.genai_config.model.strip()
-                    .lower()
-                    .startswith(_LANGUAGES_ARRAY_MODEL_PREFIX)
-                ):
-                    # not a typed parameter on the SDK method, so it has to ride
-                    # along in extra_body
-                    request_params["extra_body"] = {"languages": [language]}
-                else:
-                    request_params["language"] = language
-
-            result = self.provider.audio.transcriptions.create(**request_params)
-        except (TimeoutException, Exception) as e:
-            logger.warning("OpenAI returned an error: %s", str(e))
-            return None
-
-        # response_format="text" yields a bare string, but some compatible
-        # servers still return the object form
-        text = result if isinstance(result, str) else getattr(result, "text", None)
-        return text.strip() if text else None
+        if protocol == "dashscope_multimodal":
+            if not endpoint:
+                logger.warning(
+                    "Transcription protocol=dashscope_multimodal has no endpoint; "
+                    "configure transcription_endpoint or base_url"
+                )
+                return None
+            return self._transcribe_token_plan(endpoint, audio, language, mime_type)
+        if endpoint:
+            return self._transcribe_openai_endpoint(
+                endpoint, audio, language, mime_type
+            )
+        return self._run_transcription_attempts(
+            "openai",
+            None,
+            lambda: self._transcribe_openai_sdk(audio, language, mime_type),
+        )
 
     def list_models(self) -> list[str]:
         """Return available model IDs from the OpenAI-compatible API."""

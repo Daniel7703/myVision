@@ -9,17 +9,20 @@ import { useVideoDimensions } from "@/hooks/use-video-dimensions";
 import HlsVideoPlayer from "./HlsVideoPlayer";
 import ActivityIndicator from "../indicators/activity-indicator";
 import useKeyboardListener from "@/hooks/use-keyboard-listener";
+import { type HlsAudioScene } from "@/utils/hlsAudioPolicy";
 
 type GenericVideoPlayerProps = {
   source: string;
   onPlaying?: () => void;
   children?: React.ReactNode;
+  audioScene?: HlsAudioScene;
 };
 
 export function GenericVideoPlayer({
   source,
   onPlaying,
   children,
+  audioScene = "event",
 }: GenericVideoPlayerProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [sourceExists, setSourceExists] = useState(true);
@@ -132,6 +135,7 @@ export function GenericVideoPlayer({
                   onPlaying?.();
                 }}
                 setFullResolution={setVideoResolution}
+                audioScene={audioScene}
               />
               {!isLoading && children}
             </div>

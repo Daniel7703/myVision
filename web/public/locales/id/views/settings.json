@@ -1960,7 +1960,7 @@
   "review": {
     "imageSource": {
       "recordings": "Rekaman",
-      "previews": "Pratinjau"
+      "preview": "Pratinjau"
     },
     "frameMode": {
       "frames": "Frame",

@@ -1613,5 +1613,31 @@ class TestHarnessAdapter(HarnessTestCase):
         self.assertEqual(self._approval().status, "pending")
 
 
+    def test_multimodal_user_content_is_preserved(self) -> None:
+        content = [
+            {"type": "text", "text": "what is this?"},
+            {
+                "type": "image_url",
+                "image_url": {"url": "data:image/png;base64,abc"},
+            },
+        ]
+        fake = FakeHarness([{"type": "run.terminal", "status": "completed"}])
+        response = self._complete(
+            fake,
+            body=ChatCompletionRequest(
+                message=WireMessage(role="user", content=content),
+                stream=False,
+            ),
+            conversation=[dict(SYSTEM_MESSAGE)],
+        )
+        self.assertEqual(self._payload(response)["finish_reason"], "stop")
+        payload = self._created(fake).body
+        self.assertEqual(payload["system_prompt"], "you are frigate")
+        self.assertEqual(
+            payload["messages"],
+            [{"role": "user", "content": content}],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

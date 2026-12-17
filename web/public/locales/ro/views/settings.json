@@ -2065,7 +2065,7 @@
   "review": {
     "imageSource": {
       "recordings": "Înregistrări",
-      "previews": "Previzualizări"
+      "preview": "Previzualizări"
     },
     "frameMode": {
       "frames": "Cadre",

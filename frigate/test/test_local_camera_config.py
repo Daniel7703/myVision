@@ -106,7 +106,7 @@ class TestLocalCameraConfig(unittest.TestCase):
         camera = config.cameras["desk"]
         assert camera.detect.width == 1920
         assert camera.detect.height == 1080
-        assert camera.detect.fps == 10
+        assert camera.detect.fps == 5
         assert camera.ffmpeg.inputs[0].path == "rtsp://127.0.0.1:8554/desk"
         assert {role.value for role in camera.ffmpeg.inputs[0].roles} == {
             "detect",
@@ -188,7 +188,7 @@ class TestLocalCameraConfig(unittest.TestCase):
         camera = config.cameras["desk"]
         assert camera.detect.width == 640
         assert camera.detect.height == 480
-        assert camera.detect.fps == 10
+        assert camera.detect.fps == 5
 
         streams = config.go2rtc.model_dump()["streams"]
         assert "-i /dev/video2" in streams["desk"]
@@ -233,7 +233,7 @@ class TestLocalCameraConfig(unittest.TestCase):
         camera = config.cameras["desk"]
         assert camera.detect.width == 1280
         assert camera.detect.height == 720
-        assert camera.detect.fps == 10
+        assert camera.detect.fps == 5
         assert camera.ffmpeg.inputs[0].path == "rtsp://127.0.0.1:8554/desk"
         assert {role.value for role in camera.ffmpeg.inputs[0].roles} == {
             "detect",

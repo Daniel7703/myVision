@@ -1485,7 +1485,7 @@ export function ExportPreviewDialog({
             {t("export.fromTimeline.previewExport")}
           </DialogDescription>
         </DialogHeader>
-        <GenericVideoPlayer source={source} />
+        <GenericVideoPlayer source={source} audioScene="preview" />
       </DialogContent>
     </Dialog>
   );

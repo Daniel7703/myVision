@@ -71,7 +71,7 @@ class RunMessage(BaseModel):
     """One message of the conversation, as Frigate stored it."""
 
     role: Literal["user", "assistant", "tool", "system"]
-    content: str = ""
+    content: str | list[dict[str, Any]] = ""
 
 
 class ModelConfig(BaseModel):

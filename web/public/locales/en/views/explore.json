@@ -87,7 +87,19 @@
     "carousel": {
       "previous": "Previous slide",
       "next": "Next slide"
-    }
+    },
+    "loading": "Loading tracking details…",
+    "configError": "Failed to load configuration for tracking details.",
+    "videoError": "Failed to load the recorded video for this event.",
+    "playerError": "The recorded video could not be played.",
+    "timelineError": "Failed to load the event timeline.",
+    "recordingInProgress": "Recording is in progress; video will appear when segments are available.",
+    "audioEventRetentionHint": "Audio event recordings are only kept when audio event retention is enabled. Enable Audio event retention in Recording settings to keep recordings for future audio events.",
+    "inProgress": "In progress",
+    "retry": "Retry",
+    "retryConfig": "Retry loading configuration",
+    "retryVideo": "Retry loading video",
+    "retryTimeline": "Retry loading timeline"
   },
   "details": {
     "item": {

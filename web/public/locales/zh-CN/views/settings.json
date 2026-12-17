@@ -2486,7 +2486,7 @@
   "review": {
     "imageSource": {
       "recordings": "录制",
-      "previews": "预览"
+      "preview": "预览"
     },
     "frameMode": {
       "frames": "画面帧",
@@ -2595,6 +2595,11 @@
     "medium": "中等",
     "low": "低",
     "very_low": "非常低"
+  },
+  "recordExportChapters": {
+    "none": "无",
+    "recording_segments": "录像片段",
+    "review_items": "核查项"
   },
   "menuDot": {
     "overrideGlobal": "这一部分覆盖了全局配置",
@@ -2981,5 +2986,21 @@
       "saveFailed": "保存聊天智能体设置失败。",
       "probeFailed": "连接测试失败。"
     }
+  },
+  "device": {
+    "GPU": "GPU",
+    "CPU": "CPU"
+  },
+  "genaiProvider": {
+    "openai": "OpenAI",
+    "azure_openai": "Azure OpenAI",
+    "gemini": "Google Gemini",
+    "ollama": "Ollama",
+    "llamacpp": "llama.cpp"
+  },
+  "transcriptionProtocol": {
+    "auto": "自动（OpenAI，兼容 Token Plan 回退）",
+    "openai": "OpenAI 音频转写",
+    "dashscope_multimodal": "DashScope 多模态"
   }
 }

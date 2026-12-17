@@ -1034,7 +1034,44 @@ class TestHttpMedia(BaseTestHttp):
             assert response.status_code == 404
             body = response.json()
             assert body["success"] is False
+            assert body["code"] == "no_recordings"
             assert body["message"] == "No recordings found."
+
+    def test_vod_event_audio_without_retention_reports_reason(self):
+        """Audio VOD 404 distinguishes disabled audio retention from request errors."""
+        now = datetime.now().timestamp()
+        Event.insert(
+            id="audio-vod-event",
+            label="speech",
+            camera="front_door",
+            start_time=now - 600,
+            end_time=now - 590,
+            top_score=0.8,
+            score=0.8,
+            false_positive=False,
+            zones=[],
+            thumbnail="",
+            has_clip=True,
+            has_snapshot=False,
+            region=[],
+            box=[],
+            area=0,
+            plus_id="",
+            model_hash="",
+            detector_type="cpu",
+            model_type="ssd",
+            data={"type": "audio"},
+        ).execute()
+
+        with AuthTestClient(self.app) as client:
+            response = client.get("/vod/event/audio-vod-event")
+
+        assert response.status_code == 404
+        body = response.json()
+        assert body["success"] is False
+        assert body["code"] == "no_recordings"
+        assert body["event_type"] == "audio"
+        assert body["reason"] == "audio_event_retention_disabled"
 
     def test_vod_clip_route_always_single_sequence(self):
         """The tracking-details clip route stays single-sequence with dual coverage.

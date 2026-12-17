@@ -15,7 +15,11 @@ camera when current footage matters.
 
 The Add Camera wizard can create this setup for you. An administrator selects
 an existing file or first-level directory from the media library, and Frigate
-writes a camera configuration. It does not create or update a go2rtc stream.
+writes a camera configuration plus a same-name go2rtc stream when no stream with
+that name exists. The generated stream keeps the video and audio tracks and
+feeds live view, audio detection, and live transcription from the same loop
+playlist. An existing same-name go2rtc stream is reused without being
+overwritten.
 
 ## Requirements
 
@@ -74,9 +78,11 @@ so their contents change frequently and can be very large.
    For a file, Frigate generates a 5 second gap clip that matches the source
    codec and writes a concat playlist. For a directory, Frigate transcodes each
    file to a common intermediate format, generates a 5 second gap, and writes a
-   concat playlist in natural filename order.
-6. Restart Frigate to apply all camera settings. Live preview uses the built-in
-   jsmpeg player when no matching go2rtc restream exists. Detection and
+   concat playlist in natural filename order. If the name is not already used by
+   a go2rtc stream, Frigate also writes a same-name video-and-audio copy stream.
+6. Restart Frigate to apply all camera settings. Live preview uses the generated
+   go2rtc stream with audio support when available, and falls back to JSMpeg
+   when no valid matching stream can be used. Detection, audio detection, and
    recording use the new configuration only after Frigate restarts.
 
 ## API behavior
@@ -92,22 +98,34 @@ The wizard uses dedicated endpoints for this workflow:
   directory. For a directory, it generates the intermediate files, manifest,
   gap, and playlist. The response includes `source_type` and, for directories,
   `file_count`.
-- The response also reports `loop_gap_seconds: 5` and the generated playlist
-  path.
+- The response also reports `loop_gap_seconds: 5`, the generated playlist path,
+  and `go2rtc_stream_reused` so clients know whether a same-name stream was
+  reused or generated.
+- `PUT /api/local_videos/cameras/{camera}/source` rebuilds the loop for a new
+  source of the same type, refreshes detect dimensions, keeps the audio-only
+  restream input, and updates the managed go2rtc stream. A user-defined
+  same-name stream is preserved.
+- `DELETE /api/cameras/{camera}` removes the managed loop directory and only
+  removes the go2rtc stream generated for that camera. A user-defined stream
+  with the same name is left in place.
 
-The create endpoint is different from the network camera flow. The network
-wizard writes the camera through `PUT /api/config/set` and then adds go2rtc
-streams separately. The local video endpoint writes only the camera
-configuration and never calls the running go2rtc process. All three endpoints
-require the `admin` role.
+The local video create and update endpoints write the camera and managed
+go2rtc stream through the same validated config-write path as
+`PUT /api/config/set`, so go2rtc source security checks still apply and failed
+writes roll back the generated loop artifacts. All endpoints require the
+`admin` role.
 
 ## Generated configuration
 
-The wizard writes a camera that reads a generated concat playlist. It does not
-write a `go2rtc` section. For a file named `driveway.mp4` and a camera named
-`driveway_loop`, the result is equivalent to:
+The wizard writes a camera that reads a generated concat playlist and an
+audio-only input that reads the same camera's go2rtc restream. For a file named
+`driveway.mp4` and a camera named `driveway_loop`, the result is equivalent to:
 
 ```yaml
+go2rtc:
+  streams:
+    driveway_loop: ffmpeg:/config/.local_video_loop/driveway_loop/loop.ffconcat#video=copy#audio=copy
+
 cameras:
   driveway_loop:
     enabled: true
@@ -118,35 +136,45 @@ cameras:
           roles:
             - detect
             - record
+        - path: rtsp://127.0.0.1:8554/driveway_loop
+          input_args: preset-rtsp-restream
+          roles:
+            - audio
     detect:
       width: 1280
       height: 720
-      fps: 10
+      fps: 5
     live:
       streams:
         Stream 1: driveway_loop
 ```
 
-For a single file, the generated playlist repeats the source file and the
-5 second gap:
+The generated go2rtc source uses only allowlisted `ffmpeg:` parameters
+(`#video=copy#audio=copy`) so it passes the same source security filter as
+streams added through the config API. The playlist is therefore written with
+relative paths, which ffmpeg's default concat safety rules accept without
+passing a custom `#input` argument through go2rtc.
+
+For a single file, the generated playlist repeats a relative source symlink and
+the 5 second gap:
 
 ```text
 ffconcat version 1.0
-file '/media/frigate/driveway.mp4'
-file '/config/.local_video_loop/driveway_loop/gap.mkv'
-file '/media/frigate/driveway.mp4'
-file '/config/.local_video_loop/driveway_loop/gap.mkv'
+file 'source.mp4'
+file 'gap.mkv'
+file 'source.mp4'
+file 'gap.mkv'
 ```
 
 For a directory source, the playlist alternates each transcoded intermediate
-with the gap:
+with the gap using relative paths:
 
 ```text
 ffconcat version 1.0
-file '/config/.local_video_loop/clips_loop/media/ab12-clip1.mkv'
-file '/config/.local_video_loop/clips_loop/gap.mkv'
-file '/config/.local_video_loop/clips_loop/media/cd34-clip2.mkv'
-file '/config/.local_video_loop/clips_loop/gap.mkv'
+file 'media/ab12-clip1.mkv'
+file 'gap.mkv'
+file 'media/cd34-clip2.mkv'
+file 'gap.mkv'
 ```
 
 The sequence is repeated enough times to cover about 7 days of playback, with
@@ -191,14 +219,20 @@ Generated files are stored under `/config/.local_video_loop/<camera>/`:
 
 - `gap.mkv` is the 5 second gap clip.
 - `loop.ffconcat` is the playlist that references the source or intermediates
-  and the gap.
+  and the gap using relative paths.
+- `source.<ext>` is a symbolic link to the single-file source, allowing the
+  relative playlist to pass ffmpeg concat's default safety check while the
+  original media file stays in place.
 - `manifest.json` is written for directory sources and records the source
   directory, target parameters, and file fingerprints.
 - `media/` contains the transcoded intermediate files for a directory source.
 
 Frigate creates these files when the camera is created and removes them when
-the camera is deleted. Failed creations clean up partial files. Source videos
-and source directories are never modified.
+the camera is deleted, without following the source symlink or modifying source
+videos and source directories. Failed creations clean up partial files. Replacing
+a source rebuilds the playlist and updates the audio-only input and managed
+go2rtc stream; if the config write fails, the previous loop, playlist, and
+go2rtc stream are restored.
 
 Directory rebuilds happen when Frigate starts, before camera processes start.
 Frigate rescans the source directory, adds new files, removes deleted files, and
@@ -237,10 +271,19 @@ restore that file over `config.yml`. The expanded playlist also works with the
 old flag, so restoring only the configuration is safe. Directory sources do not
 use this migration; their playlist is rebuilt at startup.
 
-The `live.streams` entry gives Live a stream name. If `go2rtc.streams` has no
-matching entry, the frontend uses the built-in jsmpeg player. A same-name
-go2rtc stream that already exists in your configuration is left untouched and
-may be used instead.
+Local video cameras created before go2rtc stream and audio-input generation are
+not rewritten automatically at startup. Replacing the camera's source updates
+the loop playlist, adds or refreshes the audio-only RTSP input, and writes the
+managed go2rtc stream while preserving any user-defined stream with the same
+name.
+
+The `live.streams` entry gives Live a stream name. With the generated go2rtc
+stream, Live can use MSE or WebRTC with audio support and the audio output
+button is available; audio detection and live transcription consume the same
+restream so their timing follows the live video. A same-name go2rtc stream that
+already existed in your configuration is reused without being overwritten. If a
+matching usable stream is absent, the frontend falls back to the built-in
+JSMpeg player, which has no audio track.
 
 ## Detection sizing
 
@@ -249,12 +292,12 @@ Frigate derives detection dimensions from the probed video:
 - The short side is scaled to at most 720 pixels.
 - Smaller videos are not upscaled.
 - Width and height are rounded down to even numbers.
-- The detection frame rate is the probed frame rate rounded to the nearest
-  whole number and clamped between 1 and 10 frames per second.
+- The detection frame rate defaults to 5 frames per second and can be set
+  between 1 and 10 frames per second in the camera configuration.
 
 For a directory source, the reference video is the first file in playback
 order after the 1920x1080 and 30 frames per second cap. Detection dimensions
-and the detection frame rate are derived from that reference.
+are derived from that reference.
 
 You can change these values later in the camera configuration if needed.
 
@@ -266,9 +309,11 @@ H.264 and HEVC. Browser live view is more restrictive:
 - H.264 is the safest choice for live view in all supported browsers.
 - Directory sources are transcoded to H.264 and AAC, so their generated
   playlist uses H.264 for detection, recording, and live view.
-- HEVC/H.265 may not play in browsers that do not support it. If you need MSE,
-  WebRTC, or audio, add your own go2rtc stream with the same name as the camera.
-  Frigate does not create, modify, or delete that stream.
+- HEVC/H.265 may not play in browsers that do not support it even through the
+  generated go2rtc copy stream. If you need transcoding or a custom source,
+  configure your own go2rtc stream with the same name before creating the
+  camera. Frigate reuses that user-defined stream and does not overwrite or
+  delete it.
 - A file with no video stream, invalid dimensions, or a corrupt container is
   rejected before any configuration is written. For a directory source, the
   error names the failing file.

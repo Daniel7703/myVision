@@ -663,6 +663,9 @@ test.describe("Review — AI analysis completion time @medium @mobile", () => {
       "genai-summary-completed-at",
     );
     await expect(completedAt).toContainText("Analysis completed");
+    await expect(completedAt).toContainText(
+      /\b\d{1,2}:\d{2}:\d{2}(?:\s?[AP]M)?\b/,
+    );
     await expect(completedAt).not.toHaveText(/^Analysis completed\s*$/);
   });
 

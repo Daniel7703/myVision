@@ -373,6 +373,14 @@
     "runtime_options": {
       "label": "Runtime options",
       "description": "Runtime options passed to the provider for each inference call."
+    },
+    "transcription_protocol": {
+      "label": "Transcription protocol",
+      "description": "Protocol used when this provider serves the transcribe role: auto, openai, or dashscope_multimodal."
+    },
+    "transcription_endpoint": {
+      "label": "Transcription endpoint",
+      "description": "Optional explicit endpoint URL for transcription requests; overrides the endpoint derived from base_url and protocol."
     }
   },
   "chat": {
@@ -476,6 +484,18 @@
       "video_pending_timeout_minutes": {
         "label": "Video export timeout",
         "description": "Minutes to wait for an exported video before its artifact is marked as failed."
+      }
+    },
+    "attachments": {
+      "label": "Attachments",
+      "description": "Cleanup settings for uploaded chat media attachments.",
+      "cleanup_enabled": {
+        "label": "Background attachment cleanup",
+        "description": "Periodically remove expired pending chat attachments and orphaned attachment files."
+      },
+      "cleanup_interval_minutes": {
+        "label": "Attachment cleanup interval",
+        "description": "Minutes between background chat attachment cleanup runs."
       }
     },
     "camera_tuning": {
@@ -1016,6 +1036,18 @@
           "label": "Retention mode",
           "description": "Mode for retention: all (save all segments), motion (save segments with motion), or active_objects (save segments with active objects)."
         }
+      }
+    },
+    "audio_events": {
+      "label": "Audio event retention",
+      "description": "Retention settings for recording segments that overlap detected audio events.",
+      "enabled": {
+        "label": "Retain audio event recordings",
+        "description": "Retain recording segments that overlap detected audio events, including speech, even without a visual review item. Enabling this can increase storage usage."
+      },
+      "days": {
+        "label": "Audio event retention days",
+        "description": "Number of days to retain recordings overlapping audio events when audio event recording retention is enabled."
       }
     },
     "export": {

@@ -2,7 +2,6 @@
 
 import asyncio
 import base64
-import contextlib
 import json
 import logging
 import operator
@@ -13,15 +12,22 @@ from datetime import UTC, datetime
 from functools import reduce
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Literal
+from typing import Any
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi import (
+    APIRouter,
+    Body,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from peewee import DoesNotExist, fn
-from playhouse.sqliteq import SqliteQueueDatabase
-from pydantic import BaseModel, Field
 
 from frigate.api import chat_harness
 from frigate.api.agent_permissions import AlwaysAllowPolicy
@@ -33,7 +39,6 @@ from frigate.api.auth import (
 from frigate.api.chat_util import (
     chunk_content,
     distance_to_score,
-    format_events_with_local_time,
     format_local_time,
     fuse_scores,
     hydrate_event,
@@ -53,12 +58,89 @@ from frigate.api.defs.response.chat_response import (
 from frigate.api.defs.tags import Tags
 from frigate.api.event import _build_attribute_filter_clause, events
 from frigate.api.export import _build_export_job, _validate_export_source
+from frigate.chat.attachments import (
+    AttachmentNotFoundError,
+    load_attachment_content,
+    store_pending_attachment,
+)
+from frigate.chat.persistence import append_messages as _append_messages
+from frigate.chat.persistence import chat_atomic as _chat_atomic
+from frigate.chat.persistence import (
+    conversation_for_user as _conversation_for_user_persisted,
+)
+from frigate.chat.persistence import iso as _iso
+from frigate.chat.persistence import (
+    load_conversation_messages as _load_conversation_messages,
+)
+from frigate.chat.persistence import now as _now
+from frigate.chat.persistence import (
+    record_approval_decisions as _record_approval_decisions,
+)
+from frigate.chat.persistence import (
+    record_approval_failures as _record_approval_failures,
+)
+from frigate.chat.persistence import serialize_conversation as _serialize_conversation
+from frigate.chat.persistence import serialize_message as _serialize_message
+from frigate.chat.persistence import (
+    serialize_pending_approval as _serialize_pending_approval,
+)
+from frigate.chat.persistence import serialize_trace_block as _serialize_trace_block
+from frigate.chat.persistence import store_pending_approvals as _store_pending_approvals
+from frigate.chat.persistence import stored_message_to_wire as _stored_message_to_wire
+from frigate.chat.persistence import stored_run_id as _stored_run_id
+from frigate.chat.persistence import tail_message_id as _tail_message_id
+from frigate.chat.schemas import (
+    AlwaysAllowRequest,
+    ConversationCreateRequest,
+    ConversationRenameRequest,
+    ToolExecuteRequest,
+    VLMMonitorRequest,
+)
+from frigate.chat.streaming import (
+    TOOL_REJECTED_RESULT,
+    execute_pending_tools,
+)
+from frigate.chat.streaming import always_allowed_tools as _always_allowed_tools_impl
+from frigate.chat.streaming import finish_tool_blocks as _finish_tool_blocks
+from frigate.chat.streaming import (
+    pending_tool_calls_from_tail as _pending_tool_calls_from_tail,
+)
+from frigate.chat.streaming import rejection_message as _rejection_message
+from frigate.chat.streaming import start_tool_blocks as _start_tool_blocks
+from frigate.chat.streaming import (
+    tool_calls_awaiting_approval as _tool_calls_awaiting_approval,
+)
+from frigate.chat.streaming import tool_error_text as _tool_error_text
+from frigate.chat.streaming import with_server_ids as _with_server_ids
+from frigate.chat.tooling import embeddings_language as _embeddings_language
+from frigate.chat.tooling import (
+    register_chat_tool_implementations,
+    tool_definitions_for_config,
+    write_tool_names_for_config,
+)
+from frigate.chat_attachments.expansion import (
+    AttachmentExpansionError,
+    expand_attachments_for_model,
+    model_supports_vision,
+)
+from frigate.chat_attachments.lifecycle import (
+    delete_attachment_files,
+    delete_conversation_attachment_records,
+)
+from frigate.chat_attachments.media import MediaProcessingError, extract_video_frames
+from frigate.chat_attachments.registry import (
+    AttachmentBindingError,
+    AttachmentError,
+    build_user_message_content,
+    serialize_attachment,
+    validate_attachment_ids,
+)
+from frigate.chat_attachments.store import AttachmentStorageError
 from frigate.config import FrigateConfig
 from frigate.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateTopic,
 )
-from frigate.config.classification import SemanticSearchModelEnum
 from frigate.genai.agent_skill_store import (
     SkillStoreError,
     create_skill,
@@ -88,13 +170,11 @@ from frigate.genai.prompts import (
     build_chat_system_prompt,
     get_attribute_classifications,
 )
-from frigate.genai.tool_images import split_tool_image
 from frigate.genai.tool_registry import (
     get_tool_definitions,
     get_tool_implementation,
     get_tool_implementation_names,
     get_write_tool_names,
-    register_tool_implementation,
     strip_tool_access,
 )
 from frigate.genai.trace_blocks import (
@@ -107,7 +187,6 @@ from frigate.genai.trace_blocks import (
 )
 from frigate.genai.utils import (
     build_assistant_message_for_conversation,
-    parse_tool_calls_from_message,
 )
 from frigate.jobs.export import ExportQueueFullError, start_export_job
 from frigate.jobs.vlm_watch import (
@@ -119,6 +198,7 @@ from frigate.jobs.vlm_watch import (
 )
 from frigate.models import (
     ChatArtifact,
+    ChatAttachment,
     ChatConversation,
     ChatMessage,
     ChatPendingApproval,
@@ -136,70 +216,41 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=[Tags.chat])
 
-# Tool result recorded for a rejected write tool call. Providers require a
-# result for every requested call; the user's intent is conveyed in a
-# follow-up user message built by _rejection_message.
-TOOL_REJECTED_RESULT: dict[str, str] = {"error": "user_rejected"}
-
-
-class ToolExecuteRequest(BaseModel):
-    """Request model for tool execution."""
-
-    tool_name: str
-    arguments: dict[str, Any]
-
-
-class VLMMonitorRequest(BaseModel):
-    """Request model for starting a VLM watch job."""
-
-    camera: str
-    condition: str
-    max_duration_minutes: int = Field(default=60, ge=1, le=MAX_WATCH_MINUTES)
-    labels: list[str] = []
-    zones: list[str] = []
-
-
-class ConversationCreateRequest(BaseModel):
-    """Request model for creating a chat conversation."""
-
-    title: str | None = Field(default=None, max_length=200)
-
-
-class ConversationRenameRequest(BaseModel):
-    """Request model for renaming a chat conversation."""
-
-    title: str = Field(min_length=1, max_length=200)
-
-
-class AlwaysAllowRequest(BaseModel):
-    """Request model for always allowing one write tool."""
-
-    tool: str = Field(min_length=1)
-
-
-def _now() -> datetime:
-    """Return the current UTC time without a timezone, as the columns store it."""
-    return datetime.now(UTC).replace(tzinfo=None)
-
-
-def _iso(value: datetime | None) -> str | None:
-    """Return a stored timestamp as an ISO 8601 string."""
-    return value.isoformat() if value is not None else None
-
-
-def _chat_atomic() -> Any:
-    """Return a transaction context for the database the chat tables use."""
-    database = ChatConversation._meta.database
-
-    if database is None:
-        raise RuntimeError("Chat models are not bound to a database")
-
-    if isinstance(database, SqliteQueueDatabase):
-        # The queue database serializes writes on a single writer thread but
-        # does not expose transaction context managers.
-        return contextlib.nullcontext()
-
-    return database.atomic()
+__all__ = [
+    "TOOL_REJECTED_RESULT",
+    "AlwaysAllowRequest",
+    "ConversationCreateRequest",
+    "ConversationRenameRequest",
+    "ToolExecuteRequest",
+    "VLMMonitorRequest",
+    "_append_messages",
+    "_execute_pending_tools",
+    "_execute_tool_internal",
+    "_iso",
+    "_pending_tool_calls_from_tail",
+    "_rejection_message",
+    "_stored_message_to_wire",
+    "_tool_calls_awaiting_approval",
+    "_tool_error_text",
+    "_with_server_ids",
+    "add_always_allow",
+    "cancel_vlm_monitor",
+    "chat_completion",
+    "clear_always_allow",
+    "create_conversation",
+    "delete_conversation",
+    "execute_tool",
+    "get_always_allow",
+    "get_chat_attachment_content",
+    "get_conversation",
+    "get_tools",
+    "get_vlm_monitor",
+    "list_conversations",
+    "rename_conversation",
+    "router",
+    "start_vlm_monitor",
+    "upload_chat_attachment",
+]
 
 
 def _request_username(request: Request) -> str:
@@ -212,6 +263,11 @@ def _request_username(request: Request) -> str:
     return username
 
 
+def _always_allowed_tools(username: str) -> set[str]:
+    """Return the configured always-allowed write tools for a user."""
+    return _always_allowed_tools_impl(username, AlwaysAllowPolicy)
+
+
 def _conversation_for_user(conversation_id: str, username: str) -> ChatConversation:
     """Return the conversation when the user owns it, otherwise raise 404.
 
@@ -220,68 +276,9 @@ def _conversation_for_user(conversation_id: str, username: str) -> ChatConversat
     conversations other users have.
     """
     try:
-        return ChatConversation.get(
-            (ChatConversation.id == conversation_id)
-            & (ChatConversation.user == username)
-        )
+        return _conversation_for_user_persisted(conversation_id, username)
     except DoesNotExist:
         raise HTTPException(status_code=404, detail="Conversation not found") from None
-
-
-def _serialize_conversation(conversation: ChatConversation) -> dict[str, Any]:
-    """Return a conversation as a JSON-serializable dict."""
-    return {
-        "id": conversation.id,
-        "title": conversation.title,
-        "frozen_at": _iso(conversation.frozen_at),
-        "created_at": _iso(conversation.created_at),
-        "updated_at": _iso(conversation.updated_at),
-    }
-
-
-def _serialize_message(message: ChatMessage) -> dict[str, Any]:
-    """Return a stored message as a JSON-serializable dict."""
-    return {
-        "id": message.id,
-        "seq": message.seq,
-        "role": message.role,
-        "content": message.content,
-        "tool_calls": message.tool_calls,
-        "tool_call_id": message.tool_call_id,
-        "name": message.name,
-        "created_at": _iso(message.created_at),
-    }
-
-
-def _serialize_trace_block(block: ChatTraceBlock) -> dict[str, Any]:
-    """Return a stored trace block as a JSON-serializable dict."""
-    return {
-        "id": block.id,
-        "message_id": block.message_id,
-        "seq": block.seq,
-        "kind": block.kind,
-        "parent_id": block.parent_id,
-        "title": block.title,
-        "status": block.status,
-        "started_at": _iso(block.started_at),
-        "ended_at": _iso(block.ended_at),
-        "content": block.content,
-        "meta": block.meta,
-    }
-
-
-def _serialize_pending_approval(approval: ChatPendingApproval) -> dict[str, Any]:
-    """Return a paused write tool call as a JSON-serializable dict."""
-    return {
-        "id": approval.id,
-        "run_id": approval.run_id,
-        "call_id": approval.call_id,
-        "tool_name": approval.tool_name,
-        "arguments": approval.arguments,
-        "status": approval.status,
-        "created_at": _iso(approval.created_at),
-        "decided_at": _iso(approval.decided_at),
-    }
 
 
 def _resolve_conversation(
@@ -311,189 +308,6 @@ def _resolve_conversation(
         created_at=now,
         updated_at=now,
     )
-
-
-def _stored_message_to_wire(message: ChatMessage) -> dict[str, Any]:
-    """Return a stored message in the shape providers expect."""
-    wire: dict[str, Any] = {
-        "role": message.role,
-        "content": message.content,
-    }
-
-    if message.tool_call_id is not None:
-        wire["tool_call_id"] = message.tool_call_id
-
-    if message.name is not None:
-        wire["name"] = message.name
-
-    if message.tool_calls is not None:
-        wire["tool_calls"] = message.tool_calls
-
-    return wire
-
-
-def _load_conversation_messages(conversation_id: str) -> list[dict[str, Any]]:
-    """Return the stored transcript of a conversation in transcript order."""
-    return [
-        _stored_message_to_wire(message)
-        for message in ChatMessage.select()
-        .where(ChatMessage.conversation_id == conversation_id)
-        .order_by(ChatMessage.seq)
-    ]
-
-
-def _append_messages(conversation_id: str, messages: list[dict[str, Any]]) -> list[str]:
-    """Append messages to the stored transcript of a conversation.
-
-    Returns:
-        The ids of the stored messages, in the order they were appended.
-    """
-    if not messages:
-        return []
-
-    now = _now()
-    message_ids: list[str] = []
-
-    with _chat_atomic():
-        seq = (
-            ChatMessage.select(fn.MAX(ChatMessage.seq))
-            .where(ChatMessage.conversation_id == conversation_id)
-            .scalar()
-            or 0
-        )
-
-        for message in messages:
-            seq += 1
-            message_id = uuid.uuid4().hex
-            ChatMessage.create(
-                id=message_id,
-                conversation_id=conversation_id,
-                seq=seq,
-                role=message["role"],
-                content=message.get("content"),
-                tool_calls=message.get("tool_calls"),
-                tool_call_id=message.get("tool_call_id"),
-                name=message.get("name"),
-                created_at=now,
-            )
-            message_ids.append(message_id)
-
-        ChatConversation.update(updated_at=now).where(
-            ChatConversation.id == conversation_id
-        ).execute()
-
-    return message_ids
-
-
-def _tail_message_id(conversation_id: str) -> str | None:
-    """Return the id of the last stored message of a conversation."""
-    message = (
-        ChatMessage.select()
-        .where(ChatMessage.conversation_id == conversation_id)
-        .order_by(ChatMessage.seq.desc())
-        .first()
-    )
-    return message.id if message is not None else None
-
-
-def _stored_run_id(conversation_id: str, call_ids: list[str]) -> str | None:
-    """Return the run the stored approvals of these tool calls belong to.
-
-    A conversation that is resumed after an approval pause continues the run
-    that paused, so the run id is read back from the stored approvals instead
-    of being replaced by a new one.
-    """
-    if not call_ids:
-        return None
-
-    approval = (
-        ChatPendingApproval.select()
-        .where(
-            (ChatPendingApproval.conversation_id == conversation_id)
-            & (ChatPendingApproval.call_id.in_(call_ids))
-        )
-        .order_by(ChatPendingApproval.created_at.desc())
-        .first()
-    )
-    return approval.run_id if approval is not None else None
-
-
-def _store_pending_approvals(
-    conversation_id: str,
-    run_id: str,
-    awaiting: list[dict[str, Any]],
-) -> None:
-    """Store the write tool calls a run paused on.
-
-    The rows are what makes a paused run survive a refresh or a restart: the
-    client reads them back with the conversation and sends its decisions for
-    their call ids.
-    """
-    if not awaiting:
-        return
-
-    now = _now()
-
-    with _chat_atomic():
-        for call in awaiting:
-            already_stored = (
-                ChatPendingApproval.select()
-                .where(
-                    (ChatPendingApproval.conversation_id == conversation_id)
-                    & (ChatPendingApproval.call_id == call["id"])
-                )
-                .exists()
-            )
-
-            if already_stored:
-                continue
-
-            ChatPendingApproval.create(
-                id=uuid.uuid4().hex,
-                conversation_id=conversation_id,
-                run_id=run_id,
-                call_id=call["id"],
-                tool_name=call["name"],
-                arguments=call.get("arguments") or {},
-                status="pending",
-                created_at=now,
-                decided_at=None,
-            )
-
-
-def _record_approval_decisions(conversation_id: str, statuses: dict[str, str]) -> None:
-    """Record the outcome of the stored approvals that were just decided.
-
-    Only approvals that are still pending are updated, so a decision never
-    overwrites an outcome that was already recorded.
-    """
-    if not statuses:
-        return
-
-    now = _now()
-
-    with _chat_atomic():
-        for call_id, status in statuses.items():
-            ChatPendingApproval.update(status=status, decided_at=now).where(
-                (ChatPendingApproval.conversation_id == conversation_id)
-                & (ChatPendingApproval.call_id == call_id)
-                & (ChatPendingApproval.status == "pending")
-            ).execute()
-
-
-def _record_approval_failures(conversation_id: str, call_ids: list[str]) -> None:
-    """Mark the stored approvals of tool calls that failed while running."""
-    if not call_ids:
-        return
-
-    now = _now()
-
-    with _chat_atomic():
-        for call_id in call_ids:
-            ChatPendingApproval.update(status="failed", decided_at=now).where(
-                (ChatPendingApproval.conversation_id == conversation_id)
-                & (ChatPendingApproval.call_id == call_id)
-            ).execute()
 
 
 def _chat_system_message(
@@ -671,6 +485,7 @@ def delete_conversation(request: Request, conversation_id: str) -> JSONResponse:
     _conversation_for_user(conversation_id, username)
 
     with _chat_atomic():
+        attachment_ids = delete_conversation_attachment_records(conversation_id)
         ChatMessage.delete().where(
             ChatMessage.conversation_id == conversation_id
         ).execute()
@@ -684,7 +499,79 @@ def delete_conversation(request: Request, conversation_id: str) -> JSONResponse:
             ChatConversation.id == conversation_id
         ).execute()
 
+    delete_attachment_files(attachment_ids)
     return JSONResponse(content={"success": True, "message": "Conversation deleted"})
+
+
+@router.post(
+    "/chat/attachments",
+    dependencies=[Depends(allow_any_authenticated())],
+    summary="Upload a chat attachment",
+    description="Upload an image or video attachment for a subsequent user message.",
+    operation_id="upload_chat_attachment",
+    response_class=JSONResponse,
+)
+async def upload_chat_attachment(
+    request: Request,
+    file: UploadFile = File(...),
+) -> JSONResponse:
+    """Store a pending image or video attachment owned by the caller."""
+    username = _request_username(request)
+
+    try:
+        attachment = await store_pending_attachment(
+            username,
+            file.filename or "attachment",
+            file.content_type,
+            file.file,
+        )
+    except (MediaProcessingError, AttachmentStorageError, AttachmentError) as err:
+        return JSONResponse(content={"error": str(err)}, status_code=400)
+    finally:
+        await file.close()
+
+    return JSONResponse(
+        content={"attachment": serialize_attachment(attachment)}, status_code=201
+    )
+
+
+@router.get(
+    "/chat/attachments/{attachment_id}/content",
+    dependencies=[Depends(allow_any_authenticated())],
+    summary="Read chat attachment content",
+    description="Returns an uploaded chat attachment inline, or as an attachment with download=1.",
+    operation_id="get_chat_attachment_content",
+    response_class=FileResponse,
+)
+async def get_chat_attachment_content(
+    request: Request,
+    attachment_id: str,
+    download: bool = Query(False),
+) -> Any:
+    """Return one attachment's file to its owner or an admin."""
+    username = _request_username(request)
+    separator = getattr(request.app.frigate_config.proxy, "separator", ",")
+    roles = [
+        role.strip()
+        for role in request.headers.get("remote-role", "").split(separator)
+        if role.strip()
+    ]
+    is_admin = "admin" in roles
+
+    try:
+        attachment, path = await load_attachment_content(
+            attachment_id, username, is_admin
+        )
+    except AttachmentNotFoundError:
+        raise HTTPException(status_code=404, detail="Attachment not found") from None
+
+    return FileResponse(
+        path,
+        media_type=attachment.media_type,
+        filename=attachment.name,
+        content_disposition_type="attachment" if download else "inline",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.get(
@@ -695,27 +582,14 @@ def delete_conversation(request: Request, conversation_id: str) -> JSONResponse:
 )
 def get_tools(request: Request) -> JSONResponse:
     """Get list of available tools for LLM function calling."""
-    config = request.app.frigate_config
-    semantic_search_enabled = bool(getattr(config.semantic_search, "enabled", False))
-    attribute_classifications = get_attribute_classifications(config)
-    tools = get_tool_definitions(
-        semantic_search_enabled=semantic_search_enabled,
-        attribute_classifications=attribute_classifications,
-        embeddings_language=_embeddings_language(config),
+    return JSONResponse(
+        content={"tools": tool_definitions_for_config(request.app.frigate_config)}
     )
-    return JSONResponse(content={"tools": tools})
 
 
 def _write_tool_names_for_config(request: Request) -> set[str]:
     """Return the names of the write tools this server offers."""
-    config = request.app.frigate_config
-    semantic_search_enabled = bool(getattr(config.semantic_search, "enabled", False))
-    tools = get_tool_definitions(
-        semantic_search_enabled=semantic_search_enabled,
-        attribute_classifications=get_attribute_classifications(config),
-        embeddings_language=_embeddings_language(config),
-    )
-    return get_write_tool_names(tools)
+    return write_tool_names_for_config(request.app.frigate_config)
 
 
 @router.get(
@@ -768,18 +642,6 @@ def clear_always_allow(request: Request) -> JSONResponse:
         policy.revoke(username, tool)
 
     return JSONResponse(content={"success": True, "tools": []})
-
-
-def _embeddings_language(config: FrigateConfig) -> Literal["english", "multi"]:
-    """Return the language capability of the configured embeddings model.
-
-    JinaV1 is English-only; every other option (JinaV2 or a GenAI embeddings
-    provider) handles multiple languages.
-    """
-    if config.semantic_search.model == SemanticSearchModelEnum.jinav1:
-        return "english"
-
-    return "multi"
 
 
 def _resolve_zones(
@@ -923,7 +785,6 @@ async def _execute_search_objects_semantic(
     by fused similarity. Mirrors the candidate-then-filter pattern used by
     find_similar_objects since sqlite-vec's IN filter is unreliable.
     """
-    from peewee import fn
 
     config = request.app.frigate_config
     context = request.app.embeddings
@@ -2205,7 +2066,6 @@ def _execute_get_categorized_object_names(
 
 def _execute_get_export_cases(allowed_cameras: list[str]) -> dict[str, Any]:
     """List export cases with how many accessible exports each one holds."""
-    from peewee import fn
 
     count_rows = (
         Export.select(Export.export_case, fn.COUNT(Export.id))
@@ -2857,30 +2717,171 @@ async def _run_get_event_image(
     return await _execute_get_event_image(request, arguments, allowed_cameras)
 
 
-register_tool_implementation("search_objects", _run_search_objects)
-register_tool_implementation(
-    "get_categorized_object_names", _run_get_categorized_object_names
+def _optional_number_arg(
+    arguments: dict[str, Any], key: str, *, integer: bool = False
+) -> int | float | None:
+    value = arguments.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{key} must be a number.")
+    if value != value or value in (float("inf"), float("-inf")):
+        raise ValueError(f"{key} must be a finite number.")
+    if integer:
+        if int(value) != value:
+            raise ValueError(f"{key} must be an integer.")
+        return int(value)
+    return float(value)
+
+
+async def _execute_get_video_attachment_frames(
+    request: Request,
+    arguments: dict[str, Any],
+    allowed_cameras: list[str],
+) -> dict[str, Any]:
+    """Extract timestamped frames from a bound video attachment."""
+    tenant_state = getattr(request, "state", None)
+    conversation_id = getattr(tenant_state, "conversation_id", None)
+    if not conversation_id:
+        return {
+            "error": "Video attachments can only be inspected inside a chat conversation."
+        }
+
+    attachment_id = arguments.get("attachment_id")
+    if not isinstance(attachment_id, str) or not attachment_id.strip():
+        return {"error": "attachment_id is required."}
+
+    try:
+        frame_count = _optional_number_arg(arguments, "frame_count", integer=True)
+        interval_seconds = _optional_number_arg(arguments, "interval_seconds")
+        start_seconds = _optional_number_arg(arguments, "start_seconds")
+        end_seconds = _optional_number_arg(arguments, "end_seconds")
+    except ValueError as err:
+        return {"error": str(err)}
+
+    if frame_count is not None and interval_seconds is not None:
+        return {"error": "frame_count and interval_seconds cannot be used together."}
+    if frame_count is not None and not 1 <= frame_count <= 120:
+        return {"error": "frame_count must be an integer between 1 and 120."}
+    if interval_seconds is not None and interval_seconds <= 0:
+        return {"error": "interval_seconds must be greater than 0."}
+
+    username = None
+    headers = getattr(request, "headers", None)
+    if headers is not None:
+        try:
+            username = headers.get("remote-user")
+        except Exception:
+            username = None
+
+    attachment = ChatAttachment.get_or_none(
+        (ChatAttachment.id == attachment_id)
+        & (ChatAttachment.conversation_id == conversation_id)
+    )
+    if (
+        attachment is None
+        or attachment.kind != "video"
+        or attachment.status != "bound"
+        or (username and attachment.user != username)
+    ):
+        return {"error": "Video attachment was not found in this conversation."}
+
+    preview = attachment.preview if isinstance(attachment.preview, dict) else {}
+    duration = preview.get("duration")
+    if (
+        isinstance(duration, bool)
+        or not isinstance(duration, (int, float))
+        or duration <= 0
+    ):
+        return {"error": "Video metadata is unavailable."}
+
+    try:
+        extraction = extract_video_frames(
+            attachment.id,
+            attachment.storage_path,
+            float(duration),
+            frame_count=frame_count,
+            interval_seconds=interval_seconds,
+            start_seconds=start_seconds,
+            end_seconds=end_seconds,
+        )
+    except (MediaProcessingError, AttachmentStorageError, ValueError) as err:
+        return {"error": str(err) or "Could not extract video frames."}
+
+    images: list[dict[str, Any]] = []
+    frame_summary: list[dict[str, Any]] = []
+    try:
+        for index, frame in enumerate(extraction.frames, start=1):
+            with open(frame.storage_path, "rb") as handle:
+                data = handle.read()
+            encoded = base64.b64encode(data).decode("ascii")
+            images.append(
+                {
+                    "url": f"data:image/jpeg;base64,{encoded}",
+                    "text": (
+                        f"Video frame {index}/{len(extraction.frames)} "
+                        f"at {frame.timestamp:.2f}s"
+                    ),
+                }
+            )
+            frame_summary.append(
+                {"index": index, "timestamp": round(frame.timestamp, 3)}
+            )
+    except OSError:
+        return {"error": "Could not read the extracted video frames."}
+
+    return {
+        "attachment_id": attachment.id,
+        "kind": attachment.kind,
+        "name": attachment.name,
+        "duration": float(duration),
+        "width": preview.get("width"),
+        "height": preview.get("height"),
+        "frame_count": len(extraction.frames),
+        "frames": frame_summary,
+        "cached": extraction.cached,
+        "_image_urls": images,
+    }
+
+
+async def _run_get_video_attachment_frames(
+    request: Request,
+    arguments: dict[str, Any],
+    allowed_cameras: list[str],
+) -> dict[str, Any]:
+    """Run get_video_attachment_frames."""
+    return await _execute_get_video_attachment_frames(
+        request, arguments, allowed_cameras
+    )
+
+
+register_chat_tool_implementations(
+    {
+        "search_objects": _run_search_objects,
+        "get_categorized_object_names": _run_get_categorized_object_names,
+        "find_similar_objects": _run_find_similar_objects,
+        "set_camera_state": _run_set_camera_state,
+        "get_camera_config": _run_get_camera_config,
+        "get_camera_health": _run_get_camera_health,
+        "apply_camera_trial": _run_apply_camera_trial,
+        "end_camera_trial": _run_end_camera_trial,
+        "create_config_patch": _run_create_config_patch,
+        "get_live_context": _run_get_live_context,
+        "start_camera_watch": _run_start_camera_watch,
+        "stop_camera_watch": _run_stop_camera_watch,
+        "get_profile_status": _run_get_profile_status,
+        "get_recap": _run_get_recap,
+        "get_export_cases": _run_get_export_cases,
+        "create_export": _run_create_export,
+        "create_report": _run_create_report,
+        "create_skill": _run_create_skill,
+        "update_skill": _run_update_skill,
+        "delete_skill": _run_delete_skill,
+        "get_event_video": _run_get_event_video,
+        "get_event_image": _run_get_event_image,
+        "get_video_attachment_frames": _run_get_video_attachment_frames,
+    }
 )
-register_tool_implementation("find_similar_objects", _run_find_similar_objects)
-register_tool_implementation("set_camera_state", _run_set_camera_state)
-register_tool_implementation("get_camera_config", _run_get_camera_config)
-register_tool_implementation("get_camera_health", _run_get_camera_health)
-register_tool_implementation("apply_camera_trial", _run_apply_camera_trial)
-register_tool_implementation("end_camera_trial", _run_end_camera_trial)
-register_tool_implementation("create_config_patch", _run_create_config_patch)
-register_tool_implementation("get_live_context", _run_get_live_context)
-register_tool_implementation("start_camera_watch", _run_start_camera_watch)
-register_tool_implementation("stop_camera_watch", _run_stop_camera_watch)
-register_tool_implementation("get_profile_status", _run_get_profile_status)
-register_tool_implementation("get_recap", _run_get_recap)
-register_tool_implementation("get_export_cases", _run_get_export_cases)
-register_tool_implementation("create_export", _run_create_export)
-register_tool_implementation("create_report", _run_create_report)
-register_tool_implementation("create_skill", _run_create_skill)
-register_tool_implementation("update_skill", _run_update_skill)
-register_tool_implementation("delete_skill", _run_delete_skill)
-register_tool_implementation("get_event_video", _run_get_event_video)
-register_tool_implementation("get_event_image", _run_get_event_image)
 
 
 async def _execute_tool_internal(
@@ -3147,98 +3148,6 @@ def _execute_get_recap(
         return {"error": "Failed to fetch recap data."}
 
 
-def _pending_tool_calls_from_tail(
-    conversation: list[dict[str, Any]],
-) -> list[dict[str, Any]] | None:
-    """Return the tool calls of a trailing assistant message, if any.
-
-    A conversation that ends with an assistant message requesting tools is a
-    resume after an approval pause: the client sends the chain back with its
-    decisions and the loop runs those calls before asking the model again.
-    """
-    if not conversation:
-        return None
-    tail = conversation[-1]
-    if tail.get("role") != "assistant" or not tail.get("tool_calls"):
-        return None
-    return parse_tool_calls_from_message(tail)
-
-
-def _with_server_ids(tool_calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Give each model tool call a unique id.
-
-    Approvals are keyed by id, and some providers reuse ids across calls.
-    """
-    return [{**tc, "id": uuid.uuid4().hex[:9]} for tc in tool_calls]
-
-
-def _always_allowed_tools(username: str) -> set[str]:
-    """Return the write tools this user always allows.
-
-    The policy is a server side file, so it is the same in every browser and
-    survives a refresh. A policy that cannot be read must not stop chat: no
-    tool is always allowed then, and every write tool asks.
-
-    Args:
-        username: The user the policy is read for.
-
-    Returns:
-        The names of the write tools the user always allows.
-    """
-    try:
-        return set(AlwaysAllowPolicy().allowed_tools(username))
-    except (OSError, ValueError):
-        logger.exception("The always allow policy could not be read")
-        return set()
-
-
-def _tool_calls_awaiting_approval(
-    pending_tool_calls: list[dict[str, Any]],
-    body: ChatCompletionRequest,
-    write_tools: set[str],
-    always_allowed: set[str] | None = None,
-) -> list[dict[str, Any]]:
-    """Return the write tool calls the user still has to decide on.
-
-    A write tool the user always allows is not asked about again, so a call of
-    such a tool never pauses the turn.
-    """
-    allowed = always_allowed or set()
-
-    return [
-        {
-            "id": tc["id"],
-            "name": tc["name"],
-            "arguments": tc.get("arguments") or {},
-        }
-        for tc in pending_tool_calls
-        if tc["name"] in write_tools
-        and tc["name"] not in allowed
-        and tc["id"] not in body.tool_decisions
-    ]
-
-
-def _rejection_message(tool_names: list[str]) -> dict[str, Any]:
-    """User message telling the model a rejected call should not proceed.
-
-    Uses list-form content so the UI, which only renders string user
-    content, does not show it as something the user typed.
-    """
-    names = ", ".join(name.replace("_", " ") for name in tool_names)
-    return {
-        "role": "user",
-        "content": [
-            {
-                "type": "text",
-                "text": (
-                    f"I do not want to proceed with the {names} call. Ask me for "
-                    "clarification or suggest adjustments instead of running it."
-                ),
-            }
-        ],
-    }
-
-
 async def _execute_pending_tools(
     pending_tool_calls: list[dict[str, Any]],
     request: Request,
@@ -3247,231 +3156,16 @@ async def _execute_pending_tools(
     failed_calls: list[str] | None = None,
     timings: dict[str, int] | None = None,
 ) -> tuple[list[ToolCall], list[dict[str, Any]], list[dict[str, Any]]]:
-    """
-    Execute a list of tool calls.
-
-    Calls the user rejected (per `decisions`) are not executed; they get a
-    placeholder result and a user message saying not to proceed is appended
-    after the tool results.
-
-    When `failed_calls` is given, the ids of the calls that raised or returned an
-    error are collected in it. When `timings` is given, the duration of every
-    executed call is recorded in milliseconds, keyed by call id.
-
-    Returns:
-        (ToolCall list for API response,
-         tool result dicts for conversation,
-         extra messages to inject after tool results — e.g. user messages with images)
-    """
-    tool_calls_out: list[ToolCall] = []
-    tool_results: list[dict[str, Any]] = []
-    extra_messages: list[dict[str, Any]] = []
-    rejected_tools: list[str] = []
-    for tool_call in pending_tool_calls:
-        tool_name = tool_call["name"]
-        tool_args = tool_call.get("arguments") or {}
-        tool_call_id = tool_call["id"]
-        if decisions and decisions.get(tool_call_id) == "reject":
-            logger.debug(
-                "Tool %s (id: %s) was rejected by the user", tool_name, tool_call_id
-            )
-            rejected_tools.append(tool_name)
-            rejected_content = json.dumps(TOOL_REJECTED_RESULT)
-            tool_calls_out.append(
-                ToolCall(name=tool_name, arguments=tool_args, response=rejected_content)
-            )
-            tool_results.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": tool_call_id,
-                    "content": rejected_content,
-                }
-            )
-            continue
-        logger.debug(
-            f"Executing tool: {tool_name} (id: {tool_call_id}) with arguments: {json.dumps(tool_args, indent=2)}"
-        )
-        started = time.perf_counter()
-        try:
-            tool_result = await _execute_tool_internal(
-                tool_name, tool_args, request, allowed_cameras
-            )
-            if isinstance(tool_result, dict) and tool_result.get("error"):
-                logger.error(
-                    "Tool call %s (id: %s) returned error: %s. Arguments: %s",
-                    tool_name,
-                    tool_call_id,
-                    tool_result.get("error"),
-                    json.dumps(tool_args),
-                )
-                if failed_calls is not None:
-                    failed_calls.append(tool_call_id)
-            if tool_name == "search_objects" and isinstance(tool_result, list):
-                tool_result = format_events_with_local_time(tool_result)
-                _keys = {
-                    "id",
-                    "camera",
-                    "label",
-                    "zones",
-                    "start_time_local",
-                    "end_time_local",
-                    "sub_label",
-                    "event_count",
-                }
-                tool_result = [
-                    {k: evt[k] for k in _keys if k in evt}
-                    for evt in tool_result
-                    if isinstance(evt, dict)
-                ]
-
-            # Extract _image_url from tool results — images can only be sent
-            # in user messages, not tool results
-            tool_result, image_message = split_tool_image(tool_result)
-            if image_message is not None:
-                extra_messages.append(image_message)
-
-            result_content = (
-                json.dumps(tool_result)
-                if isinstance(tool_result, (dict, list))
-                else (tool_result if isinstance(tool_result, str) else str(tool_result))
-            )
-            tool_calls_out.append(
-                ToolCall(name=tool_name, arguments=tool_args, response=result_content)
-            )
-            tool_results.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": tool_call_id,
-                    "content": result_content,
-                }
-            )
-        except Exception as e:
-            logger.exception(
-                "Error executing tool %s (id: %s): %s. Arguments: %s",
-                tool_name,
-                tool_call_id,
-                e,
-                json.dumps(tool_args),
-            )
-            if failed_calls is not None:
-                failed_calls.append(tool_call_id)
-            error_content = json.dumps({"error": f"Tool execution failed: {str(e)}"})
-            tool_calls_out.append(
-                ToolCall(name=tool_name, arguments=tool_args, response=error_content)
-            )
-            tool_results.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": tool_call_id,
-                    "content": error_content,
-                }
-            )
-        finally:
-            if timings is not None:
-                timings[tool_call_id] = int((time.perf_counter() - started) * 1000)
-    if rejected_tools:
-        extra_messages.append(_rejection_message(rejected_tools))
-    return (tool_calls_out, tool_results, extra_messages)
-
-
-def _tool_error_text(tool_results: list[dict[str, Any]], call_id: str) -> str | None:
-    """Return the readable error of a tool call, when its result holds one."""
-    for result in tool_results:
-        if result.get("tool_call_id") != call_id:
-            continue
-
-        try:
-            payload = json.loads(result.get("content") or "")
-        except (TypeError, ValueError):
-            return None
-
-        error = payload.get("error") if isinstance(payload, dict) else None
-        return error if isinstance(error, str) else None
-
-    return None
-
-
-def _start_tool_blocks(
-    recorder: TraceRecorder,
-    pending_tool_calls: list[dict[str, Any]],
-    decisions: dict[str, str],
-) -> dict[str, TraceBlock]:
-    """Start one running tool block per call that is about to run.
-
-    Calls the user rejected never run, so they produce no block; the stored
-    approval already records what happened to them.
-
-    Args:
-        recorder: The recorder collecting the blocks of this run.
-        pending_tool_calls: The calls of one iteration, as the model asked for them.
-        decisions: The client's decisions, keyed by call id.
-
-    Returns:
-        The started blocks, keyed by call id.
-    """
-    blocks: dict[str, TraceBlock] = {}
-
-    for tool_call in pending_tool_calls:
-        call_id = tool_call["id"]
-
-        if decisions.get(call_id) == "reject":
-            continue
-
-        blocks[call_id] = recorder.start(
-            "tool",
-            title=tool_call["name"],
-            meta={
-                "call_id": call_id,
-                "arguments": tool_call.get("arguments") or {},
-            },
-        )
-
-    return blocks
-
-
-def _finish_tool_blocks(
-    recorder: TraceRecorder,
-    blocks: dict[str, TraceBlock],
-    tool_results: list[dict[str, Any]],
-    timings: dict[str, int],
-    failed_calls: list[str],
-) -> list[TraceBlock]:
-    """Close every started tool block with its status and duration.
-
-    Args:
-        recorder: The recorder holding the started blocks.
-        blocks: The blocks started before the calls ran, keyed by call id.
-        tool_results: The tool result messages of the iteration.
-        timings: How long each call took, in milliseconds, keyed by call id.
-        failed_calls: The ids of the calls that raised or returned an error.
-
-    Returns:
-        The closed blocks, in the order they were started.
-    """
-    finished: list[TraceBlock] = []
-
-    for call_id, block in blocks.items():
-        duration_ms = timings.get(call_id, 0)
-
-        if call_id in failed_calls:
-            error = _tool_error_text(tool_results, call_id)
-
-            if error:
-                recorder.append(block.id, error)
-
-            finished.append(
-                recorder.finish(
-                    block.id,
-                    status="failed",
-                    meta={"duration_ms": duration_ms, "error": error},
-                )
-            )
-        else:
-            finished.append(
-                recorder.finish(block.id, meta={"duration_ms": duration_ms})
-            )
-
-    return finished
+    """Execute tool calls using this module's patchable internal executor."""
+    return await execute_pending_tools(
+        pending_tool_calls,
+        request,
+        allowed_cameras,
+        executor=_execute_tool_internal,
+        decisions=decisions,
+        failed_calls=failed_calls,
+        timings=timings,
+    )
 
 
 @router.post(
@@ -3522,6 +3216,45 @@ async def chat_completion(
         )
 
     username = _request_username(request)
+    if body.attachment_ids and body.message is None:
+        return JSONResponse(
+            content={"error": "attachment_ids require a user message."},
+            status_code=400,
+        )
+
+    attachments = []
+    if body.attachment_ids:
+        try:
+            attachments = await asyncio.to_thread(
+                validate_attachment_ids, username, body.attachment_ids
+            )
+        except AttachmentBindingError as err:
+            return JSONResponse(
+                content={"error": str(err)}, status_code=err.status_code
+            )
+
+    message_content = (
+        build_user_message_content(body.message.content, attachments)
+        if body.message is not None
+        else None
+    )
+
+    if attachments:
+        if not model_supports_vision(genai_client, body.model):
+            return JSONResponse(
+                content={
+                    "error": "The selected chat model does not support image or video input.",
+                },
+                status_code=400,
+            )
+        try:
+            await asyncio.to_thread(
+                expand_attachments_for_model,
+                [{"role": "user", "content": message_content}],
+            )
+        except AttachmentExpansionError as err:
+            return JSONResponse(content={"error": str(err)}, status_code=400)
+
     conversation_row = await asyncio.to_thread(
         _resolve_conversation, body.conversation_id, username
     )
@@ -3666,7 +3399,7 @@ async def chat_completion(
 
     new_message: dict[str, Any] | None = None
     if body.message is not None:
-        new_message = {"role": "user", "content": body.message.content}
+        new_message = {"role": "user", "content": message_content}
     elif resume_pending is None:
         # A harness run keeps its approvals out of the transcript, so the tail
         # alone cannot tell that the conversation is waiting for a decision.
@@ -3693,6 +3426,8 @@ async def chat_completion(
             username=username,
             allowed_cameras=allowed_cameras,
             conversation=conversation,
+            new_message=new_message,
+            attachment_ids=body.attachment_ids,
             fallback=fallback,
         )
 
@@ -3745,7 +3480,13 @@ async def chat_completion(
         pending_message_id = None
 
     if new_message is not None:
-        await asyncio.to_thread(_append_messages, conversation_id, [new_message])
+        await asyncio.to_thread(
+            _append_messages,
+            conversation_id,
+            [new_message],
+            attachment_ids=body.attachment_ids,
+            username=username,
+        )
         conversation.append(new_message)
 
     logger.debug(
@@ -3817,8 +3558,11 @@ async def chat_completion(
                         f"with {len(conversation)} message(s)"
                     )
                     thought_block: TraceBlock | None = None
+                    expanded_messages = await asyncio.to_thread(
+                        expand_attachments_for_model, conversation
+                    )
                     async for event in genai_client.chat_with_tools_stream(
-                        messages=conversation,
+                        messages=expanded_messages,
                         tools=llm_tools if llm_tools else None,
                         tool_choice="auto",
                         enable_thinking=body.enable_thinking,
@@ -4012,9 +3756,12 @@ async def chat_completion(
                     f"Calling LLM (iteration {tool_iterations + 1}/{max_iterations}) "
                     f"with {len(conversation)} message(s) in conversation"
                 )
+                expanded_messages = await asyncio.to_thread(
+                    expand_attachments_for_model, conversation
+                )
                 response = await asyncio.to_thread(
                     genai_client.chat_with_tools,
-                    messages=conversation,
+                    messages=expanded_messages,
                     tools=llm_tools if llm_tools else None,
                     tool_choice="auto",
                     enable_thinking=body.enable_thinking,

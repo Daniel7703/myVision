@@ -294,7 +294,7 @@
   "review": {
     "imageSource": {
       "recordings": "Snimci",
-      "previews": "Pregledi"
+      "preview": "Pregledi"
     },
     "frameMode": {
       "frames": "Kadrovi",

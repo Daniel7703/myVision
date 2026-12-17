@@ -94,7 +94,9 @@
   },
   "transcription": {
     "enable": "Enable Live Audio Transcription",
-    "disable": "Disable Live Audio Transcription"
+    "disable": "Disable Live Audio Transcription",
+    "captions": "Live captions",
+    "unavailable": "Live captions are unavailable because this player has no audio. Use MSE or WebRTC with audio enabled."
   },
   "autotracking": {
     "enable": "Enable Autotracking",

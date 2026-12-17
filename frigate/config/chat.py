@@ -9,6 +9,7 @@ from frigate.util.env import EnvString
 from .base import FrigateBaseModel
 
 __all__ = [
+    "ChatAttachmentsConfig",
     "ChatCameraTuningConfig",
     "ChatConfig",
     "ChatHarnessConfig",
@@ -223,6 +224,23 @@ class ChatArtifactsConfig(FrigateBaseModel):
     )
 
 
+class ChatAttachmentsConfig(FrigateBaseModel):
+    """Cleanup settings for uploaded chat media attachments."""
+
+    cleanup_enabled: bool = Field(
+        default=True,
+        title="Background attachment cleanup",
+        description="Periodically remove expired pending chat attachments and orphaned attachment files.",
+    )
+    cleanup_interval_minutes: int = Field(
+        default=60,
+        ge=1,
+        le=1440,
+        title="Attachment cleanup interval",
+        description="Minutes between background chat attachment cleanup runs.",
+    )
+
+
 class ChatCameraTuningConfig(FrigateBaseModel):
     """Limits for camera tuning trials."""
 
@@ -252,6 +270,11 @@ class ChatConfig(FrigateBaseModel):
         default_factory=ChatArtifactsConfig,
         title="Artifacts",
         description="Limits and retention for files produced by chat tools.",
+    )
+    attachments: ChatAttachmentsConfig = Field(
+        default_factory=ChatAttachmentsConfig,
+        title="Attachments",
+        description="Cleanup settings for uploaded chat media attachments.",
     )
     camera_tuning: ChatCameraTuningConfig = Field(
         default_factory=ChatCameraTuningConfig,

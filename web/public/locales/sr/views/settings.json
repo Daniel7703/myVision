@@ -1992,7 +1992,7 @@
   "review": {
     "imageSource": {
       "recordings": "Снимци",
-      "previews": "Прегледи"
+      "preview": "Прегледи"
     },
     "frameMode": {
       "frames": "Кадрови",
@@ -2002,10 +2002,10 @@
   "logger": {
     "logLevel": {
       "debug": "Отклањање грешака",
-      "info": "info",
-      "warning": "warning",
+      "info": "Информација",
+      "warning": "Упозорење",
       "error": "Грешка",
-      "critical": "critical"
+      "critical": "Критично"
     }
   },
   "onvif": {

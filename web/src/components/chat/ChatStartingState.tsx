@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
-import type { StartingRequest } from "@/types/chat";
+import type { PendingChatAttachment, StartingRequest } from "@/types/chat";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 
 type ChatStartingStateProps = {
@@ -12,6 +12,11 @@ type ChatStartingStateProps = {
   models?: string[];
   model?: string;
   setModel?: (value: string) => void;
+  mediaAttachments?: PendingChatAttachment[];
+  onAddMediaFiles?: (files: File[]) => void;
+  onRemoveMediaAttachment?: (localId: string) => void;
+  onRetryMediaAttachment?: (localId: string) => void;
+  mediaError?: string | null;
 };
 
 export function ChatStartingState({
@@ -22,9 +27,20 @@ export function ChatStartingState({
   models,
   model,
   setModel,
+  mediaAttachments,
+  onAddMediaFiles,
+  onRemoveMediaAttachment,
+  onRetryMediaAttachment,
+  mediaError,
 }: ChatStartingStateProps) {
   const { t } = useTranslation(["views/chat"]);
   const [input, setInput] = useState("");
+  const mediaBusy =
+    mediaAttachments?.some(
+      (item) => item.status === "uploading" || item.status === "failed",
+    ) ?? false;
+  const hasReadyMedia =
+    mediaAttachments?.some((item) => item.status === "ready") ?? false;
 
   const defaultRequests: StartingRequest[] = [
     {
@@ -46,12 +62,17 @@ export function ChatStartingState({
   ];
 
   const handleRequestClick = (prompt: string) => {
+    if (mediaBusy) {
+      return;
+    }
     onSendMessage(prompt);
   };
 
   const handleSend = (textOverride?: string) => {
     const text = (textOverride ?? input).trim();
-    if (!text) return;
+    if (mediaBusy || (!text && !hasReadyMedia)) {
+      return;
+    }
     onSendMessage(text);
     setInput("");
   };
@@ -76,6 +97,7 @@ export function ChatStartingState({
               variant="outline"
               className="max-w-sm text-sm"
               onClick={() => handleRequestClick(request.prompt)}
+              disabled={mediaBusy}
             >
               {request.label}
             </Button>
@@ -95,6 +117,11 @@ export function ChatStartingState({
           models={models}
           model={model}
           setModel={setModel}
+          mediaAttachments={mediaAttachments}
+          onAddMediaFiles={onAddMediaFiles}
+          onRemoveMediaAttachment={onRemoveMediaAttachment}
+          onRetryMediaAttachment={onRetryMediaAttachment}
+          mediaError={mediaError}
           large
         />
       </div>

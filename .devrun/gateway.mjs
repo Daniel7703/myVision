@@ -10,7 +10,7 @@
 //   /ws               -> 127.0.0.1:5002（WebSocket）
 //   /live/jsmpeg/*    -> 127.0.0.1:8082（去掉 /live/jsmpeg 前缀）
 //   /live/*/api/ws    -> 127.0.0.1:1984/api/ws（go2rtc）
-//   /api/go2rtc/*     -> 127.0.0.1:1984/api/*
+//   /api/go2rtc/webrtc -> 127.0.0.1:1984/api/webrtc
 //   /clips|/recordings|/exports|/cache|/preview -> /media/frigate 下的静态文件
 import http from "node:http";
 import net from "node:net";
@@ -75,12 +75,8 @@ function pickPath(url) {
       auth: true,
     };
   }
-  if (p.startsWith("/api/go2rtc/")) {
-    return {
-      target: GO2RTC,
-      path: "/api/" + p.slice("/api/go2rtc/".length) + u.search,
-      auth: true,
-    };
+  if (p === "/api/go2rtc/webrtc") {
+    return { target: GO2RTC, path: "/api/webrtc" + u.search, auth: true };
   }
   if (p.startsWith("/ws")) {
     return { target: WS, path: p + u.search, auth: true };

@@ -275,6 +275,34 @@ record:
 
 This configuration will retain recording segments that overlap with alerts and detections for 10 days. Because multiple tracked objects can reference the same recording segments, this avoids storing duplicate footage for overlapping tracked objects and reduces overall storage needs.
 
+### Audio Event Recording
+
+Audio and speech events are not visual review items, so by default their recording segments are only retained when they are covered by continuous recording, motion recording, or a visual alert/detection retention window. To keep recordings that overlap detected audio events independently, enable audio event retention. This can be configured globally or overridden per camera, and is disabled by default to avoid unexpected storage use.
+
+<ConfigTabs>
+<TabItem value="ui">
+
+Navigate to <NavPath path="Settings > Global configuration > Recording" /> or <NavPath path="Settings > Camera configuration > Recording" /> for a specific camera.
+
+- Set **Audio event retention > Retain audio event recordings** to on
+- Set **Audio event retention > Audio event retention days** to the desired number of days
+
+</TabItem>
+<TabItem value="yaml">
+
+```yaml
+record:
+  enabled: True
+  audio_events:
+    enabled: True
+    days: 10 # <- number of days to keep recordings overlapping audio events
+```
+
+</TabItem>
+</ConfigTabs>
+
+When enabled, recording segments overlapping an audio event are kept even without a visual review item and are subject to the configured retention days during cleanup. The retention duration must be greater than `0` when enabled. If audio event retention is disabled and no other retention policy covers the time range, an audio event may have no recording available and its tracking details will show that no recording was found.
+
 ## Sub Stream Recording
 
 In addition to the main recording stream, Frigate can record a second, lower quality stream for each camera. This serves two purposes:

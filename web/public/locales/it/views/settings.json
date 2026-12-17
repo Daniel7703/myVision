@@ -1825,7 +1825,7 @@
   "review": {
     "imageSource": {
       "recordings": "Registrazioni",
-      "previews": "Anteprime"
+      "preview": "Anteprime"
     }
   },
   "logger": {

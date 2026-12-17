@@ -47,7 +47,21 @@ export default function CameraFeatureToggle({
 }: CameraFeatureToggleProps) {
   const content = (
     <div
+      role={isDesktop ? undefined : "button"}
+      aria-label={isDesktop ? undefined : title}
+      aria-disabled={isDesktop ? undefined : disabled || undefined}
+      tabIndex={isDesktop || disabled ? undefined : 0}
       onClick={disabled ? undefined : onClick}
+      onKeyDown={
+        isDesktop || disabled
+          ? undefined
+          : (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onClick?.();
+              }
+            }
+      }
       className={cn(
         "flex flex-col items-center justify-center",
         disabled
@@ -76,7 +90,9 @@ export default function CameraFeatureToggle({
   if (isDesktop) {
     return (
       <Tooltip>
-        <TooltipTrigger disabled={disabled}>{content}</TooltipTrigger>
+        <TooltipTrigger disabled={disabled} aria-label={title}>
+          {content}
+        </TooltipTrigger>
         <TooltipContent side="bottom">
           <p>{title}</p>
         </TooltipContent>

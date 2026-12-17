@@ -1,6 +1,7 @@
 """Live GenAI transcription: sliding overlapped windows and their lifecycle."""
 
 import io
+import json
 import threading
 import unittest
 import wave
@@ -177,13 +178,35 @@ class TestLiveGenAITranscription(unittest.TestCase):
         self._feed(_chunk(4000))
 
         self.processor.check_unload_model()
-
-        self.requestor.send_data.assert_called_once_with("back/audio/transcription", "")
+        self.requestor.send_data.assert_called_once()
+        topic, payload = self.requestor.send_data.call_args.args
+        self.assertEqual(topic, "back/audio/transcription")
+        decoded = json.loads(payload)
+        self.assertEqual(decoded["mode"], "clear")
+        self.assertEqual(decoded["text"], "")
         self.assertEqual(self.processor._genai_committed, "")
         self.assertEqual(len(self.processor._genai_window), 0)
 
         self.processor.check_unload_model()
         self.requestor.send_data.assert_called_once()
+
+    def test_transcribe_exception_clears_window_and_recovers(self):
+        self.client.transcribe.side_effect = [
+            RuntimeError("provider unavailable"),
+            "recovered",
+        ]
+
+        self._feed(_chunk(4000))
+        with self.assertLogs(
+            "frigate.data_processing.real_time.audio_transcription", level="WARNING"
+        ) as logs:
+            self.assertIsNone(self._feed(_chunk(4000)))
+
+        self.assertEqual(len(self.processor._genai_window), 0)
+        self.assertIn("RuntimeError", "\n".join(logs.output))
+
+        self.assertIsNone(self._feed(_chunk(4000)))
+        self.assertEqual(self._feed(_chunk(4000)), ("recovered", False))
 
     def test_build_recognizer_never_loads_a_local_model(self):
         with patch(

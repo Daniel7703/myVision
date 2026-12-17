@@ -1,12 +1,14 @@
 import { baseUrl } from "@/api/baseUrl";
 import {
   LiveHealthSample,
+  LivePlaybackClock,
   LivePlayerError,
   PlayerStatsType,
   TwoWayTalkError,
   VideoResolutionType,
 } from "@/types/live";
 import { FrigateConfig } from "@/types/frigateConfig";
+import { nextTranscriptionConnectionId } from "@/utils/liveTranscriptionSync";
 import { webRTCIceServers } from "@/utils/webrtcUtil";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
@@ -27,6 +29,7 @@ type WebRtcPlayerProps = {
   onError?: (error: LivePlayerError) => void;
   onHealthSample?: (sample: LiveHealthSample) => void;
   onMicrophoneError?: (error: TwoWayTalkError) => void;
+  onPlaybackClock?: (clock: LivePlaybackClock) => void;
 };
 
 export default function WebRtcPlayer({
@@ -45,6 +48,7 @@ export default function WebRtcPlayer({
   onError,
   onHealthSample,
   onMicrophoneError,
+  onPlaybackClock,
 }: WebRtcPlayerProps) {
   // metadata
 
@@ -87,6 +91,56 @@ export default function WebRtcPlayer({
   const micWsRef = useRef<WebSocket | null>(null);
   const [bufferTimeout, setBufferTimeout] = useState<NodeJS.Timeout>();
   const videoLoadTimeoutRef = useRef<NodeJS.Timeout>(undefined);
+  const onPlaybackClockRef = useRef(onPlaybackClock);
+  useEffect(() => {
+    onPlaybackClockRef.current = onPlaybackClock;
+  }, [onPlaybackClock]);
+  const connectionIdRef = useRef<number | null>(null);
+
+  const emitPlaybackClock = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+
+    const currentTime = Number.isFinite(video.currentTime)
+      ? video.currentTime
+      : 0;
+    const buffered =
+      video.buffered && video.buffered.length > 0
+        ? video.buffered.end(video.buffered.length - 1)
+        : currentTime + 0.25;
+
+    onPlaybackClockRef.current?.({
+      mode: "webrtc",
+      currentTime,
+      bufferedDelay: Math.max(0, buffered - currentTime),
+      playbackRate: video.playbackRate || 1,
+      playing: !video.paused && !video.ended && video.readyState >= 2,
+      connectionId: connectionIdRef.current,
+      audioAvailable: true,
+    });
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const interval = window.setInterval(emitPlaybackClock, 250);
+
+    video?.addEventListener("timeupdate", emitPlaybackClock);
+    video?.addEventListener("play", emitPlaybackClock);
+    video?.addEventListener("pause", emitPlaybackClock);
+    video?.addEventListener("ratechange", emitPlaybackClock);
+    video?.addEventListener("seeked", emitPlaybackClock);
+
+    return () => {
+      window.clearInterval(interval);
+      video?.removeEventListener("timeupdate", emitPlaybackClock);
+      video?.removeEventListener("play", emitPlaybackClock);
+      video?.removeEventListener("pause", emitPlaybackClock);
+      video?.removeEventListener("ratechange", emitPlaybackClock);
+      video?.removeEventListener("seeked", emitPlaybackClock);
+    };
+  }, [emitPlaybackClock]);
 
   const PeerConnection = useCallback(
     async (media: string) => {
@@ -200,6 +254,7 @@ export default function WebRtcPlayer({
         return;
       }
 
+      connectionIdRef.current = nextTranscriptionConnectionId();
       pcRef.current = pc;
       wsRef.current = new WebSocket(wsURL);
       startSignaling(pc, wsRef.current);

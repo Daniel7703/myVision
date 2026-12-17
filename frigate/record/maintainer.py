@@ -40,7 +40,7 @@ from frigate.const import (
     STREAM_TYPE_SUB,
     SUB_CACHE_TAG,
 )
-from frigate.models import Recordings, ReviewSegment
+from frigate.models import Event, Recordings, ReviewSegment
 from frigate.review.types import SeverityEnum
 from frigate.util.media import get_playback_index
 from frigate.util.ownership import chown_to_runtime
@@ -469,6 +469,7 @@ class RecordingMaintainer(threading.Thread):
 
         tasks = []
         reviews_by_camera: dict[str, Any] = {}
+        audio_events_by_camera: dict[str, list[Any]] = {}
         for key, recordings in grouped_recordings.items():
             camera, stream_type = key
 
@@ -499,6 +500,32 @@ class RecordingMaintainer(threading.Thread):
                 )
             reviews = reviews_by_camera[camera]
 
+            if camera not in audio_events_by_camera:
+                camera_cfg = self.config.cameras.get(camera)
+                audio_events_cfg = (
+                    getattr(camera_cfg.record, "audio_events", None)
+                    if camera_cfg is not None
+                    else None
+                )
+                if audio_events_cfg is not None and audio_events_cfg.enabled is True:
+                    audio_events_by_camera[camera] = list(
+                        Event.select(
+                            Event.start_time,
+                            Event.end_time,
+                        )
+                        .where(
+                            Event.camera == camera,
+                            Event.data["type"] == "audio",
+                            (Event.end_time == None)
+                            | (Event.end_time >= min_start_per_camera[camera]),
+                        )
+                        .order_by(Event.start_time)
+                        .namedtuples()
+                    )
+                else:
+                    audio_events_by_camera[camera] = []
+            audio_events = audio_events_by_camera[camera]
+
             # probes run concurrently, but each segment's start chains off the
             # previous segment's end, so starts resolve in segment order
             previous: asyncio.Event | None = None
@@ -506,7 +533,12 @@ class RecordingMaintainer(threading.Thread):
                 resolved = asyncio.Event()
                 tasks.append(
                     self._validate_in_order(
-                        camera, reviews, recording, previous, resolved
+                        camera,
+                        reviews,
+                        recording,
+                        previous,
+                        resolved,
+                        audio_events,
                     )
                 )
                 previous = resolved
@@ -574,11 +606,17 @@ class RecordingMaintainer(threading.Thread):
         recording: dict[str, Any],
         previous_start: asyncio.Event | None,
         start_resolved: asyncio.Event,
+        audio_events: Any = None,
     ) -> dict[str, Any] | None:
         """Validate a segment, always releasing the next one in its stream."""
         try:
             return await self.validate_and_move_segment(
-                camera, reviews, recording, previous_start, start_resolved
+                camera,
+                reviews,
+                recording,
+                previous_start,
+                start_resolved,
+                audio_events,
             )
         finally:
             start_resolved.set()
@@ -594,6 +632,7 @@ class RecordingMaintainer(threading.Thread):
         recording: dict[str, Any],
         previous_start: asyncio.Event | None = None,
         start_resolved: asyncio.Event | None = None,
+        audio_events: Any = None,
     ) -> dict[str, Any] | None:
         cache_path: str = recording["cache_path"]
         start_time: datetime.datetime = recording["start_time"]
@@ -799,12 +838,29 @@ class RecordingMaintainer(threading.Thread):
                     else detections_retain_mode
                 )
 
-        if modes:
+        audio_event_overlap = False
+        if record_config.audio_events.enabled is True and audio_events:
+            segment_start_ts = start_time.timestamp()
+            segment_end_ts = end_time.timestamp()
+            for audio_event in audio_events:
+                if audio_event.start_time > segment_end_ts:
+                    break
+                if (
+                    audio_event.end_time is None
+                    or audio_event.end_time >= segment_start_ts
+                ):
+                    audio_event_overlap = True
+                    break
+
+        if modes or audio_event_overlap:
             if segment_stats is None:
                 segment_stats = self.segment_stats(camera, start_time, end_time)
 
-            # keep the segment if any overlapping review item's mode keeps it
-            if any(not segment_stats.should_discard_segment(m) for m in modes):
+            # keep the segment if an overlapping audio event policy keeps it
+            # or any overlapping review item's mode keeps it
+            if audio_event_overlap or any(
+                not segment_stats.should_discard_segment(m) for m in modes
+            ):
                 # move from cache to recordings immediately
                 return await self.move_segment(
                     camera,
@@ -825,11 +881,11 @@ class RecordingMaintainer(threading.Thread):
                 self.drop_segment(cache_path)
                 return None
 
-        # if it doesn't overlap with a review item, drop the segment once it
-        # ends more than event_pre_capture before the most recently processed
-        # frame. at this point we've already decided not to keep it for
-        # continuous/motion retention (either disabled or segment_stats said
-        # discard), so waiting longer just fills the cache.
+        # if it doesn't overlap with a review item or audio event, drop the
+        # segment once it ends more than event_pre_capture before the most
+        # recently processed frame. at this point we've already decided not to
+        # keep it for continuous/motion retention (either disabled or
+        # segment_stats said discard), so waiting longer just fills the cache.
         else:
             retain_cutoff = datetime.datetime.fromtimestamp(
                 most_recently_processed_frame_time - record_config.event_pre_capture

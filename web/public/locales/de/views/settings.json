@@ -2051,7 +2051,7 @@
   "review": {
     "imageSource": {
       "recordings": "Aufnahmen",
-      "previews": "Vorschau"
+      "preview": "Vorschau"
     },
     "frameMode": {
       "frames": "Einzelbilder",

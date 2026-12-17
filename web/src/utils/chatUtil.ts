@@ -9,6 +9,7 @@ import type {
 } from "@/types/artifact";
 import type {
   ChatAgentType,
+  ChatAttachmentPart,
   ChatConversationResponse,
   ChatMessage,
   ChatNotice,
@@ -100,6 +101,8 @@ export type StreamChatOptions = {
   mode?: ChatPermissionMode;
   /** Model for this request. Omit it to use the configured chat model. */
   model?: string;
+  /** Uploaded attachment ids to bind to the new user message. */
+  attachmentIds?: string[];
 };
 
 /** Drop the client-only fields the backend does not accept. */
@@ -142,6 +145,9 @@ export async function streamChatCompletion(
     }
     if (options.message) {
       body.message = toWireMessage(options.message);
+    }
+    if (options.attachmentIds?.length) {
+      body.attachment_ids = options.attachmentIds;
     }
     if (options.enableThinking !== undefined) {
       body.enable_thinking = options.enableThinking;
@@ -908,4 +914,60 @@ export function getFindSimilarObjectsFromToolCalls(
     }
   }
   return null;
+}
+
+export function parseChatContent(content: unknown): {
+  text: string;
+  attachments: ChatAttachmentPart[];
+} {
+  if (typeof content === "string") {
+    return { text: content, attachments: [] };
+  }
+  if (!Array.isArray(content)) {
+    return { text: "", attachments: [] };
+  }
+  const textParts: string[] = [];
+  const attachments: ChatAttachmentPart[] = [];
+  for (const part of content) {
+    if (!part || typeof part !== "object") continue;
+    const record = part as Record<string, unknown>;
+    if (record.type === "text" && typeof record.text === "string") {
+      textParts.push(record.text);
+    } else if (
+      record.type === "attachment" &&
+      typeof record.attachment_id === "string" &&
+      (record.kind === "image" || record.kind === "video") &&
+      typeof record.name === "string"
+    ) {
+      attachments.push({
+        type: "attachment",
+        attachment_id: record.attachment_id,
+        kind: record.kind,
+        name: record.name,
+        media_type:
+          typeof record.media_type === "string" ? record.media_type : undefined,
+        size_bytes:
+          typeof record.size_bytes === "number" ? record.size_bytes : undefined,
+      });
+    }
+  }
+  return { text: textParts.join("\n"), attachments };
+}
+
+export function hasMessageContent(content: unknown): boolean {
+  const parsed = parseChatContent(content);
+  return parsed.text.trim().length > 0 || parsed.attachments.length > 0;
+}
+
+export function updateUserMessageText(
+  content: unknown,
+  newText: string,
+): unknown {
+  if (!Array.isArray(content)) return newText;
+  const preserved = content.filter((part) => {
+    if (!part || typeof part !== "object") return false;
+    return (part as Record<string, unknown>).type !== "text";
+  });
+  if (preserved.length === 0) return newText;
+  return [{ type: "text", text: newText }, ...preserved];
 }

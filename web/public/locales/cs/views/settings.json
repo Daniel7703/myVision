@@ -1992,7 +1992,7 @@
   "review": {
     "imageSource": {
       "recordings": "Záznamy",
-      "previews": "Náhledy"
+      "preview": "Náhledy"
     },
     "frameMode": {
       "frames": "Snímky",

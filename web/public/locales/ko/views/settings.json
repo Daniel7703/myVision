@@ -1927,7 +1927,7 @@
   "review": {
     "imageSource": {
       "recordings": "녹화 영상",
-      "previews": "미리보기"
+      "preview": "미리보기"
     },
     "frameMode": {
       "frames": "프레임",

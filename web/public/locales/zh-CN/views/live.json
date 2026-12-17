@@ -218,7 +218,9 @@
   },
   "transcription": {
     "enable": "开启实时音频转录",
-    "disable": "关闭实时音频转录"
+    "disable": "关闭实时音频转录",
+    "captions": "实时字幕",
+    "unavailable": "当前播放器没有音频，无法显示实时字幕。请启用音频并使用 MSE 或 WebRTC 播放。"
   },
   "noCameras": {
     "title": "未设置摄像头",

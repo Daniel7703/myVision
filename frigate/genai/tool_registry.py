@@ -873,6 +873,50 @@ def get_tool_definitions(
                 },
             },
         },
+        {
+            "type": "function",
+            "access": "read",
+            "function": {
+                "name": "get_video_attachment_frames",
+                "description": (
+                    "Inspect frames of an uploaded video attachment in this conversation. "
+                    "Pass frame_count or interval_seconds (not both), and optionally "
+                    "start_seconds and end_seconds based on the user's instruction. "
+                    "Defaults to 8 frames per minute; one call returns at most 120 frames."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "attachment_id": {
+                            "type": "string",
+                            "description": "ID of the bound video attachment.",
+                        },
+                        "frame_count": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 120,
+                            "description": "Number of evenly spaced frames to extract.",
+                        },
+                        "interval_seconds": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "description": "Seconds between sampled frames; cannot be combined with frame_count.",
+                        },
+                        "start_seconds": {
+                            "type": "number",
+                            "minimum": 0,
+                            "description": "Start of the time range in seconds.",
+                        },
+                        "end_seconds": {
+                            "type": "number",
+                            "minimum": 0,
+                            "description": "End of the time range in seconds.",
+                        },
+                    },
+                    "required": ["attachment_id"],
+                },
+            },
+        },
     ]
 
 

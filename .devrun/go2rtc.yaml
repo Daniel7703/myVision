@@ -21,3 +21,6 @@ streams:
   webcam: exec:/opt/frigate/.devrun/webcam-src.sh {output}
   legit:
     - rtsp://10.0.0.1:554/video
+  # 本地视频循环摄像头：go2rtc 播放 concat 循环流并保留音频，供 MSE 实时预览
+  police1: "ffmpeg:/config/.local_video_loop/police1/loop.ffconcat#input=-re -f concat -safe 0 -i /config/.local_video_loop/police1/loop.ffconcat#video=copy#audio=copy"
+  police2: "ffmpeg:/config/.local_video_loop/police2/loop.ffconcat#input=-re -f concat -safe 0 -i /config/.local_video_loop/police2/loop.ffconcat#video=copy#audio=copy"

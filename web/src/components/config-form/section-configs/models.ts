@@ -80,16 +80,16 @@ const models: SectionConfigOverrides = {
           "ui:options": { size: "md" },
         },
         input_pixel_format: {
-          "ui:options": { advanced: true, size: "xs" },
+          "ui:options": { advanced: true, size: "xs", enumI18nRaw: true },
         },
         input_tensor: {
-          "ui:options": { advanced: true, size: "xs" },
+          "ui:options": { advanced: true, size: "xs", enumI18nRaw: true },
         },
         input_dtype: {
-          "ui:options": { advanced: true, size: "xs" },
+          "ui:options": { advanced: true, size: "xs", enumI18nRaw: true },
         },
         model_type: {
-          "ui:options": { advanced: true, size: "xs" },
+          "ui:options": { advanced: true, size: "xs", enumI18nRaw: true },
         },
       },
     },

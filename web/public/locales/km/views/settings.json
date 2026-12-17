@@ -1812,7 +1812,7 @@
   "review": {
     "imageSource": {
       "recordings": "ការថត",
-      "previews": "ការមើលជាមុន"
+      "preview": "ការមើលជាមុន"
     }
   },
   "logger": {

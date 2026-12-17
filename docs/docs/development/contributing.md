@@ -89,12 +89,24 @@ After closing VS Code, you may still have containers running. To close everythin
 
 ### Testing
 
+See the [Testing And Regression Baseline](testing.md) guide for the layered
+commands, deterministic fixture rules, failure diagnostics, and when the
+regression baseline was last recorded.
+
 #### Unit Tests
 
 GitHub will execute unit tests on new PRs. You must ensure that all tests pass.
 
 ```shell
 python3 -u -m frigate.test
+```
+
+For faster local iteration, run the grouped deterministic regression commands:
+
+```shell
+scripts/run-regression-tests.sh fast
+scripts/run-regression-tests.sh fast-backend
+scripts/run-regression-tests.sh fast-frontend
 ```
 
 #### FFMPEG Hardware Acceleration
@@ -216,7 +228,7 @@ npm run lint
 python3 -u -m frigate.test
 ```
 
-- Ensure the end-to-end tests pass. They run in Playwright against a production build with mocked API data, so they don't need a running Frigate instance. Add or update tests in `web/e2e/specs/` when you change UI behavior.
+- Ensure the end-to-end tests pass. They run in Playwright against a production build with mocked API data, so they don't need a running Frigate instance. Add or update tests in `web/e2e/specs/` when you change UI behavior. New bug fixes require a regression test and a recorded verification command/result (or explicit manual steps if automation is not possible), as described in the [testing guide](testing.md).
 
 ```console
 # First-time setup
@@ -224,6 +236,9 @@ npx playwright install chromium
 
 # Build the app and run all tests
 npm run e2e:build && npm run e2e
+
+# Or run the key regression specs with strict error checking
+scripts/run-regression-tests.sh e2e
 ```
 
 - Test in different browsers. Firefox, Chrome, and Safari all have different quirks that make them unique targets to interact with.
@@ -291,3 +306,43 @@ https://hosted.weblate.org/projects/frigate-nvr/
 When translating, maintain the existing key structure while translating only the values. Ensure your translations maintain proper formatting, including any placeholder variables (like `{{example}}`).
 
 The language switcher labels every supported language through the shared mapping in `web/src/lib/preferredLanguages.json`. Run `npm run i18n:check-languages` (also part of `npm run lint`) after changing the supported language list or the menu translations. The check requires a `menu.language` entry for every supported language in that language's own `common.json`. If a translation is not available yet, adding the English label is acceptable, and the check will keep reporting the gap. The settings page labels under `review.preferredLanguage` may fall back to English for languages other than English and Simplified Chinese; the check reports which languages use that fallback without failing.
+
+### Config form enum labels
+
+Configuration form select fields use `ui:options.enumI18nPrefix` in `web/src/components/config-form/section-configs/*.ts` to map enum values to labels under the top-level namespace in `views/settings.json`. For example, `record.export.chapters` uses the `recordExportChapters` prefix with keys `none`, `recording_segments`, and `review_items`.
+
+- Add the prefix to both `en` and `zh-CN` locale files, and add translations for every supported language or keep the locale in `web/scripts/config-enum-i18n-allowlist.json` so it can fall back to English.
+- `enumI18nOptional: true` keeps user-defined values raw when no translation exists. `enumI18nRaw: true` is an explicit opt-out for technical identifiers that should show their raw value.
+- `SelectWidget` falls back to the English label when the current language is missing a key, and never exposes raw snake_case enum values for localized fields.
+- `npm run i18n:check-enums` (also part of `npm run lint`) checks section config prefixes against the generated config schema snapshot, verifies English and Simplified Chinese keys match enum values, detects stale keys, and reports allowed fallback locales. When changing a Pydantic config enum, update the schema fixture with `PYTHONPATH=. .venv/bin/python web/e2e/fixtures/mock-data/generate-mock-data.py`, then add the rule and translations.
+
+### OpenSpec changes and spec sync
+
+User-visible behavior, APIs, configuration defaults, error handling, and UI states are tracked in OpenSpec.
+
+- Before starting a large feature or behavior change, create or update an OpenSpec change under `openspec/changes/` and keep its `proposal.md`, `design.md`, `specs/`, and `tasks.md` coherent.
+- Update task checkboxes as work is completed. Do not archive a change until all tasks are done, strict validation passes, and the relevant tests or build are green.
+- Archive a completed change only after explicit confirmation from the owner. Archiving moves it to `openspec/changes/archive/` and syncs its delta specs into `openspec/specs/`.
+- Emergency fixes may be implemented first, but must be followed by an OpenSpec change or main-spec update describing the new behavior. Do not leave behavior changes without traceability.
+- If an active change disagrees with the main spec, update the change or main spec and record the decision in the change artifacts before merging.
+- Run `scripts/check-openspec.sh` (use `--strict-archive` to fail on completed-but-unarchived changes) before merging. It strict-validates active changes and main specs and reports completed changes that still need archiving.
+
+## Chat module boundaries
+
+The chat backend is split by responsibility. Keep route handlers, persistence, attachments, streaming helpers, and tooling out of one monolithic module:
+
+- `frigate/api/chat.py` owns FastAPI routes, auth dependencies, request/response encoding, and compatibility re-exports used by existing tests and callers.
+- `frigate/chat/persistence.py` owns conversation, message, trace block, and pending approval database access and serialization. It must not import FastAPI.
+- `frigate/chat/attachments.py` owns upload storage and attachment content access service calls.
+- `frigate/chat/streaming.py` owns approval/tool result helpers and streaming orchestration helpers. Tool execution is injected so module-level tests can patch `frigate.api.chat._execute_tool_internal` without changing the helper module.
+- `frigate/chat/schemas.py` owns shared request models, and `frigate/chat/tooling.py` owns tool catalog construction and registration wiring. Register new built-in implementations through `register_chat_tool_implementations` and keep their implementation functions in the route module when existing tests patch their dependencies there.
+
+The frontend Chat page is a composition layer over focused hooks and components:
+
+- `web/src/hooks/use-chat-attachments.ts` owns upload validation, upload progress/retry/removal, and object URL cleanup.
+- `web/src/hooks/use-chat-stream.ts` owns the streaming request lifecycle, trace/reasoning/artifact callbacks, cancellation, and turn state.
+- `web/src/hooks/use-chat-conversation.ts` owns conversation persistence/restore, messages, approval decisions, and always-allow state.
+- `web/src/components/chat/ChatMessageList.tsx` renders messages, streaming output, reasoning blocks, approvals, errors, and notices. Reusable message/attachment behavior stays in the existing chat components.
+- Pure validation and artifact merge helpers live in `web/src/utils/chatAttachments.ts` and `web/src/utils/chatStream.ts` so they can be covered by Node unit tests.
+
+Keep API paths, streaming event shapes, attachment bindings, approval behavior, and conversation restoration unchanged when moving code across these boundaries. Add or update contract tests in `frigate/test/test_chat_module_boundaries.py` and the existing chat/attachment suites.

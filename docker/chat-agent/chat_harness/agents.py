@@ -7,13 +7,15 @@ state stay exactly as the run left them.
 """
 
 import asyncio
+import httpx
 import logging
 import os
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from openjiuwen.core.foundation.llm.model import Model
+from openjiuwen.core.foundation.llm.schema.message import UserMessage
 from openjiuwen.core.foundation.tool import McpServerConfig
 from openjiuwen.core.runner import Runner
 from openjiuwen.core.session.stream.base import OutputSchema
@@ -251,6 +253,77 @@ class TaskIterationRail(AgentRail):
         )
 
 
+class ExtraUserMessageRail(AgentRail):
+    """Fetch extra user messages produced by tools before the next model call."""
+
+    priority = 30
+
+    def __init__(self, *, client_factory: Callable[[], Any] | None = None) -> None:
+        self._mcp_url: str | None = None
+        self._run_token: str | None = None
+        self._client_factory = client_factory
+
+    def configure(self, mcp_url: str | None, run_token: str | None) -> None:
+        self._mcp_url = mcp_url or None
+        self._run_token = run_token or None
+
+    def clear(self) -> None:
+        self.configure(None, None)
+
+    async def after_tool_call(self, ctx: Any) -> None:
+        if not self._mcp_url or not self._run_token:
+            return
+        context = getattr(ctx, "context", None)
+        if context is None:
+            return
+        for message in await self._take_extra_messages():
+            content = message.get("content")
+            if isinstance(content, (str, list)) and content:
+                await context.add_messages(UserMessage(role="user", content=content))
+
+    async def _take_extra_messages(self) -> list[dict[str, Any]]:
+        if not self._mcp_url or not self._run_token:
+            return []
+        try:
+            client = (
+                self._client_factory()
+                if self._client_factory is not None
+                else httpx.AsyncClient(timeout=TOOL_CALL_TIMEOUT)
+            )
+            async with client as session:
+                response = await session.post(
+                    self._mcp_url,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": "extra-user-messages",
+                        "method": "frigate/take_extra_user_messages",
+                        "params": {},
+                    },
+                    headers={
+                        "Authorization": f"Bearer {self._run_token}",
+                        "Accept": "application/json",
+                    },
+                )
+        except Exception:
+            logger.exception("Could not take extra user messages for the current run")
+            return []
+        if response.status_code != 200:
+            logger.warning(
+                "The extra user messages answered %s", response.status_code
+            )
+            return []
+        try:
+            payload = response.json()
+        except Exception:
+            logger.exception("The extra user messages were not valid JSON")
+            return []
+        result = payload.get("result") if isinstance(payload, dict) else None
+        messages = result.get("messages") if isinstance(result, dict) else None
+        if not isinstance(messages, list):
+            return []
+        return [message for message in messages if isinstance(message, dict)]
+
+
 @dataclass
 class AgentInstance:
     """One prebuilt agent, its approval rail and the lock a run holds."""
@@ -264,6 +337,9 @@ class AgentInstance:
     # wide callback framework, so they are remembered here instead of read back
     # from the agent.
     skill_rails: list[Any] = field(default_factory=list)
+    extra_messages: ExtraUserMessageRail = field(
+        default_factory=ExtraUserMessageRail
+    )
 
     def set_system_prompt(self, text: str) -> None:
         """Apply the instructions of one run to the shared prompt builder.
@@ -303,6 +379,12 @@ class AgentInstance:
             # skills as they are on disk now.
             rail.clear_skills()
 
+    def configure_extra_messages(
+        self, mcp_url: str | None, run_token: str | None
+    ) -> None:
+        """Set the MCP endpoint used to fetch tool-produced user messages."""
+        self.extra_messages.configure(mcp_url, run_token)
+
     async def attach_mcp(self, config: McpServerConfig) -> None:
         """Give this agent the MCP tools of one run.
 
@@ -334,6 +416,7 @@ class AgentInstance:
 
     async def detach_mcp(self) -> None:
         """Take the MCP tools of the previous run away again."""
+        self.extra_messages.clear()
         server_id = self.attached
 
         if server_id is None:
@@ -540,6 +623,7 @@ async def _build_deep_agent(
     operation: SysOperation,
     owner_id: str,
     approval: ApprovalRail,
+    extra_messages: ExtraUserMessageRail,
 ) -> tuple[Any, Any]:
     """Build one deep agent instance.
 
@@ -569,6 +653,7 @@ async def _build_deep_agent(
         ToolTrackingRail(),
         approval,
         TaskIterationRail(),
+        extra_messages,
     ]
 
     if full:
@@ -609,6 +694,7 @@ async def _build_react_agent(
     operation: SysOperation,
     owner_id: str,
     approval: ApprovalRail,
+    extra_messages: ExtraUserMessageRail,
 ) -> tuple[Any, Any]:
     """Build one react agent instance.
 
@@ -636,7 +722,7 @@ async def _build_react_agent(
     )
     skill_rail.set_sys_operation(_skill_sys_operation(settings, owner_id))
     skill_operation = skill_rail.sys_operation
-    rails: list[Any] = [skill_rail, ToolTrackingRail(), approval]
+    rails: list[Any] = [skill_rail, ToolTrackingRail(), approval, extra_messages]
 
     if mode == "full":
         # Only a full instance may execute: the rail brings the file tools, the
@@ -694,6 +780,7 @@ async def build_instances(
             os.makedirs(workspace, exist_ok=True)
             owner_id = f"{AGENT_CARD_ID}-{slug}"
             approval = ApprovalRail()
+            extra_messages = ExtraUserMessageRail()
 
             if agent_type == "deep":
                 agent, skill_rail = await _build_deep_agent(
@@ -704,6 +791,7 @@ async def build_instances(
                     operation=operation,
                     owner_id=owner_id,
                     approval=approval,
+                    extra_messages=extra_messages,
                 )
             else:
                 agent, skill_rail = await _build_react_agent(
@@ -713,6 +801,7 @@ async def build_instances(
                     operation=operation,
                     owner_id=owner_id,
                     approval=approval,
+                    extra_messages=extra_messages,
                 )
 
             instances[key] = AgentInstance(
@@ -720,6 +809,7 @@ async def build_instances(
                 agent=agent,
                 approval=approval,
                 skill_rails=[skill_rail],
+                extra_messages=extra_messages,
             )
             logger.info("Built the %s agent", key)
 

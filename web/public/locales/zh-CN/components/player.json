@@ -58,5 +58,11 @@
     "audioCodecRate": "{{codec}}{{rate}} kHz",
     "noRecordings": "该时间段内无录制"
   },
-  "selectTarget": "选择目标"
+  "selectTarget": "选择目标",
+  "audio": {
+    "autoplayBlocked": "浏览器阻止了有声自动播放，已临时静音开始播放。",
+    "enableSound": "开启声音",
+    "mute": "静音",
+    "unmute": "取消静音"
+  }
 }

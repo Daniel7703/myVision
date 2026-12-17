@@ -378,7 +378,7 @@ Publishes the rms value for audio detected on this camera.
 
 ### `frigate/<camera_name>/audio/transcription`
 
-Publishes transcribed text for audio detected on this camera.
+Publishes live transcription updates for audio detected on this camera as structured JSON with `utterance_id`, `seq`, `mode` (`delta`, `cumulative`, `end`, or `clear`), `text`, and timestamp metadata. Plain-text compatibility messages are still accepted by the UI, and `FRIGATE_LEGACY_LIVE_TRANSCRIPTION=1` restores legacy plain-text publishing.
 
 **NOTE:** Requires audio detection and transcription to be enabled
 

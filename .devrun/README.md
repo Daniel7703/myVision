@@ -100,6 +100,45 @@ WEBCAM_DEV=/dev/video9 ./.devrun/up.sh validate
 * **资源占用**：单路 720p 软件转码约 0.5 核（go2rtc 侧 ffmpeg），Frigate 的 detect/record 进程约 300 MB RSS
 * **红外限制**：这台机器的 `HP HD Camera IR Camera` 只在 Windows Hello 认证时开启红外补光，Linux 下常开采集得到的是全黑帧（实测 YAVG 1.78，彩色为 108.9），可以切换但无法用于检测
 
+## 音频事件检测模型
+
+Frigate 的音频事件检测和实时转录输入管线需要本地 YAMNet 模型
+`/cpu_audio_model.tflite`。`up.sh` 启动前会调用 `.devrun/prepare-audio-model.sh`：
+模型默认保存在 `.devrun/models/cpu_audio_model.tflite`（Git 忽略），缺失或校验不通过时
+会自动下载官方模型、校验 SHA-256 并原子写入；准备失败会中止启动，避免后端起不来却无提示。
+
+可用环境变量：
+
+| 变量 | 默认值 | 说明 |
+|------|--------|------|
+| `FRIGATE_AUDIO_MODEL_PATH` | `.devrun/models/cpu_audio_model.tflite` | 模型文件路径 |
+| `FRIGATE_AUDIO_MODEL_URL` | Kaggle YamNet 1.tflite 下载地址 | 下载地址，也支持本地文件路径（离线预置） |
+| `FRIGATE_AUDIO_MODEL_SHA256` | 官方 YAMNet SHA-256 | 模型校验值，置空可跳过校验 |
+| `FRIGATE_AUDIO_MODEL_SKIP_DOWNLOAD=1` | 未设置 | 禁止联网下载，模型缺失时报错中止 |
+| `FRIGATE_AUDIO_MODEL_SKIP=1` | 未设置 | 显式跳过准备；不挂载 `/cpu_audio_model.tflite` 并打印警告 |
+
+手动验证模型：
+
+```bash
+./.devrun/prepare-audio-model.sh
+./.devrun/prepare-audio-model.sh --verify-only
+sha256sum .devrun/models/cpu_audio_model.tflite
+
+# 离线验证准备脚本（已有模型校验、缺失提示、损坏、本地安装与 tar.gz 解压）
+bash .devrun/test-prepare-audio-model.sh
+
+# 检查 dev harness 脚本语法（不会重建 /tmp/frigate-root）
+for script in .devrun/prepare-audio-model.sh .devrun/test-prepare-audio-model.sh .devrun/up.sh .devrun/inner.sh; do
+  bash -n "$script"
+done
+```
+
+离线环境可先在可联网机器下载 Kaggle YamNet 压缩包并解压出 `1.tflite`，放到
+`FRIGATE_AUDIO_MODEL_PATH`（默认 `.devrun/models/cpu_audio_model.tflite`）后启动；
+模型缺失时日志会看到 `Audio processor started` / `Audio maintainer started` 以及不再出现
+`Could not open '/cpu_audio_model.tflite'`。音频事件检测与实时转录的配置说明见
+[音频检测文档](../docs/docs/configuration/audio_detectors.md)。
+
 ## 日志
 
 | 文件 | 内容 |

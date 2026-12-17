@@ -176,5 +176,19 @@
   },
   "model": {
     "select": "Select chat model"
-  }
+  },
+  "media_attachment_download": "Download attachment",
+  "media_attachment_image_alt": "{{name}} preview",
+  "media_attachment_open": "Open image preview for {{name}}",
+  "media_attachment_video_label": "Video attachment {{name}}",
+  "media_upload_button": "Add images or videos",
+  "media_attachment_uploading": "Uploading {{progress}}%",
+  "media_attachment_retry": "Retry",
+  "media_attachment_kind_image": "Image",
+  "media_attachment_kind_video": "Video",
+  "media_error_too_many": "You can attach up to {{count}} files.",
+  "media_error_type": "Unsupported file type: {{name}}",
+  "media_error_size_image": "Images must be 20 MiB or smaller: {{name}}",
+  "media_error_size_video": "Videos must be 300 MiB or smaller: {{name}}",
+  "media_error_upload": "Attachment upload failed: {{name}}"
 }

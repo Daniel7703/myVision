@@ -2057,7 +2057,7 @@
   "review": {
     "imageSource": {
       "recordings": "Inspelningar",
-      "previews": "Förhandsvisningar"
+      "preview": "Förhandsvisningar"
     },
     "frameMode": {
       "frames": "Bildrutor",

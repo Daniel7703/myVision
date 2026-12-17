@@ -606,7 +606,7 @@ class TestLocalCameraApi(BaseTestHttp):
         data = self._config()
         assert data["cameras"]["desk"]["detect"]["width"] == 640
         assert data["cameras"]["desk"]["detect"]["height"] == 480
-        assert data["cameras"]["desk"]["detect"]["fps"] == 10
+        assert data["cameras"]["desk"]["detect"]["fps"] == 5
         stream = data["go2rtc"]["streams"]["desk"]
         assert "-i /dev/video0" in stream
         assert "-input_format mjpeg" in stream

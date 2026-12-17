@@ -21,7 +21,7 @@ from frigate.const import (
     STREAM_TYPE_MAIN,
     STREAM_TYPE_SUB,
 )
-from frigate.models import Previews, Recordings, ReviewSegment, UserReviewStatus
+from frigate.models import Event, Previews, Recordings, ReviewSegment, UserReviewStatus
 from frigate.util.builtin import clear_and_unlink
 from frigate.util.media import remove_empty_directories
 
@@ -49,6 +49,25 @@ def _filter_reviews_for_pass(
         if r.end_time is None
         or (r.end_time >= (alert_cutoff if r.severity == "alert" else detection_cutoff))
     ]
+
+
+def _overlaps_audio_event(
+    audio_events: list[Any],
+    start_time: float,
+    end_time: float,
+    start_index: int,
+) -> tuple[bool, int]:
+    """Check sorted audio events for overlap and advance past ended events."""
+    idx = start_index
+    while idx < len(audio_events):
+        event = audio_events[idx]
+        if event.end_time is not None and event.end_time < start_time:
+            idx += 1
+            continue
+        if event.start_time > end_time:
+            break
+        return True, idx
+    return False, idx
 
 
 class RecordingCleanup(threading.Thread):
@@ -150,6 +169,7 @@ class RecordingCleanup(threading.Thread):
         detections_retain_mode: RetainModeEnum,
         config: CameraConfig,
         reviews: list[Any],
+        audio_events: list[Any] | None = None,
     ) -> tuple[set[Path], list[tuple[float, float]]]:
         """Delete recordings for one stream of an existing camera based on retention config.
 
@@ -195,6 +215,8 @@ class RecordingCleanup(threading.Thread):
         # loop over recordings and see if they overlap with any non-expired reviews
         # TODO: expire segments based on segment stats according to config
         review_start = 0
+        audio_event_start = 0
+        audio_events = audio_events or []
         deleted_recordings = set()
         kept_recordings: list[tuple[float, float]] = []
         for recording in recordings:
@@ -235,8 +257,16 @@ class RecordingCleanup(threading.Thread):
                 elif not modes:
                     review_start = idx
 
-            # Delete recordings unless an overlapping review's retention mode keeps them
-            if not any(
+            audio_event_overlap, audio_event_start = _overlaps_audio_event(
+                audio_events,
+                recording.start_time,
+                recording.end_time,
+                audio_event_start,
+            )
+
+            # Delete recordings unless an overlapping review's retention mode
+            # keeps them or an enabled audio event retention policy covers them
+            if not audio_event_overlap and not any(
                 mode == RetainModeEnum.all
                 or (
                     mode == RetainModeEnum.motion
@@ -355,7 +385,9 @@ class RecordingCleanup(threading.Thread):
 
         # Handle deleted cameras
         expire_days = max(
-            self.config.record.continuous.days, self.config.record.motion.days
+            self.config.record.continuous.days,
+            self.config.record.motion.days,
+            self.config.record.effective_audio_event_days,
         )
         expire_before = (
             datetime.datetime.now() - datetime.timedelta(days=expire_days)
@@ -461,6 +493,23 @@ class RecordingCleanup(threading.Thread):
                 .namedtuples()
             )
 
+            audio_events: list[Any] = []
+            if config.record.audio_events.enabled is True:
+                audio_expire_date = (
+                    now - datetime.timedelta(days=config.record.audio_events.days)
+                ).timestamp()
+                audio_events = list(
+                    Event.select(Event.start_time, Event.end_time)
+                    .where(
+                        Event.camera == camera,
+                        Event.data["type"] == "audio",
+                        (Event.end_time == None)
+                        | (Event.end_time >= audio_expire_date),
+                    )
+                    .order_by(Event.start_time)
+                    .namedtuples()
+                )
+
             main_dirs, main_kept = self.expire_existing_camera_recordings(
                 STREAM_TYPE_MAIN,
                 continuous_expire_date,
@@ -474,6 +523,7 @@ class RecordingCleanup(threading.Thread):
                     config.record.alerts.retain.days,
                     config.record.detections.retain.days,
                 ),
+                audio_events,
             )
             maybe_empty_dirs |= main_dirs
 
@@ -492,6 +542,7 @@ class RecordingCleanup(threading.Thread):
                     config.record.sub.alerts.days,
                     config.record.sub.detections.days,
                 ),
+                audio_events,
             )
             maybe_empty_dirs |= sub_dirs
 

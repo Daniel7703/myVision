@@ -2,12 +2,18 @@
 
 import unittest
 from copy import deepcopy
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from pydantic import ValidationError
+from ruamel.yaml import YAML
 
 from frigate.config import FrigateConfig
-from frigate.config.camera.genai import GenAIConfig, GenAIRoleEnum
+from frigate.config.camera.genai import (
+    GenAIConfig,
+    GenAIRoleEnum,
+    GenAITranscriptionProtocolEnum,
+)
 from frigate.config.classification import AudioTranscriptionModelEnum
 from frigate.const import UPDATE_EVENT_DESCRIPTION
 from frigate.data_processing.post.audio_transcription import (
@@ -169,6 +175,56 @@ class TestAudioTranscriptionGenAIConfig(unittest.TestCase):
 
         self.assertIn("does not support audio input", str(ctx.exception))
 
+    def test_transcription_protocol_and_endpoint_config(self):
+        genai = GenAIConfig(
+            provider="openai",
+            model="qwen-audio-3.0-asr-flash",
+            roles=["transcribe"],
+            transcription_protocol="dashscope_multimodal",
+            transcription_endpoint="https://gateway.example.com/asr",
+        )
+
+        self.assertEqual(
+            genai.transcription_protocol,
+            GenAITranscriptionProtocolEnum.dashscope_multimodal,
+        )
+        self.assertEqual(
+            genai.transcription_endpoint, "https://gateway.example.com/asr"
+        )
+
+    def test_transcription_protocol_defaults_to_auto(self):
+        genai = GenAIConfig(provider="openai", model="gpt-4o-transcribe")
+        self.assertEqual(
+            genai.transcription_protocol,
+            GenAITranscriptionProtocolEnum.auto,
+        )
+        self.assertIsNone(genai.transcription_endpoint)
+
+    def test_invalid_transcription_protocol_rejected(self):
+        with self.assertRaises(ValidationError):
+            GenAIConfig(
+                provider="openai",
+                model="gpt-4o-transcribe",
+                transcription_protocol="unsupported",
+            )
+
+    def test_example_config_and_docs_parse_transcription_protocol(self):
+        root = Path(__file__).resolve().parents[2]
+        yaml = YAML(typ="safe")
+        with open(root / "config/config.example.yml", encoding="utf-8") as handle:
+            example = yaml.load(handle)
+        genai = GenAIConfig(**example["genai"]["bailian"])
+        self.assertEqual(
+            genai.transcription_protocol,
+            GenAITranscriptionProtocolEnum.dashscope_multimodal,
+        )
+
+        docs = (root / "docs/docs/configuration/audio_detectors.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("transcription_protocol: dashscope_multimodal", docs)
+        self.assertIn("transcription_endpoint", docs)
+
 
 class TestAudioTranscriptionPostProcessorGenAI(unittest.TestCase):
     """The recorded-speech path must reach the provider and skip the local model."""
@@ -278,6 +334,24 @@ class TestAudioTranscriptionPostProcessorGenAI(unittest.TestCase):
             return_value=b"RIFF....WAVE",
         ):
             self._process()
+
+    def test_client_exception_keeps_processor_running(self):
+        self.client.transcribe.side_effect = RuntimeError("provider unavailable")
+
+        with (
+            patch(
+                "frigate.data_processing.post.audio_transcription.get_audio_from_recording",
+                return_value=b"RIFF....WAVE",
+            ),
+            self.assertLogs(
+                "frigate.data_processing.post.audio_transcription", level="WARNING"
+            ) as logs,
+        ):
+            self._process()
+
+        topics = [call.args[0] for call in self.requestor.send_data.call_args_list]
+        self.assertNotIn(UPDATE_EVENT_DESCRIPTION, topics)
+        self.assertIn("RuntimeError", "\n".join(logs.output))
 
         self.requestor.send_data.assert_not_called()
 

@@ -176,5 +176,19 @@
       "ready": "已就绪",
       "failed": "失败"
     }
-  }
+  },
+  "media_attachment_download": "下载附件",
+  "media_attachment_image_alt": "{{name}} 预览",
+  "media_attachment_open": "打开图片预览：{{name}}",
+  "media_attachment_video_label": "视频附件 {{name}}",
+  "media_upload_button": "添加图片或视频",
+  "media_attachment_uploading": "上传中 {{progress}}%",
+  "media_attachment_retry": "重试",
+  "media_attachment_kind_image": "图片",
+  "media_attachment_kind_video": "视频",
+  "media_error_too_many": "最多可添加 {{count}} 个附件。",
+  "media_error_type": "不支持的文件类型：{{name}}",
+  "media_error_size_image": "图片不能超过 20 MiB：{{name}}",
+  "media_error_size_video": "视频不能超过 300 MiB：{{name}}",
+  "media_error_upload": "附件上传失败：{{name}}"
 }

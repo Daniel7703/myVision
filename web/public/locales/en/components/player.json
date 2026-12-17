@@ -58,5 +58,11 @@
       "submitFrigatePlusFailed": "Failed to submit frame to myVision+",
       "playRecordingsFailed": "Failed to play recordings (error {{code}}): {{message}}"
     }
+  },
+  "audio": {
+    "autoplayBlocked": "Playback started muted because the browser blocked sound.",
+    "enableSound": "Enable sound",
+    "mute": "Mute",
+    "unmute": "Unmute"
   }
 }

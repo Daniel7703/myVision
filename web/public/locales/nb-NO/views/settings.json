@@ -1882,7 +1882,7 @@
   "review": {
     "imageSource": {
       "recordings": "Opptak",
-      "previews": "Forhåndsvisninger"
+      "preview": "Forhåndsvisninger"
     }
   },
   "logger": {

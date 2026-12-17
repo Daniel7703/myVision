@@ -198,6 +198,22 @@ class TestShippedSkills(unittest.TestCase):
         self.assertIn("tune", front_matter["description"].lower())
         self.assertIn("apply_camera_trial", skill.path.read_text(encoding="utf-8"))
 
+    def test_video_analysis_skill_is_discoverable_and_valid(self) -> None:
+        root = SkillRoot(builtin_skills_dir(), "builtin")
+        found = discover_skills((root,), enabled=["video-analysis"])
+
+        self.assertEqual(found.problems, [])
+        self.assertEqual(found.names(), ["video-analysis"])
+
+        skill = found.skills[0]
+        front_matter = parse_front_matter(skill.path.read_text(encoding="utf-8"))
+        self.assertEqual(front_matter["name"], "video-analysis")
+        self.assertIn("video", front_matter["description"].lower())
+        body = skill.path.read_text(encoding="utf-8")
+        self.assertIn("get_video_attachment_frames", body)
+        self.assertIn("8 frames per minute", body)
+        self.assertIn("120", body)
+
     def test_the_user_root_comes_first_and_is_dedicated(self) -> None:
         roots = default_roots()
 

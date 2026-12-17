@@ -1812,7 +1812,7 @@
   "review": {
     "imageSource": {
       "recordings": "録画",
-      "previews": "プレビュー"
+      "preview": "プレビュー"
     }
   },
   "logger": {

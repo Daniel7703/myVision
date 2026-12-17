@@ -10,6 +10,11 @@ NR=/tmp/frigate-root
 
 if [[ "${FRIGATE_IN_NS:-}" != "1" ]]; then
   mkdir -p "$P/config" "$P/debug" "$P/web/dist" "$P/.devrun/logs" "$P/.devrun/models" "$P/.devrun/bin"
+  AUDIO_MODEL_PATH="${FRIGATE_AUDIO_MODEL_PATH:-$P/.devrun/models/cpu_audio_model.tflite}"
+  if ! FRIGATE_AUDIO_MODEL_PATH="$AUDIO_MODEL_PATH" "$P/.devrun/prepare-audio-model.sh"; then
+    echo "[devrun] 音频模型准备失败，已中止启动；可查看上方错误或使用 FRIGATE_AUDIO_MODEL_SKIP=1 显式跳过" >&2
+    exit 1
+  fi
   FRIGATE_IN_NS=1 exec unshare -rm --map-root-user --fork --pid -- bash "${BASH_SOURCE[0]}" "$@"
 fi
 
@@ -83,6 +88,15 @@ mount --bind "$P" "$NR/opt/frigate"
 if [ -f "$P/.devrun/models/cpu_model.tflite" ]; then
   : > "$NR/cpu_model.tflite"
   mount --bind "$P/.devrun/models/cpu_model.tflite" "$NR/cpu_model.tflite"
+fi
+
+# 音频事件检测模型（默认路径 /cpu_audio_model.tflite）
+AUDIO_MODEL_PATH="${FRIGATE_AUDIO_MODEL_PATH:-$P/.devrun/models/cpu_audio_model.tflite}"
+if FRIGATE_AUDIO_MODEL_PATH="$AUDIO_MODEL_PATH" "$P/.devrun/prepare-audio-model.sh" --verify-only; then
+  : > "$NR/cpu_audio_model.tflite"
+  mount --bind "$AUDIO_MODEL_PATH" "$NR/cpu_audio_model.tflite"
+else
+  echo "[devrun] 警告：未找到有效的音频模型（$AUDIO_MODEL_PATH），不会挂载 /cpu_audio_model.tflite；音频事件检测不可用" >&2
 fi
 
 # sqlite-vec 扩展：SqliteVecQueueDatabase 只从 /usr/local/lib/vec0 加载，
