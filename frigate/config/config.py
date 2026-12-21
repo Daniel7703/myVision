@@ -26,6 +26,7 @@ from frigate.const import MODEL_CACHE_DIR, REGEX_JSON
 from frigate.detectors import ModelConfig
 from frigate.detectors.detector_config import DEFAULT_SCENE
 from frigate.detectors.device import DeviceParseError, DeviceSpec, parse_device
+from frigate.notification_channels.errors import ChannelConfigError
 from frigate.plus import PlusApi
 from frigate.util.builtin import (
     deep_merge,
@@ -53,6 +54,7 @@ from frigate.util.services import auto_detect_hwaccel
 
 from .auth import AuthConfig
 from .base import FrigateBaseModel
+from .brand_camera import BrandCamerasConfig, sanitize_brand_camera_input
 from .camera import CameraConfig, CameraLiveConfig
 from .camera.audio import AudioConfig, AudioFilterConfig
 from .camera.birdseye import BirdseyeConfig
@@ -79,9 +81,31 @@ from .classification import (
     SemanticSearchModelEnum,
 )
 from .database import DatabaseConfig
+from .detection_finetune import DetectionFinetuneConfig
+from .detection_governance import (
+    DetectGovernanceConfig,
+    DetectionGovernanceResolution,
+    describe_cap_override_violation,
+    describe_fps_cap_violation,
+    resolve_effective_detection_fps,
+)
+from .detector_optimization import DetectorOptimizationConfig
+from .frame_privacy import (
+    FramePrivacyConfig,
+    FramePrivacyConfigError,
+    RegionModeEnum,
+    region_category_availability,
+    resolve_frame_privacy,
+)
 from .logger import LoggerConfig
+from .model_auto_start import ModelAutoStart, ModelAutoStartEnum
 from .mqtt import MqttConfig
 from .network import NetworkingConfig
+from .notification_channels import (
+    NotificationChannelsConfig,
+    sanitize_config_input,
+    validate_notification_channels,
+)
 from .phone_camera import PhoneCameraConfig
 from .profile import ProfileDefinitionConfig
 from .proxy import ProxyConfig
@@ -526,6 +550,37 @@ def verify_objects_track(
             camera_config.objects.filters.pop(label, None)
 
 
+def verify_frame_privacy_regions(camera_config: CameraConfig) -> None:
+    """Warn when the region mode of a camera can never produce a region.
+
+    A region comes from a label the camera tracks, because the detector drops
+    every other label. A camera whose region labels are all untracked falls
+    back on every frame, which looks exactly like the whole frame mode.
+
+    Args:
+        camera_config: The camera to check
+    """
+    settings = camera_config.get_frame_privacy()
+
+    if settings.region_mode != RegionModeEnum.detections:
+        return
+
+    _, unavailable = region_category_availability(
+        settings.region_categories, camera_config.objects.track
+    )
+
+    if len(unavailable) < len(set(settings.region_categories)):
+        return
+
+    logger.warning(
+        "%s uses detection regions, but none of its region labels (%s) is tracked, "
+        "so every frame falls back to %s",
+        camera_config.name,
+        ", ".join(settings.region_categories) or "none configured",
+        settings.no_region_fallback.value,
+    )
+
+
 def verify_lpr_and_face(
     frigate_config: FrigateConfig, camera_config: CameraConfig
 ) -> ValueError | None:
@@ -574,6 +629,11 @@ class FrigateConfig(FrigateBaseModel):
         title="Authentication",
         description="Authentication and session-related settings including cookie and rate limit options.",
     )
+    brand_cameras: BrandCamerasConfig = Field(
+        default_factory=BrandCamerasConfig,
+        title="Brand cameras",
+        description="Accounts of supported brand camera providers, keyed by account identifier. Each account names a registered provider and carries the credential fields that provider declares. Saved credentials are redacted when the configuration is read.",
+    )
     database: DatabaseConfig = Field(
         default_factory=DatabaseConfig,
         title="Database",
@@ -592,6 +652,16 @@ class FrigateConfig(FrigateBaseModel):
         default_factory=NotificationConfig,
         title="Notifications",
         description="Settings to enable and control notifications for all cameras; can be overridden per-camera.",
+    )
+    notification_channels: NotificationChannelsConfig = Field(
+        default_factory=NotificationChannelsConfig,
+        title="Notification channels",
+        description="Channel instances that notifications can be routed to, such as Telegram, Discord or a signed webhook, and the default routing rules by event type.",
+    )
+    frame_privacy: FramePrivacyConfig = Field(
+        default_factory=FramePrivacyConfig,
+        title="Frame privacy",
+        description="Default privacy transform for the output surfaces of every camera; a camera can override it. Detection input and recordings stay untouched unless an extension switch is turned on.",
     )
     networking: NetworkingConfig = Field(
         default_factory=NetworkingConfig,
@@ -629,6 +699,21 @@ class FrigateConfig(FrigateBaseModel):
         default_factory=_default_models,
         title="Detection models",
         description="Object detection models and the hardware each one runs on. Cameras pick a model by matching their detect.scene against a model's scene, falling back to the 'default' model.",
+    )
+    detector_optimization: DetectorOptimizationConfig = Field(
+        default_factory=DetectorOptimizationConfig,
+        title="Detector optimization",
+        description="Settings for adapting detection models to the hardware each detector runs on.",
+    )
+    model_auto_start: ModelAutoStart = Field(
+        default=ModelAutoStartEnum.restore,
+        title="Detection model auto-start policy",
+        description="How detection models are started when myVision starts. 'restore' starts every model an administrator did not stop and keeps stopped models stopped. 'never' starts every model stopped and pauses object detection on the cameras using it until an administrator starts the model. A model an administrator stopped is never started automatically. A change takes effect after a restart.",
+    )
+    detection_finetune: DetectionFinetuneConfig = Field(
+        default_factory=DetectionFinetuneConfig,
+        title="Detection fine-tuning",
+        description="Quotas and resource caps for the detection dataset storage and for fine-tune training jobs.",
     )
 
     # GenAI config (named provider configs: name -> GenAIConfig)
@@ -1023,6 +1108,102 @@ class FrigateConfig(FrigateBaseModel):
 
         return model
 
+    def _resolve_detection_governance(self) -> dict[str, DetectionGovernanceResolution]:
+        """Resolve the effective detect fps, tier and cap for every camera.
+
+        The resolution runs before any camera config is built or mutated, so a
+        rejected configuration leaves the existing config untouched. A camera
+        profile is validated the same way, because it overrides the detect
+        section of its camera at runtime.
+
+        Returns:
+            The resolved governance state for every camera, keyed by camera name
+
+        Raises:
+            ValueError: If a camera or camera profile breaks the hard cap
+        """
+        global_governance = self.detect.governance
+        global_detect = self.detect.model_dump(exclude_unset=True)
+        default_fps = DetectConfig.model_fields["fps"].default
+        resolutions: dict[str, DetectionGovernanceResolution] = {}
+        violations: list[str] = []
+
+        for name, camera in self.cameras.items():
+            merged_detect = deep_merge(
+                camera.detect.model_dump(exclude_unset=True), global_detect
+            )
+            governance = DetectGovernanceConfig.model_validate(
+                merged_detect.get("governance", {})
+            )
+            subject = f"Camera '{name}'"
+
+            if governance.max_fps > global_governance.max_fps:
+                violations.append(
+                    describe_cap_override_violation(
+                        subject, governance.max_fps, global_governance.max_fps
+                    )
+                )
+                continue
+
+            resolution = resolve_effective_detection_fps(
+                merged_detect.get("fps", default_fps), governance
+            )
+            resolutions[name] = resolution
+
+            violation = describe_fps_cap_violation(subject, resolution)
+
+            if violation is not None:
+                violations.append(violation)
+
+            for profile_name, profile in camera.profiles.items():
+                profile_detect = profile.detect
+
+                if profile_detect is None:
+                    continue
+
+                profile_subject = f"{subject} profile '{profile_name}'"
+                profile_governance = governance.model_copy(
+                    update=profile_detect.governance.model_dump(exclude_unset=True)
+                )
+
+                if profile_governance.max_fps > global_governance.max_fps:
+                    violations.append(
+                        describe_cap_override_violation(
+                            profile_subject,
+                            profile_governance.max_fps,
+                            global_governance.max_fps,
+                        )
+                    )
+                    continue
+
+                profile_fps = (
+                    profile_detect.fps
+                    if "fps" in profile_detect.model_fields_set
+                    else resolution.fps
+                )
+                profile_violation = describe_fps_cap_violation(
+                    profile_subject,
+                    resolve_effective_detection_fps(profile_fps, profile_governance),
+                )
+
+                if profile_violation is not None:
+                    violations.append(profile_violation)
+
+        if violations:
+            raise ValueError(
+                "Detection governance rejected the configuration: "
+                + "; ".join(violations)
+                + ". Lower the detect fps or raise detect.governance.max_fps, values are never clamped silently."
+            )
+
+        return resolutions
+
+    @model_validator(mode="before")
+    @classmethod
+    def sanitize_channel_credentials(cls, data: Any) -> Any:
+        """Keep channel and brand account credential values out of validation error payloads."""
+        return sanitize_brand_camera_input(sanitize_config_input(data))
+
     @model_validator(mode="after")
     def post_validation(self, info: ValidationInfo) -> Self:
         # Load plus api from context, if possible.
@@ -1124,10 +1305,23 @@ class FrigateConfig(FrigateBaseModel):
                 "notifications": ...,
                 "detect": ...,
                 "ffmpeg": ...,
+                "frame_privacy": ...,
                 "timestamp_style": ...,
             },
             exclude_unset=True,
         )
+
+        # Frame privacy is resolved from the sections before the merge so that
+        # the status can show whether a value came from the camera, from the
+        # global default or from the built-in default.
+        global_frame_privacy = self.frame_privacy.model_dump(exclude_unset=True)
+
+        try:
+            resolve_frame_privacy(None, None, global_frame_privacy)
+        except FramePrivacyConfigError as err:
+            raise ValueError("; ".join(err.problems)) from None
+
+        governance_resolutions = self._resolve_detection_governance()
 
         self._camera_models = {}
 
@@ -1153,6 +1347,7 @@ class FrigateConfig(FrigateBaseModel):
                     }
 
             camera_raw_config = camera.model_dump(exclude_unset=True)
+            camera_frame_privacy = camera_raw_config.get("frame_privacy")
 
             # A camera that selects an activity context template should not
             # inherit a custom prompt defined globally, because the custom
@@ -1186,6 +1381,19 @@ class FrigateConfig(FrigateBaseModel):
             camera_config: CameraConfig = CameraConfig.model_validate(
                 {"name": name, **merged_config}
             )
+
+            try:
+                camera_config._frame_privacy_settings = resolve_frame_privacy(
+                    name, camera_frame_privacy, global_frame_privacy
+                )
+            except FramePrivacyConfigError as err:
+                # a camera's section is rejected as a whole, so a partly valid
+                # section never takes effect
+                raise ValueError("; ".join(err.problems)) from None
+
+            # a selected tier replaces the configured detect fps, so every
+            # consumer of detect.fps reads the resolved effective value
+            camera_config.detect.fps = governance_resolutions[name].fps
 
             camera_model = self._resolve_camera_model(name, camera_config.detect.scene)
             self._camera_models[name] = camera_model
@@ -1421,6 +1629,7 @@ class FrigateConfig(FrigateBaseModel):
             verify_autotrack_zones(camera_config)
             verify_motion_and_detect(camera_config)
             verify_objects_track(camera_config, camera_model.merged_labelmap.values())
+            verify_frame_privacy_regions(camera_config)
             verify_lpr_and_face(self, camera_config)
 
         # Validate camera profiles reference top-level profile definitions
@@ -1527,6 +1736,19 @@ class FrigateConfig(FrigateBaseModel):
                 logger.warning(
                     f"Role '{role}' references non-existent cameras: {invalid_cameras}. "
                 )
+
+        # validate notification channels and routes against the kind registry
+        try:
+            validate_notification_channels(
+                self.notification_channels,
+                {
+                    name: camera.notification_routes
+                    for name, camera in self.cameras.items()
+                },
+            )
+        except ChannelConfigError as err:
+            # the sanitized error never echoes a credential value
+            raise err.as_validation_error() from None
 
         return self
 

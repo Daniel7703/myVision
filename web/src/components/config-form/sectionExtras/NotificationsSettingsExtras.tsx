@@ -33,6 +33,7 @@ import {
   useNotifications,
   useNotificationSuspend,
   useNotificationTest,
+  useNotificationTestResult,
 } from "@/api/ws";
 import {
   DropdownMenu,
@@ -116,6 +117,75 @@ export default function NotificationsSettingsExtras({
   }, [config]);
 
   const { send: sendTestNotification } = useNotificationTest();
+  const { payload: testResult } = useNotificationTestResult();
+  const testPendingRef = useRef(false);
+
+  // A test sends a browser push and the text "Test notification" to every
+  // channel the notification_test route rules select, so the toast says what
+  // was requested and where it should appear.
+  const testChannelNames = useMemo(() => {
+    const channels = (
+      config as
+        | (FrigateConfig & {
+            notification_channels?: {
+              channels?: Record<string, unknown>;
+              routes?: { notification_test?: { channel: string }[] };
+            };
+          })
+        | undefined
+    )?.notification_channels;
+    const configured = Object.keys(channels?.channels ?? {});
+    const routed = (channels?.routes?.notification_test ?? [])
+      .map((rule) => rule.channel)
+      .filter((name) => configured.includes(name));
+
+    return { configured, routed };
+  }, [config]);
+
+  const handleTestNotification = useCallback(() => {
+    testPendingRef.current = true;
+    sendTestNotification("notification_test");
+
+    if (testChannelNames.routed.length > 0) {
+      toast.info(
+        t("notification.testRequestedWithChannels", {
+          channels: testChannelNames.routed.join(", "),
+        }),
+      );
+    } else if (testChannelNames.configured.length > 0) {
+      toast.info(t("notification.testRequestedNoRoute"));
+    } else {
+      toast.info(t("notification.testRequestedNoChannels"));
+    }
+  }, [sendTestNotification, t, testChannelNames]);
+
+  useEffect(() => {
+    if (!testPendingRef.current || !testResult) {
+      return;
+    }
+
+    if (testResult.status === "queued") {
+      return;
+    }
+
+    testPendingRef.current = false;
+
+    if (testResult.status === "sent") {
+      toast.success(
+        t("notification.testPushSent", { devices: testResult.devices }),
+      );
+    } else if (testResult.status === "failed") {
+      toast.error(
+        t("notification.testPushFailed", {
+          error: testResult.error ?? t("notification.testPushUnknownError"),
+        }),
+      );
+    } else if (testResult.status === "no_devices") {
+      toast.warning(t("notification.testPushNoDevices"));
+    } else if (testResult.status === "not_configured") {
+      toast.warning(t("notification.testPushNotConfigured"));
+    }
+  }, [t, testResult]);
 
   // notification state
   const [registration, setRegistration] =
@@ -694,7 +764,7 @@ export default function NotificationsSettingsExtras({
                   <Button
                     className="w-full md:w-auto"
                     aria-label={t("notification.sendTestNotification")}
-                    onClick={() => sendTestNotification("notification_test")}
+                    onClick={handleTestNotification}
                   >
                     {t("notification.sendTestNotification")}
                   </Button>

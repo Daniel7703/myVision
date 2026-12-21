@@ -154,6 +154,32 @@ def redact_credential(obj: dict[str, Any], key: str) -> None:
         obj.pop(key, None)
 
 
+def redact_brand_camera_credentials(config: dict[str, Any]) -> None:
+    """Redact every saved brand account credential of a /config response.
+
+    A brand account names a registered provider, and every field that provider
+    declares is a credential. An account naming an unregistered provider has no
+    declarations, so every value except the provider name is redacted: a
+    configuration that failed validation must not leak a secret through the API.
+    """
+    from frigate.brand_camera.registry import credential_field_names
+
+    accounts = (config.get("brand_cameras") or {}).get("accounts")
+
+    if not isinstance(accounts, dict):
+        return
+
+    for account in accounts.values():
+        if not isinstance(account, dict):
+            continue
+
+        declared = credential_field_names(account.get("provider"))
+        keys = declared or tuple(key for key in account if key != "provider")
+
+        for key in keys:
+            redact_credential(account, key)
+
+
 LISTEN_HOSTNAME = re.compile(
     r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
     r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*"

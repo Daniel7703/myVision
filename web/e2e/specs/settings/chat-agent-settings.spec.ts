@@ -381,6 +381,194 @@ test.describe("assistant agent settings @medium", () => {
     ).toBeVisible();
   });
 
+  const TYPED_SKILLS = {
+    skills: [
+      {
+        name: "clip-notes",
+        description: "Summarize a clip.",
+        source: "user",
+        kind: "process",
+        registry: {
+          source: "user",
+          status: "unavailable",
+          status_reason: "The executable skill runtime is not enabled.",
+          version: "1.0.0",
+          capabilities: ["file_inputs"],
+          platform_hints: ["linux"],
+          dependency_hints: ["ffmpeg"],
+          unlockable_ui_items: ["clip-panel"],
+        },
+        parameters: [
+          {
+            name: "detail",
+            type: "string",
+            required: true,
+            description: "How much detail to write.",
+            default: "brief",
+            choices: ["brief", "full"],
+            minimum: null,
+            maximum: null,
+            min_length: null,
+            max_length: null,
+            items: null,
+          },
+          {
+            name: "threshold",
+            type: "integer",
+            required: false,
+            description: "",
+            default: 5,
+            choices: null,
+            minimum: 1,
+            maximum: 60,
+            min_length: null,
+            max_length: null,
+            items: null,
+          },
+          {
+            name: "verbose",
+            type: "boolean",
+            required: false,
+            description: "",
+            default: false,
+            choices: null,
+            minimum: null,
+            maximum: null,
+            min_length: null,
+            max_length: null,
+            items: null,
+          },
+          {
+            name: "labels",
+            type: "array",
+            required: false,
+            description: "",
+            default: null,
+            choices: null,
+            minimum: null,
+            maximum: null,
+            min_length: null,
+            max_length: 2,
+            items: "string",
+          },
+          {
+            name: "mapping",
+            type: "object",
+            required: false,
+            description: "",
+            default: null,
+            choices: null,
+            minimum: null,
+            maximum: null,
+            min_length: null,
+            max_length: null,
+            items: null,
+          },
+        ],
+      },
+      {
+        name: "camera-status",
+        description: "Report camera status.",
+        source: "builtin",
+      },
+    ],
+    problems: [],
+  };
+
+  test("renders typed parameter fields and read-only registry information", async ({
+    frigateApp,
+  }) => {
+    await installRoutes(frigateApp.page, { skills: TYPED_SKILLS });
+    await frigateApp.goto(SETTINGS_URL);
+
+    const view = frigateApp.page.getByTestId("chat-agent-settings");
+
+    // Every declared type renders a field of its own type.
+    await expect(view.getByRole("combobox", { name: /detail/ })).toBeVisible();
+    await expect(
+      view.getByRole("spinbutton", { name: /threshold/ }),
+    ).toBeVisible();
+    await expect(view.getByRole("switch", { name: /verbose/ })).toBeVisible();
+    await expect(view.getByRole("textbox", { name: /labels/ })).toBeVisible();
+    await expect(view.getByRole("textbox", { name: /mapping/ })).toBeVisible();
+
+    // The declaration itself is shown next to the field.
+    await expect(view.getByText("Whole number")).toBeVisible();
+    await expect(view.getByText("Default: 5")).toBeVisible();
+    await expect(view.getByText("Range: 1 to 60")).toBeVisible();
+    await expect(view.getByText("Item type: string")).toBeVisible();
+
+    // The registry information is shown and cannot be edited.
+    await expect(view.getByText("1.0.0")).toBeVisible();
+    await expect(view.getByText("file_inputs")).toBeVisible();
+    await expect(view.getByText("linux")).toBeVisible();
+    await expect(view.getByText("ffmpeg")).toBeVisible();
+    await expect(view.getByText("clip-panel")).toBeVisible();
+    await expect(
+      view.getByText("The executable skill runtime is not enabled."),
+    ).toBeVisible();
+    await expect(
+      view.getByText(
+        "Shown for reference. The registry information comes from the skill manifest and cannot be changed here.",
+      ),
+    ).toBeVisible();
+    await expect(view.getByRole("textbox", { name: /version/i })).toHaveCount(
+      0,
+    );
+    await expect(view.getByRole("combobox", { name: /version/i })).toHaveCount(
+      0,
+    );
+    await expect(
+      view.getByRole("switch", { name: /capabilities/i }),
+    ).toHaveCount(0);
+
+    // A skill that declares nothing shows neither parameters nor a registry.
+    await expect(view.getByText("Parameters", { exact: true })).toHaveCount(1);
+    await expect(view.getByText("Registry", { exact: true })).toHaveCount(1);
+  });
+
+  test("rejects an illegal parameter value with a readable error", async ({
+    frigateApp,
+  }) => {
+    let requests = 0;
+    let body: unknown = null;
+
+    await installRoutes(frigateApp.page, { skills: TYPED_SKILLS });
+    await frigateApp.page.route(
+      "**/api/chat/skills/clip-notes/parameters",
+      (route) => {
+        requests += 1;
+        body = route.request().postDataJSON();
+        return route.fulfill({
+          status: 400,
+          json: {
+            success: false,
+            message: "The parameter threshold must be at most 60",
+          },
+        });
+      },
+    );
+    await frigateApp.goto(SETTINGS_URL);
+
+    const view = frigateApp.page.getByTestId("chat-agent-settings");
+
+    // A value the field cannot even read is refused before it is sent.
+    await view.getByRole("textbox", { name: /labels/ }).fill("not json");
+    await view.getByRole("button", { name: "Save parameters" }).click();
+    await expect(view.getByText("Enter valid JSON.")).toBeVisible();
+    expect(requests).toBe(0);
+
+    // A value the server refuses is reported with the reason it gave.
+    await view.getByRole("textbox", { name: /labels/ }).fill("");
+    await view.getByRole("spinbutton", { name: /threshold/ }).fill("500");
+    await view.getByRole("button", { name: "Save parameters" }).click();
+    await expect(
+      view.getByText("The parameter threshold must be at most 60"),
+    ).toBeVisible();
+    expect(requests).toBe(1);
+    expect(body).toEqual({ values: { threshold: 500 } });
+  });
+
   test("hides the settings entry from viewers", async ({ frigateApp }) => {
     await frigateApp.page.route("**/profile", (route) =>
       route.fulfill({ json: viewerProfile() }),

@@ -27,6 +27,7 @@ def _make_process(
     detector.stop_event = Mock()
     detector.local_stop_event = Mock()
     detector.ready_event = Mock()
+    detector.optimization_status = None
     detector.state = "running"
     return detector
 

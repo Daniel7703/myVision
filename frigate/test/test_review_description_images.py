@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 
 from frigate.config.camera.review import ImageSourceEnum, ReviewFrameModeEnum
+from frigate.config.frame_privacy import FramePrivacySettings
 from frigate.data_processing.post.review_descriptions import (
     DESCRIPTION_JPEG_QUALITY,
     DESCRIPTION_MAX_IMAGE_HEIGHT,
@@ -25,6 +26,7 @@ class TestReviewDescriptionImages(unittest.TestCase):
         camera_config.detect.height = 480
         camera_config.review.genai.frame_mode = ReviewFrameModeEnum.frames
         camera_config.review.genai.debug_save_thumbnails = False
+        camera_config.get_frame_privacy.return_value = FramePrivacySettings()
 
         processor.config = MagicMock()
         processor.config.cameras = {"cam": camera_config}

@@ -54,6 +54,8 @@
         "detect_high_cpu": "Detection CPU usage is high ({{cpu}}% average)",
         "shm_too_low": "/dev/shm allocation ({{total}} MB) should be increased to at least {{min}} MB",
         "object_processing_behind": "Tracked object processing could not keep up, so camera frames were dropped. Check CPU utilization, and whether CPU limits or pinning on the container or VM are leaving myVision too little CPU",
+        "frame_privacy_degraded": "The {{surface}} output of this camera is not transformed right now ({{component}}): {{reason}}",
+        "frame_privacy_untransformable": "The {{surface}} output of this camera cannot be transformed ({{component}}): {{reason}}",
         "failed_login_one": "Failed login attempt for {{user}}",
         "failed_login_other": "Failed login attempts for {{user}}",
         "update_available": "myVision {{version}} is available",

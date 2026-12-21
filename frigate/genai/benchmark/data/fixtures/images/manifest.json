@@ -1,0 +1,91 @@
+{
+  "method": "Programmatically synthesized with Pillow from fixed drawing coordinates. No camera frame, clip, database row or user data is read, and no random value is used.",
+  "generator": "scripts/generate-genai-benchmark-fixtures.py",
+  "pillow_version": "13.0.0",
+  "fixtures": [
+    {
+      "name": "walkway_person_01.jpg",
+      "sha256": "2140b430b34461eb8c515bb63b8fb9543fdef6ded7a5db166720fa1cfeb346ef",
+      "width": 480,
+      "height": 270,
+      "description": "Abstract figure walking along a fenced path."
+    },
+    {
+      "name": "walkway_person_02.jpg",
+      "sha256": "b12d926d97ae4992a8f2936a44cf5d3847fdf4a893a5d7674e96d4834813b0fd",
+      "width": 480,
+      "height": 270,
+      "description": "The same abstract figure further along the same path."
+    },
+    {
+      "name": "fence_climb_01.jpg",
+      "sha256": "dd88641dcfc1f0d3bada58005f498b8b3d64db7a7d184f60193c157182ee3c08",
+      "width": 480,
+      "height": 270,
+      "description": "Abstract figure reaching up at a fence."
+    },
+    {
+      "name": "fence_climb_02.jpg",
+      "sha256": "09c6f61889d8d7c9733622e4735612ea662f859f2bb540a7a0a4961fef887934",
+      "width": 480,
+      "height": 270,
+      "description": "Abstract figure raised on the same fence."
+    },
+    {
+      "name": "package_doorstep_01.jpg",
+      "sha256": "33ed7f842551b52b7bb601986701087f30918fd2619e7a65517481340cc0ef9f",
+      "width": 480,
+      "height": 270,
+      "description": "A box on a doorstep in front of a door."
+    },
+    {
+      "name": "package_doorstep_02.jpg",
+      "sha256": "cf4f0a35757df25d98884f4836ac23ec7b843e7db6fd0e888745b47fa8c4126e",
+      "width": 480,
+      "height": 270,
+      "description": "The same doorstep with the box gone and a figure walking away."
+    },
+    {
+      "name": "smoke_yard_01.jpg",
+      "sha256": "4463f88e167b9e2fc08b3b369fa49026e67b0b4ea73357271cb6ecbdd264280a",
+      "width": 480,
+      "height": 270,
+      "description": "A gray plume rising behind a structure in a yard."
+    },
+    {
+      "name": "smoke_yard_02.jpg",
+      "sha256": "6b7d20bd41face74c67f35dc04948f3db5de17f0e1e6e20324d1fc623f4439cd",
+      "width": 480,
+      "height": 270,
+      "description": "The same plume, larger."
+    },
+    {
+      "name": "driveway_vehicle_01.jpg",
+      "sha256": "1b68da855286d8f9dda20bbb9f6b9a4ee6341e14ae3e9da2c826ee0bd03a9749",
+      "width": 480,
+      "height": 270,
+      "description": "A vehicle shape at the left of a driveway."
+    },
+    {
+      "name": "driveway_vehicle_02.jpg",
+      "sha256": "bbf5d7d516cf4ef5c6556ccf2ad39c036552c4cdb50a73ec4b7342e3c4729174",
+      "width": 480,
+      "height": 270,
+      "description": "The same vehicle shape at the right of the driveway."
+    },
+    {
+      "name": "night_gate_01.jpg",
+      "sha256": "a90e6317b1df93d8e47f1889a2fd1c07100c7d09a04511f716c2e53d152208f6",
+      "width": 480,
+      "height": 270,
+      "description": "A dark scene with a figure approaching a gate."
+    },
+    {
+      "name": "night_gate_02.jpg",
+      "sha256": "9b2dcd7d428195b3352ee9734e3faab30463b025e22a8259a673148365213c85",
+      "width": 480,
+      "height": 270,
+      "description": "The same dark scene with the figure at the gate."
+    }
+  ]
+}

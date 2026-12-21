@@ -45,16 +45,20 @@ import {
   fetchLocalCameraDevices,
   issueLocalCameraToken,
 } from "@/api/localCamera";
+import { discoverBrandDevices, fetchBrandAccounts } from "@/api/brandCamera";
 import { probeLocalVideo } from "@/api/localVideos";
 import type {
   CameraConnectionDetail,
   CameraConnectionSourceType,
 } from "@/types/cameraConnection";
 import type {
+  BrandAccount,
+  BrandDiscoveredDevice,
   LocalCameraDevice,
   LocalCameraTokenResponse,
   LocalVideoProbeResponse,
 } from "@/types/cameraWizard";
+import { BRAND_SAVED_CREDENTIAL } from "@/types/cameraWizard";
 import type { PhoneCameraPairingResponse } from "@/types/phoneCamera";
 import { cn } from "@/lib/utils";
 
@@ -70,6 +74,17 @@ function sourceTypeLabel(
   sourceType: CameraConnectionSourceType,
 ): string {
   return t(`cameraManagement.connection.sourceTypes.${sourceType}`);
+}
+
+function isBindingDeviceSelectable(
+  device: BrandDiscoveredDevice,
+  camera: string,
+): boolean {
+  if (!device.available || device.constraint_message) {
+    return false;
+  }
+
+  return !device.bound_camera || device.bound_camera === camera;
 }
 
 function errorDetail(error: unknown): string {
@@ -121,6 +136,15 @@ export default function CameraConnectionSection({
   );
   const [publishToken, setPublishToken] =
     useState<LocalCameraTokenResponse | null>(null);
+  const [brandAccounts, setBrandAccounts] = useState<BrandAccount[]>([]);
+  const [brandAccountsLoading, setBrandAccountsLoading] = useState(false);
+  const [brandAccount, setBrandAccount] = useState("");
+  const [brandDevices, setBrandDevices] = useState<BrandDiscoveredDevice[]>([]);
+  const [brandDevicesLoading, setBrandDevicesLoading] = useState(false);
+  const [brandDeviceId, setBrandDeviceId] = useState("");
+  const [brandDiscoveryError, setBrandDiscoveryError] = useState<string | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -151,6 +175,8 @@ export default function CameraConnectionSection({
   }, [load]);
 
   useEffect(() => {
+    // the dialog unmounts this section when it closes, so a revealed
+    // credential never outlives the dialog it was revealed in
     setRevealed(null);
     setEditing(false);
     setSource("");
@@ -161,6 +187,11 @@ export default function CameraConnectionSection({
     setPairing(null);
     setPublishToken(null);
     setClearCredential(false);
+    setBrandAccounts([]);
+    setBrandAccount("");
+    setBrandDevices([]);
+    setBrandDeviceId("");
+    setBrandDiscoveryError(null);
   }, [camera]);
 
   const isLocalVideo =
@@ -170,6 +201,8 @@ export default function CameraConnectionSection({
   const isDevice = detail?.source_type === "device";
   const isPhone = detail?.source_type === "phone";
   const isBrowser = detail?.source_type === "browser";
+  const isBrand = detail?.source_type === "brand";
+  const brand = detail?.brand ?? null;
 
   const editableNetworkInputs = useMemo(
     () =>
@@ -177,6 +210,32 @@ export default function CameraConnectionSection({
         .map((item, index) => ({ item, index }))
         .filter(({ item }) => item.editable) ?? [],
     [detail],
+  );
+
+  const loadBrandDevices = useCallback(
+    async (accountId: string) => {
+      if (!accountId) {
+        setBrandDevices([]);
+        return;
+      }
+
+      setBrandDevicesLoading(true);
+      setBrandDiscoveryError(null);
+
+      try {
+        const result = await discoverBrandDevices(accountId);
+        setBrandDevices(result.devices);
+      } catch (error) {
+        setBrandDevices([]);
+        setBrandDiscoveryError(
+          errorDetail(error) ||
+            t("cameraManagement.connection.brand.discoveryFailed"),
+        );
+      } finally {
+        setBrandDevicesLoading(false);
+      }
+    },
+    [t],
   );
 
   const beginEdit = useCallback(async () => {
@@ -187,6 +246,8 @@ export default function CameraConnectionSection({
     setStatusMessage(null);
     setProbeResult(null);
     setClearCredential(false);
+    // a revealed credential must not stay on screen while the binding changes
+    setRevealed(null);
     const editable = detail.inputs
       .map((item, index) => ({ item, index }))
       .filter(({ item }) => item.editable);
@@ -198,6 +259,24 @@ export default function CameraConnectionSection({
     );
     setDevicePath(detail.upstream ?? "");
 
+    if (detail.source_type === "brand" && detail.brand) {
+      setBrandAccount(detail.brand.account);
+      setBrandDeviceId(detail.brand.device_id);
+      setBrandAccountsLoading(true);
+      try {
+        const accounts = await fetchBrandAccounts();
+        setBrandAccounts(
+          accounts.filter(
+            (account) => account.provider === detail.brand?.provider,
+          ),
+        );
+      } catch {
+        setBrandAccounts([]);
+      } finally {
+        setBrandAccountsLoading(false);
+      }
+      await loadBrandDevices(detail.brand.account);
+    }
     if (detail.source_type === "device") {
       setDevicesLoading(true);
       try {
@@ -209,13 +288,14 @@ export default function CameraConnectionSection({
         setDevicesLoading(false);
       }
     }
-  }, [detail]);
+  }, [detail, loadBrandDevices]);
 
   const cancelEdit = useCallback(() => {
     setEditing(false);
     setFormError(null);
     setClearCredential(false);
     setProbeResult(null);
+    setBrandDiscoveryError(null);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -264,6 +344,58 @@ export default function CameraConnectionSection({
   const save = useCallback(
     async (confirmProbeFailure = false, skipConfirm = false) => {
       if (!detail || busy) return;
+
+      if (isBrand) {
+        if (!brandAccount || !brandDeviceId) {
+          setFormError(t("cameraManagement.connection.brand.bindingRequired"));
+          return;
+        }
+
+        setBusy(true);
+        setFormError(null);
+        setStatusMessage(null);
+
+        try {
+          const result = await updateCameraConnection(camera, {
+            account: brandAccount,
+            device_id: brandDeviceId,
+          });
+          setDetail(result.camera);
+          setEditing(false);
+          setRevealed(null);
+          setStatusMessage(
+            result.warnings.length > 0
+              ? result.warnings.join(" ")
+              : result.restart_required
+                ? t("cameraManagement.connection.savedRestart")
+                : t("cameraManagement.connection.savedApplied"),
+          );
+          await onConfigChanged();
+          toast.success(t("toast.save.success", { ns: "common" }));
+        } catch (error) {
+          // the selected binding stays in the form so it can be corrected
+          const data = (
+            error as {
+              response?: {
+                data?: { code?: string; message?: string; cameras?: string[] };
+              };
+            }
+          )?.response?.data;
+
+          setFormError(
+            data?.code === "shared_stream"
+              ? t("cameraManagement.connection.sharedStreamError", {
+                  cameras: (data.cameras ?? []).join(", "),
+                })
+              : data?.message ||
+                  errorDetail(error) ||
+                  t("cameraManagement.connection.saveError"),
+          );
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
 
       const trimmed = source.trim();
       if (!trimmed) {
@@ -368,12 +500,15 @@ export default function CameraConnectionSection({
       }
     },
     [
+      brandAccount,
+      brandDeviceId,
       busy,
       camera,
       clearCredential,
       detail,
       devicePath,
       inputIndex,
+      isBrand,
       isDevice,
       isLocalVideo,
       isNetwork,
@@ -484,11 +619,19 @@ export default function CameraConnectionSection({
   }
 
   const shownUpstream = revealed?.upstream ?? detail.upstream;
+  const sharedStream = detail.go2rtc_stream?.shared ?? false;
   const canEditNetwork =
     isNetwork &&
-    !detail.go2rtc_stream?.shared &&
+    !sharedStream &&
     (detail.go2rtc_stream?.editable || editableNetworkInputs.length > 0);
-  const canEdit = canEditNetwork || isLocalVideo || isDevice;
+  // a brand camera only ever changes its binding, never a free-form address
+  const canEditBrand =
+    isBrand && !!detail.capabilities.edit_binding && !sharedStream;
+  const canEdit = canEditNetwork || canEditBrand || isLocalVideo || isDevice;
+
+  const brandCredentialEntries = Object.entries(
+    (revealed?.brand ?? detail.brand)?.credentials ?? {},
+  ).filter(([, value]) => !!value && value !== BRAND_SAVED_CREDENTIAL);
 
   return (
     <div className="space-y-3" data-testid="camera-connection-section">
@@ -525,9 +668,94 @@ export default function CameraConnectionSection({
         <ConnectionRow label={t("cameraManagement.connection.sourceType")}>
           <span>{sourceTypeLabel(t, detail.source_type)}</span>
         </ConnectionRow>
+        {isBrand && brand && (
+          <>
+            <ConnectionRow
+              label={t("cameraManagement.connection.brand.provider")}
+            >
+              <span data-testid="brand-connection-provider">
+                {brand.provider_name || brand.provider || "—"}
+              </span>
+            </ConnectionRow>
+            <ConnectionRow
+              label={t("cameraManagement.connection.brand.account")}
+            >
+              <span data-testid="brand-connection-account">
+                {brand.account || "—"}
+              </span>
+            </ConnectionRow>
+            <ConnectionRow
+              label={t("cameraManagement.connection.brand.device")}
+            >
+              <span data-testid="brand-connection-device">
+                {brand.device_name || brand.device_id || "—"}
+                {brand.device_name && brand.device_id
+                  ? ` (${brand.device_id})`
+                  : ""}
+              </span>
+            </ConnectionRow>
+            <ConnectionRow
+              label={t("cameraManagement.connection.brand.credentials")}
+            >
+              <div className="space-y-1">
+                {brandCredentialEntries.length === 0 ? (
+                  <span>—</span>
+                ) : (
+                  brandCredentialEntries.map(([name, value]) => (
+                    <div
+                      key={name}
+                      className="break-all"
+                      data-testid={`brand-connection-credential-${name}`}
+                    >
+                      <span className="text-xs text-muted-foreground">
+                        {name}:{" "}
+                      </span>
+                      <span>{value}</span>
+                    </div>
+                  ))
+                )}
+                {detail.capabilities.credentials && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-2"
+                    onClick={reveal}
+                  >
+                    {revealed ? (
+                      <LuEyeOff className="mr-1 size-3.5" />
+                    ) : (
+                      <LuEye className="mr-1 size-3.5" />
+                    )}
+                    {revealed
+                      ? t("cameraManagement.connection.hideCredentials")
+                      : t("cameraManagement.connection.showCredentials")}
+                  </Button>
+                )}
+              </div>
+            </ConnectionRow>
+            {brand.last_error && (
+              <ConnectionRow
+                label={t("cameraManagement.connection.brand.lastError")}
+              >
+                <span className="text-danger">{brand.last_error}</span>
+              </ConnectionRow>
+            )}
+            {sharedStream && (
+              <div
+                className="text-xs text-muted-foreground"
+                data-testid="brand-shared-refusal"
+              >
+                {t("cameraManagement.connection.brand.sharedRefusal", {
+                  cameras: (detail.go2rtc_stream?.cameras ?? []).join(", "),
+                })}
+              </div>
+            )}
+          </>
+        )}
         <ConnectionRow label={t("cameraManagement.connection.upstream")}>
           <span className="break-all">{shownUpstream || "—"}</span>
-          {detail.capabilities.credentials && (
+          {detail.capabilities.credentials && !isBrand && (
             <Button
               type="button"
               variant="ghost"
@@ -658,8 +886,115 @@ export default function CameraConnectionSection({
         )}
       </div>
 
-      {editing && (isNetwork || isLocalVideo || isDevice) && (
+      {editing && (isNetwork || isLocalVideo || isDevice || isBrand) && (
         <div className="space-y-3 rounded-md border border-border p-3">
+          {isBrand && (
+            <div className="space-y-3" data-testid="brand-binding-form">
+              <div className="space-y-1">
+                <Label htmlFor="brand-binding-account">
+                  {t("cameraManagement.connection.brand.account")}
+                </Label>
+                {brandAccountsLoading ? (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <ActivityIndicator className="size-4" />
+                    {t("cameraManagement.connection.brand.loadingAccounts")}
+                  </div>
+                ) : (
+                  <Select
+                    value={brandAccount}
+                    onValueChange={(value) => {
+                      setBrandAccount(value);
+                      setBrandDeviceId("");
+                      void loadBrandDevices(value);
+                    }}
+                    disabled={busy}
+                  >
+                    <SelectTrigger id="brand-binding-account">
+                      <SelectValue
+                        placeholder={t(
+                          "cameraManagement.connection.brand.selectAccount",
+                        )}
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {brandAccounts.map((account) => (
+                        <SelectItem key={account.id} value={account.id}>
+                          {account.id}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="brand-binding-device">
+                  {t("cameraManagement.connection.brand.device")}
+                </Label>
+                {brandDevicesLoading ? (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <ActivityIndicator className="size-4" />
+                    {t("cameraManagement.connection.brand.loadingDevices")}
+                  </div>
+                ) : (
+                  <Select
+                    value={brandDeviceId}
+                    onValueChange={setBrandDeviceId}
+                    disabled={busy}
+                  >
+                    <SelectTrigger id="brand-binding-device">
+                      <SelectValue
+                        placeholder={t(
+                          "cameraManagement.connection.brand.selectDevice",
+                        )}
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {brandDevices.map((device) => (
+                        <SelectItem
+                          key={device.device_id}
+                          value={device.device_id}
+                          disabled={!isBindingDeviceSelectable(device, camera)}
+                        >
+                          {device.name || device.device_id}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                {brandDiscoveryError && (
+                  <p className="text-xs text-danger" role="alert">
+                    {brandDiscoveryError}
+                  </p>
+                )}
+                {brandDevices
+                  .filter(
+                    (device) => !isBindingDeviceSelectable(device, camera),
+                  )
+                  .map((device) => (
+                    <p key={device.device_id} className="text-xs text-danger">
+                      {device.device_id}:{" "}
+                      {device.constraint_message ||
+                        (device.bound_camera
+                          ? t("cameraManagement.connection.brand.boundTo", {
+                              camera: device.bound_camera,
+                            })
+                          : t("cameraManagement.connection.unavailable"))}
+                    </p>
+                  ))}
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                {t("cameraManagement.connection.brand.bindingHint")}
+              </p>
+              {detail.capabilities.requires_restart && (
+                <p className="text-xs text-muted-foreground">
+                  {t("cameraManagement.connection.brand.restartHint")}
+                </p>
+              )}
+            </div>
+          )}
+
           {isNetwork && (
             <>
               {detail.go2rtc_stream?.editable ? (

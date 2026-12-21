@@ -96,7 +96,7 @@ def extract_translations_from_schema(
                 field_translations["description"] = field_schema["description"]
 
             # If additionalProperties contains a $ref, extract nested translations
-            if "$ref" in additional_props:
+            if isinstance(additional_props, dict) and "$ref" in additional_props:
                 ref_path = additional_props["$ref"]
                 if ref_path.startswith("#/$defs/"):
                     ref_name = ref_path.split("/")[-1]
@@ -405,7 +405,10 @@ def main():
                         # Handle additionalProperties with $ref (for dict types)
                         elif "additionalProperties" in field_schema:
                             additional_props = field_schema["additionalProperties"]
-                            if "$ref" in additional_props:
+                            if (
+                                isinstance(additional_props, dict)
+                                and "$ref" in additional_props
+                            ):
                                 ref_path = additional_props["$ref"]
                                 if ref_path.startswith("#/$defs/"):
                                     ref_name = ref_path.split("/")[-1]

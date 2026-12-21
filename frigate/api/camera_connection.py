@@ -20,7 +20,12 @@ from frigate.api.defs.request.app_body import (
     CameraConnectionUpdateBody,
 )
 from frigate.api.defs.tags import Tags
+from frigate.brand_camera.config import SharedStreamError, change_brand_binding
+from frigate.brand_camera.errors import BrandCameraError
+from frigate.brand_camera.registry import get_provider
+from frigate.brand_camera.state import BrandCameraBinding, BrandCameraStateStore
 from frigate.const import (
+    REDACTED_CREDENTIAL_SENTINEL,
     REGEX_CREDENTIAL_QUERY_KEY,
     REGEX_CREDENTIAL_QUERY_PARAM,
     REGEX_URL_USERINFO,
@@ -93,6 +98,58 @@ def _phone_store(request: Request) -> PhoneCameraStateStore:
     return store
 
 
+def _brand_store(request: Request) -> BrandCameraStateStore:
+    """Return the brand binding store of this app, creating the default once."""
+    store = getattr(request.app.state, "brand_camera_state_store", None)
+    if store is None:
+        store = BrandCameraStateStore()
+        request.app.state.brand_camera_state_store = store
+
+    return store
+
+
+def _brand_detail(
+    request: Request, binding: BrandCameraBinding, mask: bool
+) -> dict | None:
+    """Return the brand binding of one camera, with credentials masked by default.
+
+    Args:
+        request: The request the details belong to.
+        binding: Stored binding of the camera.
+        mask: Whether credential values are replaced by the redaction sentinel.
+
+    Returns:
+        The brand block, or None when the bound account is no longer configured.
+    """
+    accounts = getattr(
+        getattr(request.app.frigate_config, "brand_cameras", None), "accounts", {}
+    )
+    account = (accounts or {}).get(binding.account)
+
+    if account is None:
+        return None
+
+    values = account.credential_values()
+    provider = get_provider(binding.provider)
+    credentials = {
+        name: (REDACTED_CREDENTIAL_SENTINEL if mask and value else value)
+        for name, value in values.items()
+    }
+
+    return {
+        "provider": binding.provider,
+        "provider_name": provider.display_name if provider else binding.provider,
+        "account": binding.account,
+        "device_id": binding.device_id,
+        "device_name": binding.device_name,
+        "stream_name": binding.stream_name,
+        "credentials": credentials,
+        "last_error": binding.last_error,
+        "last_error_code": binding.last_error_code,
+        "last_error_at": binding.last_error_at,
+    }
+
+
 def _online_cameras() -> set[str]:
     try:
         response = requests.get(GO2RTC_STREAMS_URL, timeout=1)
@@ -147,7 +204,21 @@ def _stream_entries(stream: object) -> list[str]:
     return []
 
 
-def _stream_source_type(stream: object) -> str:
+def _stream_source_type(stream: object, brand: bool = False) -> str:
+    """Return the source type of a go2rtc stream.
+
+    Args:
+        stream: Stored go2rtc stream value.
+        brand: Whether the stream belongs to a brand camera. A brand stream is
+            never reported as a network or custom source, even though its
+            resolved source is an address.
+
+    Returns:
+        The source type.
+    """
+    if brand:
+        return "brand"
+
     entries = _stream_entries(stream)
     if not entries:
         return "browser"
@@ -295,12 +366,23 @@ def _resolve_source(
     metadata: dict | None,
     restream_name: str | None,
     streams: dict,
+    brand_binding: BrandCameraBinding | None = None,
 ) -> tuple[str, str | None, float | None]:
+    """Return the source type, upstream and last publish time of one camera.
+
+    The brand binding is read after the managed local and phone states and
+    before any inference: a camera a provider resolved is a brand source even
+    when its stream holds a plain network address, and it must never fall back
+    to the custom source type.
+    """
     if local_state is not None:
         return local_state.kind, local_state.device, local_state.last_publish_at
 
     if phone_state is not None:
         return "phone", None, phone_state.last_publish_at
+
+    if brand_binding is not None:
+        return "brand", None, None
 
     if metadata is not None:
         return (
@@ -336,7 +418,17 @@ def _resolve_source(
     return "custom", path, None
 
 
-def _capabilities(source_type: str, restream_name: str | None) -> dict:
+def _capabilities(
+    source_type: str, restream_name: str | None, shared: bool = False
+) -> dict:
+    """Return what the connection dialog may do with one camera.
+
+    Args:
+        source_type: Resolved source type of the camera.
+        restream_name: go2rtc stream the camera consumes, when it consumes one.
+        shared: Whether other cameras consume the same go2rtc stream. A shared
+            brand stream cannot be rebound from a single camera dialog.
+    """
     editable = source_type in (
         "network",
         "local_video_file",
@@ -346,13 +438,14 @@ def _capabilities(source_type: str, restream_name: str | None) -> dict:
 
     return {
         "edit_source": editable,
-        "read_only": not editable,
-        "credentials": source_type == "network",
+        "edit_binding": source_type == "brand" and not shared,
+        "read_only": not editable and source_type != "brand",
+        "credentials": source_type in ("network", "brand"),
         "clear_credential": source_type == "network",
         "manage_pairing": source_type == "phone",
         "manage_publish": source_type == "browser",
         "requires_restart": source_type
-        in ("device", "local_video_file", "local_video_directory")
+        in ("device", "local_video_file", "local_video_directory", "brand")
         or (source_type == "network" and restream_name is not None),
     }
 
@@ -486,6 +579,33 @@ def _connection_target(
     camera: str, detail: dict, input_index: int | None
 ) -> tuple[str, str, str | None] | JSONResponse:
     """Resolve the editable source target, or return an error response."""
+    if detail["source_type"] == "brand":
+        go2rtc_stream = detail["go2rtc_stream"]
+        if go2rtc_stream is None:
+            return JSONResponse(
+                content={
+                    "success": False,
+                    "code": "read_only_source",
+                    "message": "This brand camera does not have a go2rtc stream",
+                },
+                status_code=409,
+            )
+
+        if go2rtc_stream["shared"]:
+            return JSONResponse(
+                content={
+                    "success": False,
+                    "code": "shared_stream",
+                    "message": "This go2rtc stream is shared by other cameras",
+                    "cameras": go2rtc_stream["cameras"],
+                },
+                status_code=409,
+            )
+
+        # a brand upstream is only ever rebound to another account and device,
+        # never edited as an address
+        return "brand", go2rtc_stream["name"], None
+
     if detail["source_type"] == "device":
         go2rtc_stream = detail["go2rtc_stream"]
         if go2rtc_stream is None:
@@ -760,6 +880,75 @@ def _update_device_source(
     return result
 
 
+def _update_brand_binding(
+    request: Request, camera: str, body: CameraConnectionUpdateBody
+) -> dict | JSONResponse:
+    """Rebind a brand camera to another account and device.
+
+    Only the binding is editable: the upstream address the provider resolved is
+    never accepted from the client. The new source is re-resolved, written
+    through the shared config writer and loaded by a go2rtc restart, and a
+    failure keeps the previous binding and configuration.
+    """
+    if not body.account or not body.device_id:
+        return JSONResponse(
+            content={
+                "success": False,
+                "code": "invalid_request",
+                "message": "Choose a brand account and a device",
+            },
+            status_code=400,
+        )
+
+    if body.source is not None:
+        return JSONResponse(
+            content={
+                "success": False,
+                "code": "read_only_source",
+                "message": "A brand camera upstream cannot be edited as an address",
+            },
+            status_code=409,
+        )
+
+    try:
+        change_brand_binding(
+            request, _brand_store(request), camera, body.account, body.device_id
+        )
+    except SharedStreamError as error:
+        return JSONResponse(
+            content={
+                "success": False,
+                "code": "shared_stream",
+                "message": "This go2rtc stream is shared by other cameras",
+                "cameras": error.cameras,
+            },
+            status_code=409,
+        )
+    except BrandCameraError as error:
+        logger.warning(
+            "Brand binding change refused: camera=%s source_type=brand code=%s",
+            camera,
+            error.code,
+        )
+        return JSONResponse(
+            content={
+                "success": False,
+                "code": error.code,
+                "message": error.message,
+            },
+            status_code=error.status_code,
+        )
+
+    logger.info(
+        "Camera connection source updated: camera=%s source_type=brand "
+        "fields=go2rtc_source,brand_binding target=restream",
+        camera,
+    )
+    result = _connection_result(request, camera, True, True, [])
+    result["go2rtc_restarted"] = True
+    return result
+
+
 def _connection_result(
     request: Request,
     camera: str,
@@ -782,6 +971,7 @@ def _detail(request: Request, camera: str, mask: bool) -> dict:
     streams = _streams(request)
     local_state = _local_store(request).get(camera)
     phone_state = _phone_store(request).get(camera)
+    brand_binding = _brand_store(request).get(camera)
     metadata = _local_video_metadata(camera, camera_config)
     restream_name = _restream_for_camera(camera_config, streams)
 
@@ -793,18 +983,24 @@ def _detail(request: Request, camera: str, mask: bool) -> dict:
         metadata,
         restream_name,
         streams,
+        brand_binding,
     )
 
+    brand_stream = brand_binding is not None and (
+        restream_name == brand_binding.stream_name
+    )
     go2rtc_stream = None
+    shared = False
     if restream_name is not None:
         stream = streams.get(restream_name)
         references = _stream_references(camera, restream_name, frigate_config.cameras)
-        stream_type = _stream_source_type(stream)
+        stream_type = _stream_source_type(stream, brand=brand_stream)
+        shared = len(references) > 1
         go2rtc_stream = {
             "name": restream_name,
             "source_type": stream_type,
             "source": [_mask_path(entry, mask) for entry in _stream_entries(stream)],
-            "shared": len(references) > 1,
+            "shared": shared,
             "cameras": references,
             "editable": len(references) == 1 and stream_type == "network",
         }
@@ -844,12 +1040,15 @@ def _detail(request: Request, camera: str, mask: bool) -> dict:
         "upstream": _mask_path(upstream, mask) if upstream else None,
         "inputs": _inputs(camera_config, streams, source_type, mask),
         "go2rtc_stream": go2rtc_stream,
+        "brand": _brand_detail(request, brand_binding, mask)
+        if brand_binding is not None
+        else None,
         "webui_url": _mask_path(camera_config.webui_url, mask)
         if camera_config.webui_url
         else None,
         "onvif_host": camera_config.onvif.host if camera_config.onvif.host else None,
         "status": status,
-        "capabilities": _capabilities(source_type, restream_name),
+        "capabilities": _capabilities(source_type, restream_name, shared),
     }
 
 
@@ -888,7 +1087,7 @@ def get_camera_connection_raw(request: Request, camera: str):
 def update_camera_connection(
     request: Request, camera: str, body: CameraConnectionUpdateBody
 ):
-    """Update the network source for one camera."""
+    """Update the upstream source, or the brand binding, for one camera."""
     if camera not in request.app.frigate_config.cameras:
         return _error("Camera not found", 404)
 
@@ -898,6 +1097,20 @@ def update_camera_connection(
         return target
 
     mode, target_id, old_source = target
+
+    if mode == "brand":
+        return _update_brand_binding(request, camera, body)
+
+    if not body.source:
+        return JSONResponse(
+            content={
+                "success": False,
+                "code": "invalid_source",
+                "message": "Enter a source URL",
+            },
+            status_code=400,
+        )
+
     source = body.source.strip()
 
     if mode == "device":

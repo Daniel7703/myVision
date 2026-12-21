@@ -319,6 +319,8 @@
         "detect_high_cpu": "检测 CPU 使用率过高（平均 {{cpu}}%）",
         "shm_too_low": "请将 /dev/shm 分配（{{total}} MB）至少增加到 {{min}} MB",
         "object_processing_behind": "追踪目标处理速度跟不上，导致摄像头画面帧被丢弃。请检查 CPU 使用情况，以及容器或虚拟机的 CPU 限制或绑核是否让 myVision 可用 CPU 太少",
+        "frame_privacy_degraded": "该摄像头的 {{surface}} 输出当前未变换（{{component}}）：{{reason}}",
+        "frame_privacy_untransformable": "该摄像头的 {{surface}} 输出无法变换（{{component}}）：{{reason}}",
         "failed_login_other": "{{user}} 的多次登录尝试失败",
         "update_available": "myVision {{version}} 已发布",
         "analytics_prompt": "考虑分享匿名使用统计，帮助开发者改进 myVision",

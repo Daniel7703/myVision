@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import cv2
+from cv2.typing import MatLike
 from pathvalidate import sanitize_filename
 from peewee import DoesNotExist
 
@@ -36,6 +38,17 @@ from frigate.ffmpeg_presets import (
     EncodeTypeEnum,
     parse_preset_hardware_acceleration_encode,
 )
+from frigate.frame_privacy.adapters import (
+    SurfaceRequest,
+    apply_transform,
+    report_static,
+    report_whole_frame_product,
+)
+from frigate.frame_privacy.ffmpeg import (
+    add_whole_frame_filter,
+    resolve_whole_frame_filter,
+)
+from frigate.frame_privacy.stage import SurfaceState
 from frigate.models import Export, Previews, Recordings, ReviewSegment
 from frigate.output.preview import is_camera_preview_frame
 from frigate.util.ffmpeg import run_ffmpeg_with_progress
@@ -359,6 +372,132 @@ class RecordingExporter(threading.Thread):
             self.on_progress(step, max(0.0, min(100.0, percent)))
         except Exception:
             logger.exception("Export progress callback failed")
+
+    def _clip_surfaces(self) -> list[str]:
+        """Return the surfaces this export's products are produced for.
+
+        An export clip is the only clip this system shares, so it serves both
+        the export and the share surface. A surface that is not selected keeps
+        reporting off and is never claimed as transformed.
+        """
+        settings = self.config.cameras[self.camera].get_frame_privacy()
+
+        return [
+            surface for surface in ("export", "share") if settings.applies_to(surface)
+        ]
+
+    def _clip_transform_filter(self) -> tuple[str | None, str | None]:
+        """Return the whole frame filter of this export's clip, and why not."""
+        if not self._clip_surfaces():
+            return None, None
+
+        return resolve_whole_frame_filter(
+            self.config.cameras[self.camera].get_frame_privacy()
+        )
+
+    def _with_clip_transform(self, ffmpeg_cmd: list[str]) -> list[str]:
+        """Return the command with this camera's whole frame transform."""
+        filter_expr, _reason = self._clip_transform_filter()
+
+        if filter_expr is None:
+            return ffmpeg_cmd
+
+        return add_whole_frame_filter(ffmpeg_cmd, filter_expr)
+
+    def _report_product(
+        self,
+        component: str,
+        applied: bool,
+        reason: str | None = None,
+    ) -> None:
+        """Report what one product of this export actually got."""
+        camera_config = self.config.cameras[self.camera]
+
+        for surface in self._clip_surfaces():
+            report_static(
+                camera_config,
+                surface,
+                component,
+                SurfaceState.applied if applied else SurfaceState.degraded,
+                reason=None if applied else reason,
+                scope="full_frame" if applied else "none",
+                on_demand=component == "thumbnail",
+            )
+
+    def _report_clip_result(self, succeeded: bool) -> None:
+        """Report what the clip product of this export actually got."""
+        camera_config = self.config.cameras[self.camera]
+        surfaces = self._clip_surfaces()
+
+        if not surfaces:
+            return
+
+        if not succeeded:
+            self._report_product(
+                "clip", False, "the export failed before a product was written"
+            )
+            return
+
+        for surface in surfaces:
+            report_whole_frame_product(camera_config, surface, "clip")
+
+    def _transform_image_product(self, path: str) -> None:
+        """Apply this camera's transform to an image product of this export.
+
+        The image is a single frame that was asked for, so it is always
+        transformed. A failure leaves the untransformed file in place and is
+        reported, it never fails the export.
+        """
+        surfaces = self._clip_surfaces()
+
+        if not surfaces:
+            return
+
+        camera_config = self.config.cameras[self.camera]
+
+        try:
+            frame: MatLike | None = cv2.imread(path)
+
+            if frame is None:
+                self._report_product(
+                    "thumbnail", False, "the image product could not be decoded"
+                )
+                return
+
+            result = apply_transform(
+                camera_config,
+                SurfaceRequest(surfaces[0], "thumbnail", on_demand=True),
+                frame,
+            )
+
+            if result is None:
+                return
+
+            if not result.applied:
+                self._report_product("thumbnail", False, result.reason)
+                return
+
+            # the extension decides the encoder, so the temp file keeps it
+            temp_path = f"{path}.privacy{os.path.splitext(path)[1]}"
+            written = cv2.imwrite(temp_path, result.frame)
+
+            if not written:
+                Path(temp_path).unlink(missing_ok=True)
+                self._report_product(
+                    "thumbnail", False, "the transformed image could not be written"
+                )
+                return
+
+            os.replace(temp_path, path)
+        except Exception:
+            # a transform failure must never take an export down
+            logger.exception(
+                "Failed to transform the thumbnail of export %s", self.export_id
+            )
+            self._report_product("thumbnail", False, "the thumbnail transform failed")
+            return
+
+        self._report_product("thumbnail", True)
 
     def _expected_output_duration_seconds(self) -> float:
         """Compute the expected duration of the output video in seconds.
@@ -1119,6 +1258,7 @@ class RecordingExporter(threading.Thread):
             self.user_provided_image
         ):
             shutil.copy(self.user_provided_image, thumb_path)
+            self._transform_image_product(thumb_path)
             return thumb_path
 
         if (
@@ -1221,6 +1361,8 @@ class RecordingExporter(threading.Thread):
                 return ""
 
             shutil.copyfile(selected_preview, thumb_path)
+
+        self._transform_image_product(thumb_path)
 
         return thumb_path
 
@@ -1352,7 +1494,7 @@ class RecordingExporter(threading.Thread):
 
         ffmpeg_cmd.append(video_path)
 
-        return ffmpeg_cmd, playlist_lines
+        return self._with_clip_transform(ffmpeg_cmd), playlist_lines
 
     def get_preview_export_command(
         self, video_path: str, use_hwaccel: bool = True
@@ -1461,7 +1603,7 @@ class RecordingExporter(threading.Thread):
 
         ffmpeg_cmd.append(video_path)
 
-        return ffmpeg_cmd, playlist_lines
+        return self._with_clip_transform(ffmpeg_cmd), playlist_lines
 
     def run(self) -> None:
         logger.debug(
@@ -1531,6 +1673,7 @@ class RecordingExporter(threading.Thread):
                         "Failed to stage stream runs for export %s", self.export_id
                     )
                     self._discard_failed_export(video_path, thumb_path)
+                    self._report_clip_result(False)
                     return
 
                 ffmpeg_cmd, playlist_lines = self.get_record_export_command(video_path)
@@ -1538,6 +1681,7 @@ class RecordingExporter(threading.Thread):
                 ffmpeg_cmd, playlist_lines = self.get_preview_export_command(video_path)
         except DoesNotExist:
             self._discard_failed_export(video_path, thumb_path)
+            self._report_clip_result(False)
             return
 
         # When neither custom ffmpeg arg is set the default path uses
@@ -1593,6 +1737,7 @@ class RecordingExporter(threading.Thread):
             )
             logger.error(stderr)
             self._discard_failed_export(video_path, thumb_path)
+            self._report_clip_result(False)
             return
         else:
             chown_to_runtime(video_path)
@@ -1600,6 +1745,7 @@ class RecordingExporter(threading.Thread):
             Export.update({Export.in_progress: False}).where(
                 Export.id == self.export_id
             ).execute()
+            self._report_clip_result(True)
 
         logger.debug(f"Finished exporting {video_path}")
 

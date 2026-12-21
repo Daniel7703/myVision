@@ -56,7 +56,52 @@ export function buildTranslationPath(
     return normalized.join(".");
   }
 
+  // Handle notification channel instances - skip the instance name. Channel
+  // instances are keyed by a name the user chooses, so it can never be part of
+  // a translation key and the translations are shared by every instance.
+  // Example: channels.tg.kind -> channels.kind
+  if (
+    formContext?.sectionI18nPrefix === "notification_channels" &&
+    stringSegments.length > 2 &&
+    stringSegments[0] === "channels"
+  ) {
+    return [stringSegments[0], ...stringSegments.slice(2)].join(".");
+  }
+
   return stringSegments.join(".");
+}
+
+/**
+ * Return the name of the notification channel instance a path points at.
+ *
+ * Only the object that represents the instance itself matches, so a nested
+ * object inside an instance is not mistaken for an instance.
+ *
+ * @param segments Array of path segments (strings and/or numbers)
+ * @param formContext Optional form context carrying the section prefix
+ * @returns The instance name, or undefined when the path is not an instance
+ *
+ * @example
+ * getChannelInstanceName(["channels", "tg"], { sectionI18nPrefix: "notification_channels" }) => "tg"
+ * getChannelInstanceName(["channels", "tg", "kind"], { sectionI18nPrefix: "notification_channels" }) => undefined
+ */
+export function getChannelInstanceName(
+  segments: Array<string | number>,
+  formContext?: ConfigFormContext,
+): string | undefined {
+  if (formContext?.sectionI18nPrefix !== "notification_channels") {
+    return undefined;
+  }
+  const instanceName = segments[1];
+  if (
+    segments.length !== 2 ||
+    segments[0] !== "channels" ||
+    typeof instanceName !== "string" ||
+    instanceName.length === 0
+  ) {
+    return undefined;
+  }
+  return instanceName;
 }
 
 /**

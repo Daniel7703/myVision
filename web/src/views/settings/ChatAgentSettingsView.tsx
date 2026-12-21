@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import useSWR, { useSWRConfig } from "swr";
 import axios from "axios";
 import { toast } from "sonner";
@@ -11,13 +12,25 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import {
   fetchChatHarnessStatus,
   fetchChatSkills,
   probeChatHarness,
+  saveChatSkillParameters,
   type ChatHarnessProbeResponse,
   type ChatHarnessStatus,
+  type ChatSkill,
+  type ChatSkillParameter,
   type ChatSkillsResponse,
 } from "@/api/chatSettings";
 import { cn } from "@/lib/utils";
@@ -559,36 +572,47 @@ export default function ChatAgentSettingsView() {
             {validSkills.map((skill) => {
               const checked =
                 form.skillsAll || form.selectedSkills.includes(skill.name);
+              const parameters = skill.parameters ?? [];
 
               return (
-                <label
+                <div
                   key={skill.name}
-                  className="flex items-start gap-2 rounded-md border border-border p-2 text-sm"
+                  className="rounded-md border border-border p-2 text-sm"
                 >
-                  <Checkbox
-                    checked={checked}
-                    onCheckedChange={(value) =>
-                      toggleSkill(
-                        skill.name,
-                        value === true,
-                        validSkills.map((item) => item.name),
-                      )
-                    }
-                  />
-                  <span className="min-w-0">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-medium">{skill.name}</span>
-                      <Badge variant="outline">
-                        {t(`chatAgent.skills.source.${skill.source}`, {
-                          defaultValue: skill.source,
-                        })}
-                      </Badge>
+                  <label className="flex items-start gap-2">
+                    <Checkbox
+                      checked={checked}
+                      onCheckedChange={(value) =>
+                        toggleSkill(
+                          skill.name,
+                          value === true,
+                          validSkills.map((item) => item.name),
+                        )
+                      }
+                    />
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-medium">{skill.name}</span>
+                        <Badge variant="outline">
+                          {t(`chatAgent.skills.source.${skill.source}`, {
+                            defaultValue: skill.source,
+                          })}
+                        </Badge>
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {skill.description}
+                      </span>
                     </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {skill.description}
-                    </span>
-                  </span>
-                </label>
+                  </label>
+
+                  <div className="mt-2 space-y-3 pl-6">
+                    <SkillRegistry skill={skill} />
+                    <SkillDeployment skill={skill} />
+                    {parameters.length > 0 && (
+                      <SkillParameters skill={skill} parameters={parameters} />
+                    )}
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -691,4 +715,562 @@ function Field({
       {error && <p className="text-xs text-danger">{error}</p>}
     </div>
   );
+}
+
+// The draft of one skill: the text of a field, or the state of a switch. A
+// parameter that was never touched keeps the value that is already saved.
+type ParameterDraft = Record<string, string | boolean>;
+
+// The draft value of a choice field that leaves the parameter untouched.
+const NO_CHOICE = "none";
+
+function formatValue(value: unknown): string {
+  const text = JSON.stringify(value);
+  return text === undefined ? String(value) : text;
+}
+
+function parameterTypeLabel(t: TFunction, type: string): string {
+  switch (type) {
+    case "integer":
+      return t("chatAgent.skills.parameters.type.integer");
+    case "number":
+      return t("chatAgent.skills.parameters.type.number");
+    case "boolean":
+      return t("chatAgent.skills.parameters.type.boolean");
+    case "array":
+      return t("chatAgent.skills.parameters.type.array");
+    case "object":
+      return t("chatAgent.skills.parameters.type.object");
+    default:
+      return t("chatAgent.skills.parameters.type.string");
+  }
+}
+
+function parameterConstraints(
+  parameter: ChatSkillParameter,
+  t: TFunction,
+): string[] {
+  const lines: string[] = [];
+  const unbounded = t("chatAgent.skills.parameters.unbounded");
+
+  if (parameter.default !== undefined && parameter.default !== null) {
+    lines.push(
+      t("chatAgent.skills.parameters.default", {
+        value: formatValue(parameter.default),
+      }),
+    );
+  }
+
+  if (parameter.choices && parameter.choices.length > 0) {
+    lines.push(
+      t("chatAgent.skills.parameters.choices", {
+        values: parameter.choices.map(formatValue).join(", "),
+      }),
+    );
+  }
+
+  if (parameter.minimum != null || parameter.maximum != null) {
+    lines.push(
+      t("chatAgent.skills.parameters.range", {
+        minimum: parameter.minimum ?? unbounded,
+        maximum: parameter.maximum ?? unbounded,
+      }),
+    );
+  }
+
+  if (parameter.min_length != null || parameter.max_length != null) {
+    lines.push(
+      t("chatAgent.skills.parameters.length", {
+        minimum: parameter.min_length ?? unbounded,
+        maximum: parameter.max_length ?? unbounded,
+      }),
+    );
+  }
+
+  if (parameter.items) {
+    lines.push(
+      t("chatAgent.skills.parameters.items", { type: parameter.items }),
+    );
+  }
+
+  return lines;
+}
+
+function buildValues(
+  parameters: ChatSkillParameter[],
+  draft: ParameterDraft,
+  t: TFunction,
+): { values: Record<string, unknown>; errors: Record<string, string> } {
+  const values: Record<string, unknown> = {};
+  const errors: Record<string, string> = {};
+
+  for (const parameter of parameters) {
+    const raw = draft[parameter.name];
+    const choices = parameter.choices ?? [];
+
+    if (choices.length > 0) {
+      if (typeof raw !== "string" || raw === NO_CHOICE) {
+        continue;
+      }
+
+      const choice = choices[Number(raw)];
+
+      if (choice === undefined) {
+        errors[parameter.name] = t("chatAgent.skills.parameters.errors.choice");
+        continue;
+      }
+
+      values[parameter.name] = choice;
+      continue;
+    }
+
+    if (parameter.type === "boolean") {
+      if (typeof raw === "boolean") {
+        values[parameter.name] = raw;
+      }
+      continue;
+    }
+
+    const text = typeof raw === "string" ? raw : "";
+
+    if (parameter.type === "string") {
+      // An empty field leaves the saved value alone, so a saved empty string
+      // cannot be replaced by accident.
+      if (text !== "") {
+        values[parameter.name] = text;
+      }
+      continue;
+    }
+
+    if (text.trim() === "") {
+      continue;
+    }
+
+    if (parameter.type === "integer" || parameter.type === "number") {
+      const parsed = Number(text);
+
+      if (
+        !Number.isFinite(parsed) ||
+        (parameter.type === "integer" && !Number.isInteger(parsed))
+      ) {
+        errors[parameter.name] =
+          parameter.type === "integer"
+            ? t("chatAgent.skills.parameters.errors.integer")
+            : t("chatAgent.skills.parameters.errors.number");
+        continue;
+      }
+
+      values[parameter.name] = parsed;
+      continue;
+    }
+
+    let parsed: unknown;
+
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      errors[parameter.name] = t("chatAgent.skills.parameters.errors.json");
+      continue;
+    }
+
+    if (parameter.type === "array" && !Array.isArray(parsed)) {
+      errors[parameter.name] = t("chatAgent.skills.parameters.errors.array");
+      continue;
+    }
+
+    if (
+      parameter.type === "object" &&
+      (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
+    ) {
+      errors[parameter.name] = t("chatAgent.skills.parameters.errors.object");
+      continue;
+    }
+
+    values[parameter.name] = parsed;
+  }
+
+  return { values, errors };
+}
+
+function ParameterField({
+  parameter,
+  value,
+  error,
+  onChange,
+}: {
+  parameter: ChatSkillParameter;
+  value: string | boolean | undefined;
+  error?: string;
+  onChange: (value: string | boolean) => void;
+}) {
+  const { t } = useTranslation(["views/settings"]);
+  const id = useId();
+  const choices = parameter.choices ?? [];
+  const constraints = parameterConstraints(parameter, t);
+
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="flex flex-wrap items-center gap-1.5">
+        <span className="font-medium">{parameter.name}</span>
+        <Badge variant="outline">{parameterTypeLabel(t, parameter.type)}</Badge>
+        <Badge variant={parameter.required ? "default" : "secondary"}>
+          {parameter.required
+            ? t("chatAgent.skills.parameters.required")
+            : t("chatAgent.skills.parameters.optional")}
+        </Badge>
+      </Label>
+
+      {choices.length > 0 ? (
+        <Select
+          value={typeof value === "string" ? value : NO_CHOICE}
+          onValueChange={(next) => onChange(next)}
+        >
+          <SelectTrigger id={id} className="h-9">
+            <SelectValue
+              placeholder={t("chatAgent.skills.parameters.noValue")}
+            />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value={NO_CHOICE}>
+                {t("chatAgent.skills.parameters.noValue")}
+              </SelectItem>
+              {choices.map((choice, index) => (
+                <SelectItem key={index} value={String(index)}>
+                  {formatValue(choice)}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      ) : parameter.type === "boolean" ? (
+        <Switch
+          id={id}
+          checked={
+            typeof value === "boolean" ? value : parameter.default === true
+          }
+          onCheckedChange={(checked) => onChange(checked)}
+        />
+      ) : parameter.type === "integer" || parameter.type === "number" ? (
+        <Input
+          id={id}
+          type="number"
+          step={parameter.type === "integer" ? 1 : "any"}
+          min={parameter.minimum ?? undefined}
+          max={parameter.maximum ?? undefined}
+          value={typeof value === "string" ? value : ""}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      ) : parameter.type === "array" || parameter.type === "object" ? (
+        <Textarea
+          id={id}
+          rows={3}
+          value={typeof value === "string" ? value : ""}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={
+            parameter.type === "array"
+              ? t("chatAgent.skills.parameters.arrayPlaceholder")
+              : t("chatAgent.skills.parameters.objectPlaceholder")
+          }
+        />
+      ) : (
+        <Input
+          id={id}
+          value={typeof value === "string" ? value : ""}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+
+      {parameter.description && (
+        <p className="text-xs text-muted-foreground">{parameter.description}</p>
+      )}
+      {constraints.map((line, index) => (
+        <p
+          key={`${parameter.name}-${index}`}
+          className="text-xs text-muted-foreground"
+        >
+          {line}
+        </p>
+      ))}
+      {error && <p className="text-xs text-danger">{error}</p>}
+    </div>
+  );
+}
+
+function SkillParameters({
+  skill,
+  parameters,
+}: {
+  skill: ChatSkill;
+  parameters: ChatSkillParameter[];
+}) {
+  const { t } = useTranslation(["views/settings"]);
+  const [draft, setDraft] = useState<ParameterDraft>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const change = useCallback((name: string, value: string | boolean) => {
+    setDraft((current) => ({ ...current, [name]: value }));
+    setErrors((current) => {
+      if (!current[name]) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
+    setSaved(false);
+  }, []);
+
+  const submit = useCallback(
+    async (values: Record<string, unknown>) => {
+      setSaving(true);
+      setFailure(null);
+      setSaved(false);
+
+      try {
+        await saveChatSkillParameters(skill.name, values);
+        setDraft({});
+        setSaved(true);
+        toast.success(t("chatAgent.skills.parameters.saved"), {
+          position: "top-center",
+        });
+      } catch (error) {
+        setFailure(
+          errorDetail(error) ||
+            t("chatAgent.skills.parameters.errors.saveFailed"),
+        );
+      } finally {
+        setSaving(false);
+      }
+    },
+    [skill.name, t],
+  );
+
+  const save = useCallback(() => {
+    const built = buildValues(parameters, draft, t);
+    setErrors(built.errors);
+
+    if (Object.keys(built.errors).length > 0) {
+      return;
+    }
+
+    void submit(built.values);
+  }, [draft, parameters, submit, t]);
+
+  const clear = useCallback(() => {
+    const values: Record<string, unknown> = {};
+
+    for (const parameter of parameters) {
+      values[parameter.name] = null;
+    }
+
+    void submit(values);
+  }, [parameters, submit]);
+
+  return (
+    <div className="space-y-3 border-t border-border pt-2">
+      <div>
+        <div className="text-xs font-medium">
+          {t("chatAgent.skills.parameters.title")}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {t("chatAgent.skills.parameters.hint")}
+        </p>
+      </div>
+
+      {parameters.map((parameter) => (
+        <ParameterField
+          key={parameter.name}
+          parameter={parameter}
+          value={draft[parameter.name]}
+          error={errors[parameter.name]}
+          onChange={(value) => change(parameter.name, value)}
+        />
+      ))}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={save}
+          disabled={saving}
+        >
+          {saving && <ActivityIndicator className="mr-2 size-4" />}
+          {t("chatAgent.skills.parameters.save")}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={clear}
+          disabled={saving}
+        >
+          {t("chatAgent.skills.parameters.clear")}
+        </Button>
+        {saved && (
+          <span className="text-xs text-success">
+            {t("chatAgent.skills.parameters.saved")}
+          </span>
+        )}
+      </div>
+
+      {failure && (
+        <p className="text-xs text-danger" role="alert">
+          {failure}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function RegistryRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-2">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="flex flex-wrap items-center gap-1.5">{children}</span>
+    </div>
+  );
+}
+
+function SkillRegistry({ skill }: { skill: ChatSkill }) {
+  const { t } = useTranslation(["views/settings"]);
+  const registry = skill.registry;
+
+  if (!registry) {
+    return null;
+  }
+
+  const capabilities = registry.capabilities ?? [];
+  const platform = registry.platform_hints ?? [];
+  const dependencies = registry.dependency_hints ?? [];
+  const uiItems = registry.unlockable_ui_items ?? [];
+  const none = t("chatAgent.skills.registry.none");
+
+  return (
+    <div className="space-y-1 border-t border-border pt-2 text-xs">
+      <div className="font-medium">{t("chatAgent.skills.registry.title")}</div>
+      <RegistryRow label={t("chatAgent.skills.registry.status")}>
+        <Badge variant={registry.status === "valid" ? "default" : "secondary"}>
+          {registry.status === "valid"
+            ? t("chatAgent.skills.registry.valid")
+            : t("chatAgent.skills.registry.unavailable")}
+        </Badge>
+        {registry.status_reason && (
+          <span className="text-danger">{registry.status_reason}</span>
+        )}
+      </RegistryRow>
+      <RegistryRow label={t("chatAgent.skills.registry.version")}>
+        {registry.version || none}
+      </RegistryRow>
+      <RegistryRow label={t("chatAgent.skills.registry.capabilities")}>
+        {capabilities.length > 0 ? capabilities.join(", ") : none}
+      </RegistryRow>
+      <RegistryRow label={t("chatAgent.skills.registry.platform")}>
+        {platform.length > 0 ? platform.join(", ") : none}
+      </RegistryRow>
+      <RegistryRow label={t("chatAgent.skills.registry.dependencies")}>
+        {dependencies.length > 0 ? dependencies.join(", ") : none}
+      </RegistryRow>
+      <RegistryRow label={t("chatAgent.skills.registry.uiItems")}>
+        {uiItems.length > 0 ? uiItems.join(", ") : none}
+      </RegistryRow>
+      <p className="text-muted-foreground">
+        {t("chatAgent.skills.registry.readOnly")}
+      </p>
+    </div>
+  );
+}
+
+function SkillDeployment({ skill }: { skill: ChatSkill }) {
+  const { t } = useTranslation(["views/settings"]);
+  const deployment = skill.deployment;
+
+  if (!deployment) {
+    return null;
+  }
+
+  const none = t("chatAgent.skills.registry.none");
+  const succeeded = deployment.result === "success";
+  const phase = deployment.phase ?? null;
+  const startCommand = succeeded ? (deployment.start_command ?? null) : null;
+
+  return (
+    <div className="space-y-1 border-t border-border pt-2 text-xs">
+      <div className="font-medium">
+        {t("chatAgent.skills.deployment.title")}
+      </div>
+      <RegistryRow label={t("chatAgent.skills.deployment.status")}>
+        <Badge variant={succeeded ? "default" : "secondary"}>
+          {deploymentResultLabel(t, deployment.result)}
+        </Badge>
+      </RegistryRow>
+      <RegistryRow label={t("chatAgent.skills.deployment.phase")}>
+        {phase ? deploymentPhaseLabel(t, phase) : none}
+      </RegistryRow>
+      <RegistryRow label={t("chatAgent.skills.deployment.reason")}>
+        {deployment.reason}
+      </RegistryRow>
+      <RegistryRow label={t("chatAgent.skills.deployment.startCommand")}>
+        {startCommand ? (
+          <code className="rounded bg-secondary px-1 py-0.5">
+            {startCommand}
+          </code>
+        ) : (
+          none
+        )}
+      </RegistryRow>
+      <p className="text-muted-foreground">
+        {t("chatAgent.skills.deployment.readOnly")}
+      </p>
+      {deployment.deployed_files && (
+        <p className="text-muted-foreground">
+          {t("chatAgent.skills.deployment.deleteHint")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function deploymentResultLabel(t: TFunction, result: string): string {
+  switch (result) {
+    case "success":
+      return t("chatAgent.skills.deployment.success");
+    case "failure":
+      return t("chatAgent.skills.deployment.failure");
+    case "cancelled":
+      return t("chatAgent.skills.deployment.cancelled");
+    case "not_deployed":
+      return t("chatAgent.skills.deployment.notDeployed");
+    default:
+      return result;
+  }
+}
+
+function deploymentPhaseLabel(t: TFunction, phase: string): string {
+  switch (phase) {
+    case "plan":
+      return t("chatAgent.skills.deployment.phases.plan");
+    case "probe":
+      return t("chatAgent.skills.deployment.phases.probe");
+    case "install":
+      return t("chatAgent.skills.deployment.phases.install");
+    case "smoke":
+      return t("chatAgent.skills.deployment.phases.smoke");
+    case "register":
+      return t("chatAgent.skills.deployment.phases.register");
+    case "rollback":
+      return t("chatAgent.skills.deployment.phases.rollback");
+    default:
+      return phase;
+  }
 }

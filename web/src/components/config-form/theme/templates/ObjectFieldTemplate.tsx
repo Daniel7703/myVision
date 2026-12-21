@@ -1,4 +1,5 @@
 // Object Field Template - renders nested object fields with i18n support
+import { ADDITIONAL_PROPERTY_FLAG } from "@rjsf/utils";
 import type { ObjectFieldTemplateProps } from "@rjsf/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -6,7 +7,14 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { Children, useState, useEffect, useRef } from "react";
+import {
+  Children,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import RestartRequiredIndicator from "@/components/indicators/RestartRequiredIndicator";
 import { LuChevronDown, LuChevronRight, LuExternalLink } from "react-icons/lu";
@@ -20,6 +28,7 @@ import { ConfigFormContext } from "@/types/configForm";
 import {
   buildTranslationPath,
   resolveConfigTranslation,
+  getChannelInstanceName,
   getDomainFromNamespace,
   getFilterObjectLabel,
   humanizeKey,
@@ -27,6 +36,7 @@ import {
 } from "../utils";
 import get from "lodash/get";
 import { AddPropertyButton, AdvancedCollapsible } from "../components";
+import { AdditionalPropertyRowContext } from "./additionalPropertyRowContext";
 
 /** Shape of the props that RJSF injects into each property element. */
 interface RjsfElementProps {
@@ -195,6 +205,28 @@ export function ObjectFieldTemplate(props: ObjectFieldTemplateProps) {
     uiSchema?.["ui:options"]?.disableNestedCard === true;
   const disableCollapsible =
     uiSchema?.["ui:options"]?.disableCollapsible === true;
+  // The value of an additional property sits next to its key input, so the
+  // row stretches the key input while this card is collapsed.
+  const additionalPropertyRow = useContext(AdditionalPropertyRowContext);
+  const isAdditionalPropertyValue =
+    schema != null && ADDITIONAL_PROPERTY_FLAG in schema;
+  const isCollapsibleCard = !disableNestedCard && !disableCollapsible;
+  useLayoutEffect(() => {
+    if (
+      !isAdditionalPropertyValue ||
+      !isCollapsibleCard ||
+      !additionalPropertyRow
+    ) {
+      return;
+    }
+    additionalPropertyRow(!isOpen);
+    return () => additionalPropertyRow(undefined);
+  }, [
+    additionalPropertyRow,
+    isAdditionalPropertyValue,
+    isCollapsibleCard,
+    isOpen,
+  ]);
 
   const isHiddenProp = (prop: (typeof properties)[number]) =>
     (prop.content.props as RjsfElementProps).uiSchema?.["ui:widget"] ===
@@ -267,7 +299,21 @@ export function ObjectFieldTemplate(props: ObjectFieldTemplateProps) {
   const i18nNs = effectiveNamespace;
 
   let inferredLabel: string | undefined;
-  if (i18nNs && translationPath) {
+  const channelInstanceName = path
+    ? getChannelInstanceName(path, formContext)
+    : undefined;
+  if (channelInstanceName) {
+    // A channel instance is named by the user, so its card shows that name
+    // with a generic label instead of the model name from the schema.
+    const instanceLabelKey = "notificationChannels.instance.label";
+    if (i18n.exists(instanceLabelKey, { ns: "views/settings" })) {
+      inferredLabel = t(instanceLabelKey, {
+        name: channelInstanceName,
+        ns: "views/settings",
+      });
+    }
+  }
+  if (!inferredLabel && i18nNs && translationPath) {
     inferredLabel = resolveConfigTranslation(
       i18n,
       t,
@@ -288,7 +334,13 @@ export function ObjectFieldTemplate(props: ObjectFieldTemplateProps) {
   inferredLabel = inferredLabel ?? fallbackLabel;
 
   let inferredDescription: string | undefined;
-  if (i18nNs && translationPath) {
+  if (channelInstanceName) {
+    const instanceDescriptionKey = "notificationChannels.instance.description";
+    if (i18n.exists(instanceDescriptionKey, { ns: "views/settings" })) {
+      inferredDescription = t(instanceDescriptionKey, { ns: "views/settings" });
+    }
+  }
+  if (!inferredDescription && i18nNs && translationPath) {
     inferredDescription = resolveConfigTranslation(
       i18n,
       t,

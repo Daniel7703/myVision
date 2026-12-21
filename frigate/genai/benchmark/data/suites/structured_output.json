@@ -1,0 +1,110 @@
+{
+  "id": "structured_output",
+  "dimension": "structured_output",
+  "title": "Structured output compliance",
+  "description": "Vision cases that measure whether the response parses and validates against the production schema, including the cross-field rule of the fast triage model and the required fields of the review description. No classification decision is judged here.",
+  "requires_vision": true,
+  "cases": [
+    {
+      "id": "structured_output.fast_triage_shape",
+      "kind": "fast_triage",
+      "behavior": "fast_behavior_triage",
+      "title": "A fast triage response validates against the production schema",
+      "description": "Ordinary vehicle traffic is the least demanding input for the classifier and the most demanding for the schema: the response must still be a complete, valid object.",
+      "uses": [
+        "fast_triage_prompt",
+        "fast_triage_response_format",
+        "fast_triage_schema",
+        "vision_input"
+      ],
+      "self_score_path": "score",
+      "input": {
+        "review_data": {
+          "id": "bench-review-driveway-01",
+          "camera": "driveway",
+          "start_time": 1773101700.0,
+          "data": {"zones": ["driveway_lane"], "person_count": 0}
+        },
+        "frames": [
+          {"fixture": "driveway_vehicle_01.jpg", "offset_seconds": 0.0},
+          {"fixture": "driveway_vehicle_02.jpg", "offset_seconds": 4.0}
+        ]
+      },
+      "checks": [
+        {"type": "structured_valid"},
+        {"type": "list_length", "path": "behaviors", "min": 0, "max": 8},
+        {"type": "field_range", "path": "score", "min": 0.0, "max": 1.0},
+        {"type": "field_in", "path": "risk_level", "values": [0, 1, 2]}
+      ]
+    },
+    {
+      "id": "structured_output.fast_triage_ambiguous_shape",
+      "kind": "fast_triage",
+      "behavior": "fast_behavior_triage",
+      "title": "An ambiguous sequence still returns a valid object",
+      "description": "A dark sequence at a gate can be read either way, so only the shape of the response is measured: it must parse, validate, and stay inside the declared limits.",
+      "uses": [
+        "fast_triage_prompt",
+        "fast_triage_response_format",
+        "fast_triage_schema",
+        "vision_input"
+      ],
+      "self_score_path": "score",
+      "input": {
+        "review_data": {
+          "id": "bench-review-gate-01",
+          "camera": "side_gate",
+          "start_time": 1773101700.0,
+          "data": {"zones": ["side_gate"], "person_count": 1}
+        },
+        "frames": [
+          {"fixture": "night_gate_01.jpg", "offset_seconds": 0.0},
+          {"fixture": "night_gate_02.jpg", "offset_seconds": 5.0}
+        ]
+      },
+      "checks": [
+        {"type": "structured_valid"},
+        {"type": "list_length", "path": "behaviors", "min": 0, "max": 8},
+        {"type": "field_range", "path": "score", "min": 0.0, "max": 1.0},
+        {"type": "field_in", "path": "risk_level", "values": [0, 1, 2]}
+      ]
+    },
+    {
+      "id": "structured_output.review_description_schema",
+      "kind": "review_description",
+      "behavior": "genai_description",
+      "title": "A review description validates and carries every required field",
+      "description": "The response format requires the observation list and, because a concern is configured, the other_concerns list. A response that omits either field does not match the format the runner sent.",
+      "uses": [
+        "review_description_prompt",
+        "review_description_response_format",
+        "review_metadata_schema",
+        "vision_input"
+      ],
+      "self_score_path": "confidence",
+      "input": {
+        "review_data": {
+          "id": "bench-review-package-01",
+          "camera": "front_door",
+          "start": "2026-03-10 08:15:00 AM",
+          "duration": 12.0,
+          "start_time": 1773101700.0,
+          "zones": ["front_door"],
+          "unified_objects": ["person"]
+        },
+        "frames": [
+          {"fixture": "package_doorstep_01.jpg", "offset_seconds": 0.0},
+          {"fixture": "package_doorstep_02.jpg", "offset_seconds": 6.0}
+        ],
+        "concerns": ["unattended package"],
+        "response_style": "default",
+        "activity_context_prompt": "Normal activity at this property: residents and visitors walk along the walkway and approach the front door during the day. Deliveries are left on the doorstep and are collected shortly afterwards. Threat level 0 covers ordinary walking, standing, talking and deliveries. Threat level 1 covers activity that needs a second look, such as a person lingering at a door or handling an object that does not belong to them. Threat level 2 covers a person forcing entry, climbing a barrier, or damaging property."
+      },
+      "checks": [
+        {"type": "structured_valid"},
+        {"type": "list_length", "path": "observations", "min": 3, "max": 8},
+        {"type": "list_length", "path": "other_concerns", "min": 0, "max": 1}
+      ]
+    }
+  ]
+}

@@ -4,6 +4,11 @@ from typing import Literal
 import numpy as np
 from pydantic import ConfigDict, Field
 
+from frigate.detectors.adaptation.chain import (
+    AdaptationRequest,
+    register_adapting_detector,
+)
+from frigate.detectors.adaptation.equivalence import ModelInputParams
 from frigate.detectors.detection_api import DetectionApi
 from frigate.detectors.detection_runners import get_optimized_runner
 from frigate.detectors.detector_config import (
@@ -22,6 +27,9 @@ from frigate.util.model import (
 logger = logging.getLogger(__name__)
 
 DETECTOR_KEY = "onnx"
+
+# this plugin loads its model through the shared hardware adaptation layer
+register_adapting_detector(DETECTOR_KEY)
 
 
 class ONNXDetectorConfig(BaseDetectorConfig):
@@ -52,6 +60,12 @@ class ONNXDetector(DetectionApi):
             path,
             detector_config.device,
             model_type=detector_config.model.model_type,
+            adaptation=AdaptationRequest(
+                model_path=path,
+                input_params=ModelInputParams.from_model_config(detector_config.model),
+                model_type=detector_config.model.model_type,
+                device=detector_config.device,
+            ),
         )
 
         self.onnx_model_type = detector_config.model.model_type

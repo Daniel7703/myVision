@@ -19,7 +19,26 @@ from frigate.api.chat_harness import (
 from frigate.api.defs.tags import Tags
 from frigate.config.chat import ChatModelConfig, ChatRuntimeConfig
 from frigate.const import REDACTED_CREDENTIAL_SENTINEL
-from frigate.genai.agent_skills import default_roots, discover_skills
+from frigate.genai.agent_skill_store import log_skill_action
+from frigate.genai.agent_skills import (
+    Skill,
+    SkillParameterError,
+    default_roots,
+    discover_skills,
+)
+from frigate.genai.skill_capabilities import capability_hints
+from frigate.genai.skill_deployment import deployment_status
+from frigate.genai.skill_parameter_store import (
+    INVALID_CODES,
+    SkillParameterStoreError,
+    validate_skill_name,
+    write_parameter_values,
+)
+from frigate.genai.skill_tools import (
+    ProcessSkillTools,
+    process_skill_unavailable_reason,
+    tools_of,
+)
 from frigate.util.builtin import clean_camera_user_pass
 
 logger = logging.getLogger(__name__)
@@ -28,6 +47,12 @@ router = APIRouter(tags=[Tags.chat])
 
 PROBE_TIMEOUT_SECONDS = 10.0
 MAX_ERROR_LENGTH = 400
+
+# Registry statuses. A prompt skill is valid once it loaded. A process skill
+# also needs the executable skill runtime, so it is reported as unavailable
+# with a readable reason until the runtime can serve it.
+STATUS_VALID = "valid"
+STATUS_UNAVAILABLE = "unavailable"
 
 
 class HarnessProbeBody(BaseModel):
@@ -41,6 +66,18 @@ class HarnessProbeBody(BaseModel):
     runtime: ChatRuntimeConfig | None = Field(
         default=None,
         description="Temporary runtime parameters to include in the model probe.",
+    )
+
+
+class SkillParametersBody(BaseModel):
+    """The parameter values an admin saves for one skill."""
+
+    values: dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "The values to save, keyed by parameter name. A value of null removes "
+            "the saved value of that parameter."
+        ),
     )
 
 
@@ -61,19 +98,142 @@ def _sanitize(message: str, *secrets: str) -> str:
     return text[:MAX_ERROR_LENGTH]
 
 
-def _skill_payload() -> dict[str, Any]:
+def _operator(request: Request) -> str:
+    """Return the operator name for audit logs."""
+    return request.headers.get("remote-user", "") or "unknown"
+
+
+def _audit_name(name: Any) -> str:
+    """Return a skill name that is safe to write into a log line."""
+    cleaned = "".join(char for char in str(name) if char.isprintable())
+
+    return cleaned[:64]
+
+
+def _parameter_failure(
+    operator: str, name: Any, reason: str, status_code: int
+) -> JSONResponse:
+    """Return a refused parameter write and record it in the audit log.
+
+    Args:
+        operator: The authenticated user.
+        name: The skill the write was for.
+        reason: The readable reason, which never repeats a value.
+        status_code: The status of the response.
+
+    Returns:
+        The response, without a value, a path or anything private to a skill.
+    """
+    message = _sanitize(reason)
+
+    log_skill_action(
+        "set_parameters",
+        operator=operator,
+        name=_audit_name(name),
+        success=False,
+        reason=message,
+    )
+
+    return JSONResponse(
+        status_code=status_code,
+        content={"success": False, "message": message},
+    )
+
+
+def _registry_status(
+    skill: Skill, config: Any, tools: ProcessSkillTools | None
+) -> tuple[str, str | None]:
+    """Return the registry status of a valid skill and why it is not valid.
+
+    A prompt skill is valid once it loaded. A process skill also needs the
+    executable skill runtime, so its status overlays what the runtime knows
+    about the skill.
+
+    Args:
+        skill: The validated skill.
+        config: The Frigate config, or None when it is not available.
+        tools: The process skill tools of this app, or None when it has none.
+
+    Returns:
+        The status, and the readable reason when the skill is not usable.
+    """
+    if skill.kind == "prompt":
+        return STATUS_VALID, None
+
+    reason = process_skill_unavailable_reason(config, skill, tools)
+
+    if reason is None:
+        return STATUS_VALID, None
+
+    return STATUS_UNAVAILABLE, _sanitize(reason)
+
+
+def _registry_payload(
+    skill: Skill, config: Any, tools: ProcessSkillTools | None
+) -> dict[str, Any]:
+    """Return the read-only registry information of a valid skill.
+
+    Args:
+        skill: The validated skill.
+        config: The Frigate config, or None when it is not available.
+        tools: The process skill tools of this app, or None when it has none.
+
+    Returns:
+        Where the skill comes from, its status, what it declares, and the
+        hints its declared capabilities add up to. The hints come from the
+        Frigate-side catalog, never from the skill itself.
+    """
+    status, reason = _registry_status(skill, config, tools)
+    hints = capability_hints(skill.capabilities)
+
+    return {
+        "source": skill.source,
+        "status": status,
+        "status_reason": reason,
+        "version": skill.version,
+        "capabilities": list(skill.capabilities),
+        "platform_hints": list(hints.platform),
+        "dependency_hints": list(hints.dependencies),
+        "unlockable_ui_items": list(hints.ui_items),
+    }
+
+
+def _skill_entry(
+    skill: Skill, config: Any, tools: ProcessSkillTools | None
+) -> dict[str, Any]:
+    """Return one valid skill with its registry information.
+
+    Args:
+        skill: The validated skill.
+        config: The Frigate config, or None when it is not available.
+        tools: The process skill tools of this app, or None when it has none.
+
+    Returns:
+        The skill without its body, its directory or anything else that is
+        private to it, with the latest deployment status of the skill.
+        Declared parameters are only returned for a skill that declares them.
+    """
+    entry: dict[str, Any] = {
+        "name": skill.name,
+        "description": skill.description,
+        "source": skill.source,
+        "kind": skill.kind,
+        "registry": _registry_payload(skill, config, tools),
+        "deployment": deployment_status(skill),
+    }
+
+    if skill.parameters:
+        entry["parameters"] = [parameter.as_dict() for parameter in skill.parameters]
+
+    return entry
+
+
+def _skill_payload(config: Any, tools: ProcessSkillTools | None) -> dict[str, Any]:
     """Return the discovered skills without their bodies or roots."""
     found = discover_skills(default_roots())
 
     return {
-        "skills": [
-            {
-                "name": skill.name,
-                "description": skill.description,
-                "source": skill.source,
-            }
-            for skill in found.skills
-        ],
+        "skills": [_skill_entry(skill, config, tools) for skill in found.skills],
         "problems": [
             {
                 "name": problem.path.name,
@@ -91,14 +251,81 @@ def _skill_payload() -> dict[str, Any]:
     dependencies=[Depends(require_role(["admin"]))],
     summary="List chat agent skills",
     description=(
-        "Return the installed chat agent skills and the directories that could "
-        "not be loaded. Skill file bodies and configuration roots are never "
-        "returned."
+        "Return the installed chat agent skills with their registry information, "
+        "their latest deployment status and their declared parameters, and the "
+        "directories that could not be loaded. Skill file bodies, scripts and "
+        "configuration roots are never returned."
     ),
 )
-def get_chat_skills() -> dict[str, Any]:
-    """Return the valid skills and the load problems."""
-    return _skill_payload()
+def get_chat_skills(request: Request) -> dict[str, Any]:
+    """Return the valid skills, their registry information and the load problems."""
+    app = getattr(request, "app", None)
+
+    return _skill_payload(getattr(app, "frigate_config", None), tools_of(app))
+
+
+@router.patch(
+    "/chat/skills/{name}/parameters",
+    dependencies=[Depends(require_role(["admin"]))],
+    summary="Save the parameter values of a chat agent skill",
+    description=(
+        "Validate the submitted values against the parameters the skill declares "
+        "and save them in the parameter store of the user skills root. A value "
+        "that does not match its declaration is refused with a readable reason "
+        "and nothing is written. Values are merged over the saved ones, and a "
+        "null removes a saved value. The response never contains a value."
+    ),
+)
+def set_chat_skill_parameters(
+    request: Request, name: str, body: SkillParametersBody
+) -> JSONResponse:
+    """Validate and save the parameter values of one skill."""
+    operator = _operator(request)
+
+    try:
+        validate_skill_name(name)
+    except SkillParameterStoreError as err:
+        return _parameter_failure(operator, name, str(err), 400)
+
+    skill = next(
+        (
+            entry
+            for entry in discover_skills(default_roots()).skills
+            if entry.name == name
+        ),
+        None,
+    )
+
+    if skill is None:
+        return _parameter_failure(
+            operator, name, f"No valid skill named {name} is installed", 404
+        )
+
+    if not skill.parameters:
+        return _parameter_failure(
+            operator, name, f"The skill {name} does not declare any parameters", 400
+        )
+
+    try:
+        saved = write_parameter_values(skill, body.values)
+    except SkillParameterError as err:
+        return _parameter_failure(operator, name, str(err), 400)
+    except SkillParameterStoreError as err:
+        status_code = 400 if err.code in INVALID_CODES else 500
+        return _parameter_failure(operator, name, str(err), status_code)
+
+    log_skill_action(
+        "set_parameters",
+        operator=operator,
+        name=skill.name,
+        success=True,
+        body_bytes=saved.size,
+    )
+
+    return JSONResponse(
+        status_code=200,
+        content={"success": True, "name": skill.name, "saved": list(saved.names)},
+    )
 
 
 @router.get(

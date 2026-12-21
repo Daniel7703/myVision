@@ -20,6 +20,10 @@ from frigate.const import CLIPS_DIR, UPDATE_EVENT_DESCRIPTION
 from frigate.data_processing.post.semantic_trigger import SemanticTriggerProcessor
 from frigate.data_processing.post.task_executor import BoundedDescriptionExecutor
 from frigate.data_processing.types import PostProcessDataEnum
+from frigate.frame_privacy.adapters import (
+    transform_encoded_for_model,
+    transform_frame_for_model,
+)
 from frigate.genai.manager import GenAIClientManager
 from frigate.models import Event
 from frigate.types import TrackedObjectUpdateTypesEnum
@@ -253,6 +257,45 @@ class ObjectDescriptionProcessor(PostProcessorApi):
         if event_id in self.early_request_sent:
             del self.early_request_sent[event_id]
 
+    def _model_images(self, camera: str, images: Sequence[bytes]) -> list[bytes]:
+        """Return only the images a vision model may see.
+
+        An image that could not be transformed is dropped instead of being
+        sent, so untransformed pixels never leave this system.
+
+        Args:
+            camera: Camera the images belong to
+            images: The encoded images
+
+        Returns:
+            The images that may be sent to the model
+        """
+        camera_config = self.config.cameras.get(camera)
+
+        if camera_config is None:
+            logger.warning(
+                "Not sending images of unknown camera %s to the model", camera
+            )
+            return []
+
+        kept: list[bytes] = []
+
+        for image in images:
+            model_image = transform_encoded_for_model(
+                camera_config, "object_description", image
+            )
+
+            if model_image is None:
+                logger.warning(
+                    "Not sending an image of %s because it could not be transformed",
+                    camera,
+                )
+                continue
+
+            kept.append(model_image)
+
+        return kept
+
     def _read_and_crop_snapshot(self, event: Event) -> bytes | None:
         """Read, decode, and crop the snapshot image."""
 
@@ -262,15 +305,33 @@ class ObjectDescriptionProcessor(PostProcessorApi):
                 logger.error(f"Cannot load snapshot for {event.id}, file not found")
                 return None
 
+            camera_config = self.config.cameras.get(str(event.camera))
+
+            if camera_config is None:
+                logger.error("Camera %s no longer exists", event.camera)
+                return None
+
+            model_frame = transform_frame_for_model(
+                camera_config, "object_description", img
+            )
+
+            if model_frame is None:
+                logger.warning(
+                    "Not sending the snapshot of event %s because it could not be "
+                    "transformed",
+                    event.id,
+                )
+                return None
+
             # Crop snapshot based on region
             # provide full image if region doesn't exist (manual events)
-            height, width = img.shape[:2]
+            height, width = model_frame.shape[:2]
             x1_rel, y1_rel, width_rel, height_rel = event.data.get(
                 "region", [0, 0, 1, 1]
             )
             x1, y1 = int(x1_rel * width), int(y1_rel * height)
 
-            cropped_image = img[
+            cropped_image = model_frame[
                 y1 : y1 + int(height_rel * height),
                 x1 : x1 + int(width_rel * width),
             ]
@@ -340,6 +401,15 @@ class ObjectDescriptionProcessor(PostProcessorApi):
 
     def _submit_description(self, event: Event, thumbnails: Sequence[bytes]) -> bool:
         """Submit a bounded object description unless the breaker is open."""
+        images = tuple(self._model_images(str(event.camera), thumbnails))
+
+        if not images:
+            logger.warning(
+                "Not describing event %s because no image could be transformed",
+                event.id,
+            )
+            return False
+
         if not self._breaker_allows_enqueue():
             logger.debug(
                 "Skipping object description for %s: breaker is open", event.id
@@ -348,7 +418,7 @@ class ObjectDescriptionProcessor(PostProcessorApi):
 
         return self._description_executor.submit(
             str(event.id),
-            partial(self._genai_embed_description, event, thumbnails),
+            partial(self._genai_embed_description, event, images),
         )
 
     def _breaker_allows_enqueue(self) -> bool:

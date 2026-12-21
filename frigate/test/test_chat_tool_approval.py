@@ -27,6 +27,7 @@ from frigate.api.chat import (
     _with_server_ids,
 )
 from frigate.api.defs.request.chat_body import ChatCompletionRequest
+from frigate.config.frame_privacy import FramePrivacySettings
 from frigate.genai.tool_registry import (
     get_tool_definitions,
     get_write_tool_names,
@@ -48,6 +49,7 @@ def _request(
 ):
     camera = SimpleNamespace(
         record=SimpleNamespace(export=SimpleNamespace(chapters=None)),
+        get_frame_privacy=lambda: FramePrivacySettings(),
     )
     app = SimpleNamespace(
         frigate_config=SimpleNamespace(

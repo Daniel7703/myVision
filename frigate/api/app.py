@@ -37,10 +37,22 @@ from frigate.api.defs.request.app_body import (
 )
 from frigate.api.defs.tags import Tags
 from frigate.api.plus_util import plus_rate_limited_response
+from frigate.brand_camera.state import BrandCameraStateStore
 from frigate.config import FrigateConfig, GenAIConfig, GenAIProviderEnum
+from frigate.config.brand_camera import (
+    redact_brand_camera_credentials_yaml,
+    redact_brand_stream_sources_yaml,
+    restore_masked_brand_camera_credentials,
+    restore_masked_brand_stream_sources,
+)
 from frigate.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateTopic,
+)
+from frigate.config.notification_channels import (
+    redact_channel_credentials_yaml,
+    redact_notification_channels,
+    restore_masked_channel_credentials,
 )
 from frigate.const import REDACTED_CREDENTIAL_SENTINEL, REPLAY_CAMERA_PREFIX
 from frigate.ffmpeg_presets import FFMPEG_HWACCEL_VAAPI, _gpu_selector
@@ -73,6 +85,7 @@ from frigate.util.builtin import (
 from frigate.util.config import (
     apply_section_update,
     find_config_file,
+    redact_brand_camera_credentials,
     redact_credential,
 )
 from frigate.util.env import candidate_env_vars, substitute_frigate_vars
@@ -448,6 +461,21 @@ def config(request: Request):
         redact_credential(config["notifications"], "email")
         _drop_ffmpeg_args(config.get("ffmpeg", {}))
 
+        # channel instances hold credentials, so the whole section and the
+        # camera routes that name its channels are removed
+        config.pop("notification_channels", None)
+
+        # brand accounts hold provider credentials, so the whole section is
+        # removed for the same reason
+        config.pop("brand_cameras", None)
+
+        for camera_dict in config.get("cameras", {}).values():
+            if isinstance(camera_dict, dict):
+                camera_dict.pop("notification_routes", None)
+    else:
+        redact_notification_channels(config.get("notification_channels") or {})
+        redact_brand_camera_credentials(config)
+
     # redact mqtt credentials
     redact_credential(config["mqtt"], "password")
 
@@ -732,8 +760,19 @@ def config_raw_paths(request: Request):
     return JSONResponse(content=raw_paths)
 
 
+def _brand_stream_names(request: Request) -> tuple[str, ...]:
+    """Return the go2rtc stream names that belong to brand cameras."""
+    store = getattr(request.app.state, "brand_camera_state_store", None)
+
+    if store is None:
+        store = BrandCameraStateStore()
+        request.app.state.brand_camera_state_store = store
+
+    return store.stream_names()
+
+
 @router.get("/config/raw", dependencies=[Depends(require_role(["admin"]))])
-def config_raw():
+def config_raw(request: Request):
     config_file = find_config_file()
 
     if not os.path.isfile(config_file):
@@ -744,11 +783,22 @@ def config_raw():
 
     with open(config_file) as f:
         raw_config = f.read()
-        f.close()
 
-        return JSONResponse(
-            content=raw_config, media_type="text/plain", status_code=200
+    try:
+        raw_config = redact_channel_credentials_yaml(raw_config)
+        raw_config = redact_brand_camera_credentials_yaml(raw_config)
+        # a provider resolved stream source embeds the account credentials, so
+        # an export of the config must not show it in clear text
+        raw_config = redact_brand_stream_sources_yaml(
+            raw_config, _brand_stream_names(request)
         )
+    except ruamel.yaml.YAMLError:
+        return JSONResponse(
+            content=({"success": False, "message": "Could not parse file"}),
+            status_code=400,
+        )
+
+    return JSONResponse(content=raw_config, media_type="text/plain", status_code=200)
 
 
 def _go2rtc_config(raw_config: str) -> tuple[dict[str, Any], Any]:
@@ -819,13 +869,56 @@ def _restricted_go2rtc_response(
 
 
 @router.post("/config/save", dependencies=[Depends(require_role(["admin"]))])
-def config_save(save_option: str, body: Any = Body(media_type="text/plain")):
+def config_save(
+    request: Request, save_option: str, body: Any = Body(media_type="text/plain")
+):
     new_config = body.decode()
     if not new_config:
         return JSONResponse(
             content=(
                 {"success": False, "message": "Config with body param is required"}
             ),
+            status_code=400,
+        )
+
+    config_file = find_config_file()
+
+    try:
+        with open(config_file) as f:
+            old_raw_config = f.read()
+    except OSError:
+        old_raw_config = ""
+
+    # a redacted channel credential is replaced with the saved value, so an
+    # untouched credential keeps its real value and the config validates
+    try:
+        new_config, restore_error = restore_masked_channel_credentials(
+            new_config, old_raw_config
+        )
+
+        if restore_error is None:
+            new_config, restore_error = restore_masked_brand_camera_credentials(
+                new_config, old_raw_config
+            )
+
+        if restore_error is None:
+            new_config, restore_error = restore_masked_brand_stream_sources(
+                new_config, old_raw_config, _brand_stream_names(request)
+            )
+    except ruamel.yaml.YAMLError:
+        return JSONResponse(
+            content=(
+                {
+                    "success": False,
+                    "message": "Your configuration is invalid.\nSee the official documentation at docs.frigate.video.",
+                }
+            ),
+            status_code=400,
+        )
+
+    if restore_error is not None:
+        return JSONResponse(
+            content={"success": False, "message": restore_error},
             status_code=400,
         )
 
@@ -893,14 +986,6 @@ def config_save(save_option: str, body: Any = Body(media_type="text/plain")):
             ),
             status_code=400,
         )
-
-    config_file = find_config_file()
-
-    try:
-        with open(config_file) as f:
-            old_raw_config = f.read()
-    except OSError:
-        old_raw_config = ""
 
     restricted_response = _restricted_go2rtc_response(old_raw_config, new_config)
     if restricted_response is not None:

@@ -411,6 +411,10 @@ export default function LiveCameraView({
 
   const [audio, setAudio] = useSessionPersistence("liveAudio", false);
 
+  // The debug view replaces the picture, but a stream that is playing audio
+  // stays mounted (hidden) so the sound does not stop while debugging.
+  const showPlayer = !debug || audio;
+
   // the mic only connects through the WebRTC player, so it can't stay on
   // for a stream that has lost it
   useEffect(() => {
@@ -888,7 +892,7 @@ export default function LiveCameraView({
                     : t("cameraAudio.enable", { ns: "views/live" })
                 }
                 onClick={() => setAudio(!audio)}
-                disabled={!cameraEnabled || debug}
+                disabled={!cameraEnabled}
               />
             )}
             <FrigateCameraFeatures
@@ -927,8 +931,12 @@ export default function LiveCameraView({
             />
           </div>
         </div>
-        {!debug ? (
-          <div id="player-container" className="size-full" ref={containerRef}>
+        {showPlayer && (
+          <div
+            id="player-container"
+            className={cn("size-full", debug && "hidden")}
+            ref={containerRef}
+          >
             <TransformComponent
               wrapperStyle={{
                 width: "100%",
@@ -1019,7 +1027,8 @@ export default function LiveCameraView({
                 />
               </div>
             </TransformComponent>
-            {camera?.audio?.enabled_in_config &&
+            {!debug &&
+              camera?.audio?.enabled_in_config &&
               audioTranscriptionState == "ON" &&
               (transcriptionUnavailable ? (
                 <div
@@ -1044,7 +1053,8 @@ export default function LiveCameraView({
                 )
               ))}
           </div>
-        ) : (
+        )}
+        {debug && (
           <TransformComponent
             wrapperStyle={{
               width: "100%",

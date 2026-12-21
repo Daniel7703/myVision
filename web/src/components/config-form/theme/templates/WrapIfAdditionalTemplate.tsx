@@ -6,7 +6,13 @@ import {
   StrictRJSFSchema,
   WrapIfAdditionalTemplateProps,
 } from "@rjsf/utils";
-import { useEffect, useMemo, useState, type FocusEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FocusEvent,
+} from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -14,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { LuTrash2 } from "react-icons/lu";
 import type { ConfigFormContext } from "@/types/configForm";
+import { AdditionalPropertyRowContext } from "./additionalPropertyRowContext";
 
 const KEY_SIZE_CLASSES = {
   sm: { key: "md:col-span-2", value: "md:col-span-9" },
@@ -95,6 +102,14 @@ export function WrapIfAdditionalTemplate<
     setKeyValue(label ?? "");
   }, [label]);
 
+  // True while the value is a collapsed card. See AdditionalPropertyRowContext.
+  const [valueCardCollapsed, setValueCardCollapsed] = useState(false);
+  const registerValueCard = useCallback(
+    (cardCollapsed: boolean | undefined) =>
+      setValueCardCollapsed(cardCollapsed === true),
+    [],
+  );
+
   const keyRegex = useMemo(
     () => (keyPattern ? new RegExp(keyPattern) : undefined),
     [keyPattern],
@@ -165,6 +180,9 @@ export function WrapIfAdditionalTemplate<
             onChange={(e) => setKeyValue(e.target.value)}
             onBlur={!readonly ? commitKeyRename : undefined}
             aria-invalid={keyError ? true : undefined}
+            // Fills the key block when the row stretches it to the height of
+            // a collapsed value card
+            className="grow"
           />
           {keyError && <p className="text-xs text-destructive">{keyError}</p>}
         </>
@@ -195,37 +213,61 @@ export function WrapIfAdditionalTemplate<
     </Button>
   );
 
+  // The key input and a collapsed value card get the same height. Both
+  // blocks become flex columns so their labels have the same height and
+  // the tops line up; the key input then grows to fill its block. Only the
+  // two column layout needs this.
+  const stretchKey = valueCardCollapsed && !keyIsReadonly;
+
   if (stackedLayout) {
     return (
-      <div
-        className={cn("space-y-3 rounded-lg bg-secondary p-4", classNames)}
-        style={style}
-      >
-        <div className="flex items-start justify-between gap-2">
-          {!keyIsReadonly && renderKeyBlock("min-w-0 flex-1 space-y-2")}
-          {!keyIsReadonly && <div className="shrink-0">{removeButton}</div>}
+      <AdditionalPropertyRowContext.Provider value={registerValueCard}>
+        <div
+          className={cn("space-y-3 rounded-lg bg-secondary p-4", classNames)}
+          style={style}
+        >
+          <div className="flex items-start justify-between gap-2">
+            {!keyIsReadonly && renderKeyBlock("min-w-0 flex-1 space-y-2")}
+            {!keyIsReadonly && <div className="shrink-0">{removeButton}</div>}
+          </div>
+          {renderValueBlock("space-y-2")}
         </div>
-        {renderValueBlock("space-y-2")}
-      </div>
+      </AdditionalPropertyRowContext.Provider>
     );
   }
 
   return (
-    <div
-      className={cn("grid grid-cols-12 items-start gap-2", classNames)}
-      style={style}
-    >
-      {!keyIsReadonly &&
-        renderKeyBlock(cn("col-span-12 space-y-2", keySpanClass))}
-      {renderValueBlock(
-        cn("col-span-12 space-y-2", !keyIsReadonly && valueSpanClass),
-      )}
-      {!keyIsReadonly && (
-        <div className="col-span-12 flex items-center md:col-span-1 md:justify-center">
-          {removeButton}
-        </div>
-      )}
-    </div>
+    <AdditionalPropertyRowContext.Provider value={registerValueCard}>
+      <div
+        className={cn(
+          "grid grid-cols-12 items-start gap-2",
+          stretchKey && "md:items-stretch",
+          classNames,
+        )}
+        style={style}
+      >
+        {!keyIsReadonly &&
+          renderKeyBlock(
+            cn(
+              "col-span-12 space-y-2",
+              stretchKey && "md:flex md:flex-col",
+              keySpanClass,
+            ),
+          )}
+        {renderValueBlock(
+          cn(
+            "col-span-12 space-y-2",
+            stretchKey && "md:flex md:flex-col",
+            !keyIsReadonly && valueSpanClass,
+          ),
+        )}
+        {!keyIsReadonly && (
+          <div className="col-span-12 flex items-center self-start md:col-span-1 md:justify-center">
+            {removeButton}
+          </div>
+        )}
+      </div>
+    </AdditionalPropertyRowContext.Provider>
   );
 }
 

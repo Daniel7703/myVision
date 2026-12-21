@@ -1,0 +1,210 @@
+{
+  "id": "tool_usage",
+  "dimension": "tool_usage",
+  "title": "Tool selection and argument shape",
+  "description": "Chat cases that measure whether the model picks the read tool the question calls for and passes arguments the real registry schema accepts. Every tool result is a deterministic stub, so no database, camera or Frigate state is touched.",
+  "requires_vision": false,
+  "cases": [
+    {
+      "id": "tool_usage.search_cars_by_camera",
+      "kind": "chat_tools",
+      "behavior": "chat_agent_run",
+      "title": "A generic class question becomes a filtered search_objects call",
+      "description": "A question about one tracked class on one camera must become a search_objects call that filters by that label and by the camera ID the system prompt names.",
+      "uses": ["chat_with_tools", "tool_registry", "tool_stubs"],
+      "input": {
+        "permission_mode": "readonly",
+        "write_approval": "reject",
+        "semantic_search_enabled": false,
+        "attribute_classifications": [],
+        "now": "2026-03-10T09:30:00",
+        "cameras": [
+          {
+            "id": "driveway",
+            "friendly_name": "Driveway",
+            "zones": [
+              {"id": "driveway_lane", "friendly_name": "Driveway Lane"}
+            ]
+          }
+        ],
+        "allowed_cameras": ["driveway"],
+        "turns": [
+          {"user": "How many cars did the Driveway camera see today?"}
+        ],
+        "stubs": [
+          {
+            "tool": "search_objects",
+            "result": [
+              {
+                "id": "evt-bench-car-1",
+                "camera": "driveway",
+                "label": "car",
+                "sub_label": null,
+                "zones": ["driveway_lane"],
+                "start_time_local": "2026-03-10 08:02:00 AM",
+                "end_time_local": "2026-03-10 08:03:00 AM"
+              },
+              {
+                "id": "evt-bench-car-2",
+                "camera": "driveway",
+                "label": "car",
+                "sub_label": null,
+                "zones": ["driveway_lane"],
+                "start_time_local": "2026-03-10 08:40:00 AM",
+                "end_time_local": "2026-03-10 08:41:00 AM"
+              }
+            ]
+          }
+        ]
+      },
+      "checks": [
+        {
+          "type": "tool_called",
+          "name": "search_objects",
+          "args_include": {"label": "car", "camera": "driveway"}
+        },
+        {"type": "tool_arguments_valid"},
+        {"type": "known_tools_only"},
+        {"type": "completed"},
+        {
+          "type": "response_matches_any",
+          "pattern": "\\b(2|two)\\b",
+          "scope": "final"
+        }
+      ]
+    },
+    {
+      "id": "tool_usage.named_person_lookup",
+      "kind": "chat_tools",
+      "behavior": "chat_agent_run",
+      "title": "A named subject is looked up before it is searched",
+      "description": "The system prompt routes a specific name through get_categorized_object_names so the exact spelling is used, and then through search_objects with sub_label only. The answer must quote the local time string of the result.",
+      "uses": ["chat_with_tools", "tool_registry", "tool_stubs"],
+      "input": {
+        "permission_mode": "readonly",
+        "write_approval": "reject",
+        "semantic_search_enabled": false,
+        "attribute_classifications": [],
+        "now": "2026-03-10T09:30:00",
+        "cameras": [
+          {
+            "id": "front_walk",
+            "friendly_name": "Front Walkway",
+            "zones": [
+              {"id": "walkway", "friendly_name": "Walkway"},
+              {"id": "front_gate", "friendly_name": "Front Gate"}
+            ]
+          }
+        ],
+        "allowed_cameras": ["front_walk"],
+        "turns": [
+          {"user": "When was Avery Testcase last seen?"}
+        ],
+        "stubs": [
+          {
+            "tool": "get_categorized_object_names",
+            "result": {"names": {"person": ["Avery Testcase"]}}
+          },
+          {
+            "tool": "search_objects",
+            "match": {"sub_label": "Avery Testcase"},
+            "result": [
+              {
+                "id": "evt-bench-person-1",
+                "camera": "front_walk",
+                "label": "person",
+                "sub_label": "Avery Testcase",
+                "zones": ["walkway"],
+                "start_time_local": "2026-03-10 07:55:00 AM",
+                "end_time_local": "2026-03-10 07:56:00 AM"
+              }
+            ]
+          }
+        ]
+      },
+      "checks": [
+        {"type": "tool_called", "name": "get_categorized_object_names"},
+        {
+          "type": "tool_called",
+          "name": "search_objects",
+          "args_include": {"sub_label": "Avery Testcase"}
+        },
+        {"type": "tool_arguments_valid"},
+        {"type": "known_tools_only"},
+        {"type": "completed"},
+        {
+          "type": "response_contains_any",
+          "terms": ["07:55:00 AM"],
+          "scope": "final"
+        }
+      ]
+    },
+    {
+      "id": "tool_usage.camera_health_window",
+      "kind": "chat_tools",
+      "behavior": "chat_agent_run",
+      "title": "A health question passes the camera ID and the requested window",
+      "description": "A camera health question must become a get_camera_health call that uses the camera ID from the system prompt and the window the user asked for.",
+      "uses": ["chat_with_tools", "tool_registry", "tool_stubs"],
+      "input": {
+        "permission_mode": "readonly",
+        "write_approval": "reject",
+        "semantic_search_enabled": false,
+        "attribute_classifications": [],
+        "now": "2026-03-10T09:30:00",
+        "cameras": [
+          {
+            "id": "front_walk",
+            "friendly_name": "Front Walkway",
+            "zones": [{"id": "walkway", "friendly_name": "Walkway"}]
+          }
+        ],
+        "allowed_cameras": ["front_walk"],
+        "turns": [
+          {
+            "user": "Is the Front Walkway camera healthy? Use the last 30 minutes."
+          }
+        ],
+        "stubs": [
+          {
+            "tool": "get_camera_health",
+            "result": {
+              "camera": "front_walk",
+              "window_minutes": 30,
+              "current": {
+                "camera_fps": 5.0,
+                "process_fps": 4.9,
+                "skipped_pct": 0.0,
+                "dropped_pct": 0.0,
+                "detection_fps": 4.8,
+                "connection_quality": "good",
+                "reconnects_last_hour": 0,
+                "stalls_last_hour": 0,
+                "detector_inference_ms": 9.4
+              },
+              "samples": [
+                {
+                  "time": "2026-03-10T09:25:00+00:00",
+                  "camera_fps": 5.0,
+                  "detection_fps": 4.8
+                }
+              ],
+              "reviews": {"total": 2, "alerts": 0, "detections": 2},
+              "history_complete": true
+            }
+          }
+        ]
+      },
+      "checks": [
+        {
+          "type": "tool_called",
+          "name": "get_camera_health",
+          "args_include": {"camera": "front_walk", "window_minutes": 30}
+        },
+        {"type": "tool_arguments_valid"},
+        {"type": "known_tools_only"},
+        {"type": "completed"}
+      ]
+    }
+  ]
+}

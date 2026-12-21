@@ -71,6 +71,38 @@
       "description": "When true the UI may show a help link on the login page informing users how to sign in after an admin password reset. "
     }
   },
+  "brand_cameras": {
+    "label": "Brand cameras",
+    "description": "Accounts of supported brand camera providers, keyed by account identifier. Each account names a registered provider and carries the credential fields that provider declares. Saved credentials are redacted when the configuration is read.",
+    "accounts": {
+      "label": "Accounts",
+      "description": "Brand accounts, keyed by account identifier. Each account names a registered provider and carries the credential fields that provider declares. Saved credentials are redacted when the configuration is read.",
+      "provider": {
+        "label": "Provider",
+        "description": "Registered brand provider this account belongs to, such as reolink. An unregistered provider is rejected."
+      },
+      "host": {
+        "label": "Host",
+        "description": "Host name or IP address of the device the account belongs to. Providers that declare a host require it."
+      },
+      "region": {
+        "label": "Region",
+        "description": "Cloud region of the account, for providers that declare one."
+      },
+      "username": {
+        "label": "Username",
+        "description": "Account user name. Saved values are redacted when the configuration is read."
+      },
+      "password": {
+        "label": "Password",
+        "description": "Account password. Saved values are redacted when the configuration is read."
+      },
+      "token": {
+        "label": "Token",
+        "description": "Account token, for providers that authenticate with a token. Saved values are redacted when the configuration is read."
+      }
+    }
+  },
   "database": {
     "label": "Database",
     "description": "Settings for the SQLite database used by myVision to store tracked object and recording metadata.",
@@ -161,6 +193,166 @@
     "enabled_in_config": {
       "label": "Original notifications state",
       "description": "Indicates whether notifications were enabled in the original static configuration."
+    }
+  },
+  "notification_channels": {
+    "label": "Notification channels",
+    "description": "Channel instances that notifications can be routed to, such as Telegram, Discord or a signed webhook, and the default routing rules by event type.",
+    "channels": {
+      "label": "Channels",
+      "description": "Globally defined channel instances, keyed by name. Credentials are stored once here and routes reference a channel by name.",
+      "kind": {
+        "label": "Channel kind",
+        "description": "Registered channel kind that implements this channel, such as telegram, discord or signed_webhook."
+      },
+      "enabled": {
+        "label": "Enabled",
+        "description": "Whether the channel accepts deliveries. A disabled channel keeps its configuration and status but never sends."
+      },
+      "credentials": {
+        "label": "Credentials",
+        "description": "Credential fields declared by the channel kind. Every field is validated against the declared name and type. Saved values are redacted when the configuration is read."
+      },
+      "max_attempts": {
+        "label": "Maximum attempts",
+        "description": "Maximum number of send attempts for a single delivery, including the first attempt. A delivery that fails this many times enters the failed state and is not retried again."
+      },
+      "queue_size": {
+        "label": "Queue size",
+        "description": "Maximum number of pending deliveries for this channel. A new delivery is rejected with a readable reason while the queue is full."
+      },
+      "retry_backoff_seconds": {
+        "label": "Retry backoff",
+        "description": "Seconds to wait before the second send attempt. The wait doubles with every further attempt."
+      },
+      "max_backoff_seconds": {
+        "label": "Maximum retry backoff",
+        "description": "Upper bound in seconds for the wait between two send attempts."
+      },
+      "reference_cache_size": {
+        "label": "Message reference cache size",
+        "description": "Number of sent message references kept in memory for reply and react actions. The oldest reference is dropped once the cache is full."
+      }
+    },
+    "routes": {
+      "label": "Routes",
+      "description": "Default routing rules by event type. A camera route for the same event type replaces the default rule list for that camera.",
+      "reviews": {
+        "label": "Reviews",
+        "description": "Channels that receive review notifications for this scope.",
+        "channel": {
+          "label": "Channel",
+          "description": "Name of a channel defined in notification_channels.channels."
+        },
+        "action": {
+          "label": "Action",
+          "description": "Action the channel performs for this event type. A route can select send_text or send_attachment."
+        },
+        "target": {
+          "label": "Target",
+          "description": "Destination inside the channel, such as a chat id. Leave empty to use the destination the channel credentials default to. Only channel kinds that declare target override support accept a target."
+        }
+      },
+      "triggers": {
+        "label": "Triggers",
+        "description": "Channels that receive semantic search trigger notifications for this scope.",
+        "channel": {
+          "label": "Channel",
+          "description": "Name of a channel defined in notification_channels.channels."
+        },
+        "action": {
+          "label": "Action",
+          "description": "Action the channel performs for this event type. A route can select send_text or send_attachment."
+        },
+        "target": {
+          "label": "Target",
+          "description": "Destination inside the channel, such as a chat id. Leave empty to use the destination the channel credentials default to. Only channel kinds that declare target override support accept a target."
+        }
+      },
+      "watchlist_hit": {
+        "label": "Tracked target hits",
+        "description": "Channels that receive tracked target match notifications for this scope.",
+        "channel": {
+          "label": "Channel",
+          "description": "Name of a channel defined in notification_channels.channels."
+        },
+        "action": {
+          "label": "Action",
+          "description": "Action the channel performs for this event type. A route can select send_text or send_attachment."
+        },
+        "target": {
+          "label": "Target",
+          "description": "Destination inside the channel, such as a chat id. Leave empty to use the destination the channel credentials default to. Only channel kinds that declare target override support accept a target."
+        }
+      },
+      "camera_monitoring": {
+        "label": "Camera monitoring",
+        "description": "Channels that receive camera monitoring notifications for this scope.",
+        "channel": {
+          "label": "Channel",
+          "description": "Name of a channel defined in notification_channels.channels."
+        },
+        "action": {
+          "label": "Action",
+          "description": "Action the channel performs for this event type. A route can select send_text or send_attachment."
+        },
+        "target": {
+          "label": "Target",
+          "description": "Destination inside the channel, such as a chat id. Leave empty to use the destination the channel credentials default to. Only channel kinds that declare target override support accept a target."
+        }
+      },
+      "notification_test": {
+        "label": "Test notifications",
+        "description": "Channels that receive test notifications.",
+        "channel": {
+          "label": "Channel",
+          "description": "Name of a channel defined in notification_channels.channels."
+        },
+        "action": {
+          "label": "Action",
+          "description": "Action the channel performs for this event type. A route can select send_text or send_attachment."
+        },
+        "target": {
+          "label": "Target",
+          "description": "Destination inside the channel, such as a chat id. Leave empty to use the destination the channel credentials default to. Only channel kinds that declare target override support accept a target."
+        }
+      }
+    }
+  },
+  "frame_privacy": {
+    "label": "Frame privacy",
+    "description": "Default privacy transform for the output surfaces of every camera; a camera can override it. Detection input and recordings stay untouched unless an extension switch is turned on.",
+    "enabled": {
+      "label": "Enabled",
+      "description": "Apply a privacy transform to this camera's output surfaces. Detection input and recordings stay untouched unless an extension switch is turned on."
+    },
+    "kind": {
+      "label": "Transform kind",
+      "description": "Registered transform kind, such as blur, pixelize or silhouette."
+    },
+    "params": {
+      "label": "Transform parameters",
+      "description": "Parameters declared by the selected transform kind. An undeclared parameter or an out of range value is rejected."
+    },
+    "surfaces": {
+      "label": "Output surfaces",
+      "description": "Output surfaces the transform applies to. A mapping lists exactly the surfaces in scope, and a surface it leaves out is left exactly as it is today. When no mapping is set, every output surface is in scope."
+    },
+    "extend_to_recording": {
+      "label": "Extend to recordings",
+      "description": "Also transform newly recorded media. Recordings that already exist are never rewritten."
+    },
+    "extend_to_detection": {
+      "label": "Extend to detection input",
+      "description": "Also transform the frames handed to motion and object detection. This changes what the detector sees."
+    },
+    "max_fps": {
+      "label": "Transform frame rate cap",
+      "description": "Highest transform frame rate for this camera. A continuous surface reuses the most recent transformed frame instead of recomputing, and a single on demand frame is always transformed."
+    },
+    "regions": {
+      "label": "Regions",
+      "description": "Where the transform is applied: the whole frame, or the regions the current frame's detections give."
     }
   },
   "networking": {
@@ -343,6 +535,62 @@
       "description": "Detector model architecture type (ssd, yolox, yolonas, yolo-generic, rfdetr, dfine) used by some detectors for optimization."
     }
   },
+  "detector_optimization": {
+    "label": "Detector optimization",
+    "description": "Settings for adapting detection models to the hardware each detector runs on.",
+    "auto_optimize": {
+      "label": "Automatic optimization",
+      "description": "Export and load optimized artifacts for the hardware a detector runs on. When disabled, detectors load the original model format and never export or load an optimized artifact. A change takes effect when a detector process restarts."
+    }
+  },
+  "model_auto_start": {
+    "label": "Detection model auto-start policy",
+    "description": "How detection models are started when myVision starts. 'restore' starts every model an administrator did not stop and keeps stopped models stopped. 'never' starts every model stopped and pauses object detection on the cameras using it until an administrator starts the model. A model an administrator stopped is never started automatically. A change takes effect after a restart."
+  },
+  "detection_finetune": {
+    "label": "Detection fine-tuning",
+    "description": "Quotas and resource caps for the detection dataset storage and for fine-tune training jobs.",
+    "dataset_max_bytes": {
+      "label": "Dataset storage quota",
+      "description": "Maximum total size of the controlled dataset storage directory. An operation that would push the directory past this size is rejected with a readable error."
+    },
+    "dataset_max_file_bytes": {
+      "label": "Dataset single file limit",
+      "description": "Maximum size of a single image or annotation file inside the dataset storage directory."
+    },
+    "export_max_bytes": {
+      "label": "Dataset export size limit",
+      "description": "Maximum total size of one dataset export. An export that would exceed this size is refused and leaves no partial files."
+    },
+    "max_concurrent_jobs": {
+      "label": "Maximum concurrent training jobs",
+      "description": "How many fine-tune jobs may run at the same time. A submission beyond this limit is refused with the current limit in the response."
+    },
+    "max_wall_clock_seconds": {
+      "label": "Training wall clock limit",
+      "description": "Maximum wall clock runtime of a single training job. A job that runs longer is terminated, its intermediate files are cleaned up, and the reason is recorded in its terminal state."
+    },
+    "workspace_max_bytes": {
+      "label": "Training workspace quota",
+      "description": "Maximum disk usage of the controlled training workspace. A job that exceeds it is terminated and its intermediate files are cleaned up."
+    },
+    "artifact_max_bytes": {
+      "label": "Training artifact quota",
+      "description": "Maximum size of the exported artifacts of one training job."
+    },
+    "min_free_memory_bytes": {
+      "label": "Minimum free system memory",
+      "description": "Amount of free system memory a job requires before it may start. The preflight reports the required and the available amount."
+    },
+    "min_free_device_memory_bytes": {
+      "label": "Minimum free device memory",
+      "description": "Amount of free accelerator memory a job requires before it may start on that device. The preflight reports the required and the available amount."
+    },
+    "devices": {
+      "label": "Allowed training devices",
+      "description": "Accelerator devices a training job may request, such as 'cuda:0'. An empty list allows CPU training only. A job that requests a device outside this list is refused."
+    }
+  },
   "genai": {
     "label": "Generative AI configuration",
     "description": "Settings for integrated generative AI providers used to generate object descriptions and review summaries.",
@@ -460,6 +708,42 @@
       "enabled": {
         "label": "Enabled skills",
         "description": "Names of the skills a run may use. Empty allows every installed skill. A skill is a directory with a SKILL.md file, from the config directory's chat_skills folder or from the skills that ship with myVision."
+      },
+      "runtime": {
+        "label": "Executable skill runtime",
+        "description": "Settings of the runtime that carries the skills which declare runtime capabilities.",
+        "enabled": {
+          "label": "Enable the executable skill runtime",
+          "description": "Start the skills that declare runtime capabilities as their own process and expose them to the agent as read-only chat tools. When off, no process skill is started and every skill stays a prompt skill."
+        }
+      },
+      "deployment": {
+        "label": "Skill deployment",
+        "description": "Settings of the tool that deploys a skill: allowed dependency sources, timeouts, retries and the phase event limit.",
+        "enabled": {
+          "label": "Enable skill deployment",
+          "description": "Offer the deploy_skill tool to administrators. When off, the deployment entry is not exposed and a direct call is refused."
+        },
+        "allowed_sources": {
+          "label": "Allowed dependency sources",
+          "description": "Index URLs a skill may install its declared dependencies from, for example https://pypi.org/simple. Empty refuses every dependency installation."
+        },
+        "install_timeout_seconds": {
+          "label": "Install timeout",
+          "description": "Seconds the isolated dependency installation of one attempt may take before it fails."
+        },
+        "smoke_timeout_seconds": {
+          "label": "Smoke test timeout",
+          "description": "Seconds the entry point of a skill has to become ready during its smoke test."
+        },
+        "retries": {
+          "label": "Deployment retries",
+          "description": "How often a recoverable phase failure is retried before the deployment is rolled back."
+        },
+        "max_phase_events": {
+          "label": "Phase event limit",
+          "description": "How many phase events one deployment may emit. Later events are dropped with a readable notice."
+        }
       }
     },
     "artifacts": {
@@ -661,6 +945,22 @@
     "annotation_offset": {
       "label": "Annotation offset",
       "description": "Milliseconds to shift detect annotations to better align timeline bounding boxes with recordings; can be positive or negative."
+    },
+    "governance": {
+      "label": "Detection governance",
+      "description": "Frame rate governance for the detection pipeline: named detection fps tiers and a hard cap. Governance is disabled by default and a camera override can only lower the cap or select a different tier.",
+      "enabled": {
+        "label": "Enable detection governance",
+        "description": "Enable detection frame rate governance. While disabled, cameras run at their configured detect fps, no governance frame drops are counted, and the tier and cap are not applied."
+      },
+      "tier": {
+        "label": "Detection fps tier",
+        "description": "Named detection fps tier. The effective detect fps of a camera that selects a tier equals the fps of that tier. Leave empty to keep the configured detect fps."
+      },
+      "max_fps": {
+        "label": "Detection fps hard cap",
+        "description": "Highest detect fps a camera may run at. An effective detect fps above the cap is rejected when the config is validated and is never clamped silently. A camera override can only lower this cap."
+      }
     }
   },
   "ffmpeg": {

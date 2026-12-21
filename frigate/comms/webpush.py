@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import queue
+import re
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -170,6 +171,15 @@ def _build_web_pushers(user: str, subs: list[dict[str, Any]]) -> list[WebPusher]
     return pushers
 
 
+def _sanitize_push_error(err: Exception) -> str:
+    """Return a short reason for a push failure without endpoint or keys."""
+    text = re.sub(r"https?://\S+", "<endpoint>", str(err))
+    text = re.sub(r"url: \S+", "url: <endpoint>", text)
+    text = re.sub(r"0x[0-9a-fA-F]+", "<address>", text)
+    text = " ".join(text.split())
+    return f"{type(err).__name__}: {text[:200]}" if text else type(err).__name__
+
+
 class WebPushClient(Communicator):
     """Frigate wrapper for webpush client."""
 
@@ -187,6 +197,7 @@ class WebPushClient(Communicator):
             for c in self.config.cameras.values()
         }
         self.suspension_broadcaster: Callable[[str, Any, bool], None] | None = None
+        self.test_result_broadcaster: Callable[[dict[str, Any]], None] | None = None
         self.config_lock = threading.Lock()
         # monotonic times, so a backward wall clock step can't hold every
         # notification in cooldown. -inf means none has been sent yet
@@ -318,6 +329,33 @@ class WebPushClient(Communicator):
     ) -> None:
         """Register the callback used to broadcast suspension state changes."""
         self.suspension_broadcaster = broadcaster
+
+    def set_test_result_broadcaster(
+        self, broadcaster: Callable[[dict[str, Any]], None]
+    ) -> None:
+        """Register the callback used to broadcast test notification results."""
+        self.test_result_broadcaster = broadcaster
+
+    def _report_test_result(
+        self, status: str, devices: int = 0, error: str | None = None
+    ) -> None:
+        """Broadcast what happened to a test notification, if anyone listens."""
+        if self.test_result_broadcaster is None:
+            return
+
+        result: dict[str, Any] = {
+            "source": "web_push",
+            "status": status,
+            "devices": devices,
+        }
+
+        if error:
+            result["error"] = error
+
+        try:
+            self.test_result_broadcaster(result)
+        except Exception:
+            logger.exception("Failed to report the test notification result")
 
     def _process_suspensions(self) -> None:
         while not self.stop_event.wait(1):
@@ -455,11 +493,22 @@ class WebPushClient(Communicator):
 
     def _process_notifications(self) -> None:
         while not self.stop_event.is_set():
+            is_test = False
+
             try:
                 notification = self.notification_queue.get(timeout=1.0)
+                is_test = notification.notification_type == "test"
                 self.check_registrations()
 
-                for pusher in self.web_pushers[notification.user]:
+                pushers = self.web_pushers[notification.user]
+                delivered = 0
+                failure: str | None = None
+
+                if is_test and not pushers:
+                    self._report_test_result("no_devices")
+                    continue
+
+                for pusher in pushers:
                     endpoint = pusher.subscription_info["endpoint"]
 
                     headers = self.claim_headers[_vapid_audience(endpoint)].copy()
@@ -488,18 +537,35 @@ class WebPushClient(Communicator):
                             self.expired_subs.setdefault(notification.user, []).append(
                                 endpoint
                             )
+                        failure = "the device registration expired"
                         logger.debug(
                             f"Notification endpoint expired for {notification.user}, received {resp.status_code}"
                         )
                     elif resp.status_code != 201:
+                        failure = f"the push service answered {resp.status_code}"
                         logger.warning(
                             f"Failed to send notification to {notification.user} :: {resp.status_code}"
+                        )
+                    else:
+                        delivered += 1
+
+                if is_test:
+                    if delivered == len(pushers):
+                        self._report_test_result("sent", len(pushers))
+                    else:
+                        self._report_test_result(
+                            "failed",
+                            len(pushers),
+                            failure or "the push service rejected the notification",
                         )
 
             except queue.Empty:
                 continue
             except Exception as e:
                 logger.error(f"Error processing notification: {str(e)}")
+
+                if is_test:
+                    self._report_test_result("failed", 0, _sanitize_push_error(e))
 
     def _refresh_user_cameras(self) -> None:
         """Rebuild the user-to-cameras access cache from the database."""
@@ -545,13 +611,25 @@ class WebPushClient(Communicator):
 
     def send_notification_test(self) -> None:
         if not self.config.notifications.email:
+            self._report_test_result("not_configured")
             return
 
         self.check_registrations()
 
         logger.debug("Sending test notification")
 
-        for user in self.web_pushers:
+        devices = sum(len(pushers) for pushers in self.web_pushers.values())
+
+        if devices == 0:
+            self._report_test_result("no_devices")
+            return
+
+        for user, pushers in self.web_pushers.items():
+            # A user without a device has nothing to report; queueing for them
+            # would only produce a misleading "no devices" result
+            if not pushers:
+                continue
+
             self.send_push_notification(
                 user=user,
                 payload={},
@@ -560,6 +638,8 @@ class WebPushClient(Communicator):
                 direct_url="/",
                 notification_type="test",
             )
+
+        self._report_test_result("queued", devices)
 
     def send_alert(self, payload: dict[str, Any]) -> None:
         if (

@@ -24,6 +24,7 @@ from frigate.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateSubscriber,
 )
+from frigate.config.frame_privacy import RECORDING_SURFACE
 from frigate.const import (
     PROCESS_PRIORITY_HIGH,
     RECORD_STREAM_TYPES,
@@ -32,6 +33,8 @@ from frigate.const import (
     STREAM_TYPE_SUB,
     STREAM_TYPE_TO_ROLE,
 )
+from frigate.frame_privacy.adapters import report_whole_frame_product
+from frigate.frame_privacy.status import install_camera_channel
 from frigate.log import LogPipe
 from frigate.util.builtin import EventsPerSecond, get_record_segment_time
 from frigate.util.ffmpeg import start_or_restart_ffmpeg, stop_ffmpeg
@@ -687,6 +690,23 @@ class CameraWatchdog(threading.Thread):
                 }
             )
 
+        self._report_recording_transform()
+
+    def _report_recording_transform(self):
+        """Report what newly recorded media of this camera actually gets.
+
+        A recording is produced by ffmpeg rather than by an in-process frame,
+        so its transform is the filter the record command carries.
+        """
+        for role, component in (
+            ("record", "ffmpeg_record"),
+            ("record_sub", "ffmpeg_record_sub"),
+        ):
+            if not any(role in c["roles"] for c in self.config.ffmpeg_cmds):
+                continue
+
+            report_whole_frame_product(self.config, RECORDING_SURFACE, component)
+
     def stop_all_ffmpeg(self):
         """Stop all ffmpeg processes (detection and others)."""
         logger.debug(f"Stopping all ffmpeg processes for {self.config.name}")
@@ -784,6 +804,11 @@ class CameraCapture(FrigateProcess):
 
     def run(self) -> None:
         self.pre_run_setup(self.log_config)
+
+        # the watchdog reports what newly recorded media actually gets, and
+        # this process produces no output frame of its own
+        install_camera_channel(self.config.name or "", self.camera_metrics)
+
         camera_watchdog = CameraWatchdog(
             self.config,
             self.shm_frame_count,

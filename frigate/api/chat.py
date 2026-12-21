@@ -141,11 +141,15 @@ from frigate.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateTopic,
 )
+from frigate.frame_privacy.adapters import transform_frame_for_model
 from frigate.genai.agent_skill_store import (
+    SKILL_DELETE_ARGUMENTS,
+    SKILL_WRITE_ARGUMENTS,
     SkillStoreError,
     create_skill,
     delete_skill,
     log_skill_action,
+    reject_unsupported_arguments,
     update_skill,
     validate_skill_name,
 )
@@ -169,6 +173,21 @@ from frigate.genai.camera_tuning import (
 from frigate.genai.prompts import (
     build_chat_system_prompt,
     get_attribute_classifications,
+)
+from frigate.genai.skill_deployment import (
+    DEPLOYMENT_ACTIONS,
+    DEPLOYMENT_DISABLED_REASON,
+    DEPLOYMENT_TOOL_ARGUMENTS,
+    DEPLOYMENT_TOOL_NAME,
+    cancel_deployment,
+    deploy_skill,
+    deployment_enabled,
+)
+from frigate.genai.skill_tools import (
+    PROCESS_SKILL_TOOL_PREFIX,
+    process_skill_tool_definitions,
+    runtime_enabled,
+    tools_of,
 )
 from frigate.genai.tool_registry import (
     get_tool_definitions,
@@ -1204,7 +1223,23 @@ async def _get_live_frame_image_url(
         frame = frame_processor.get_current_frame(camera, {})
         if frame is None:
             return None
-        return _encode_frame_data_url(frame)
+
+        camera_config = request.app.frigate_config.cameras.get(camera)
+
+        if camera_config is None:
+            return None
+
+        model_frame = transform_frame_for_model(camera_config, "chat", frame)
+
+        if model_frame is None:
+            logger.warning(
+                "Not sending the live frame of %s to the model because it could "
+                "not be transformed",
+                camera,
+            )
+            return None
+
+        return _encode_frame_data_url(model_frame)
     except Exception as e:
         logger.debug("Failed to get live frame for %s: %s", camera, e)
         return None
@@ -1360,6 +1395,7 @@ async def _execute_create_skill(
     operator = _skill_operator(request)
 
     try:
+        reject_unsupported_arguments(arguments, SKILL_WRITE_ARGUMENTS)
         mutation = create_skill(name, arguments.get("description"), body)
     except SkillStoreError as err:
         log_skill_action(
@@ -1432,6 +1468,7 @@ async def _execute_update_skill(
     operator = _skill_operator(request)
 
     try:
+        reject_unsupported_arguments(arguments, SKILL_WRITE_ARGUMENTS)
         mutation = update_skill(
             name,
             description=arguments.get("description"),
@@ -1482,6 +1519,7 @@ async def _execute_delete_skill(
     operator = _skill_operator(request)
 
     try:
+        reject_unsupported_arguments(arguments, SKILL_DELETE_ARGUMENTS)
         skill_name = validate_skill_name(name)
     except SkillStoreError as err:
         log_skill_action(
@@ -1540,6 +1578,78 @@ async def _execute_delete_skill(
         result["hint"] = hint
 
     return result
+
+
+async def _execute_deploy_skill(
+    request: Request,
+    arguments: dict[str, Any],
+    allowed_cameras: list[str],
+) -> dict[str, Any]:
+    """Deploy a user skill, or cancel the deployment that is running.
+
+    A deployment never changes the enabled skill list: enabling stays an
+    explicit step of the operator.
+    """
+    if "admin" not in _request_roles(request):
+        return {"error": "Admin privileges required to deploy skills."}
+
+    name = arguments.get("name")
+    operator = _skill_operator(request)
+    config = request.app.frigate_config
+    unsupported = sorted(set(arguments) - DEPLOYMENT_TOOL_ARGUMENTS)
+
+    if unsupported:
+        err = SkillStoreError(
+            f"{unsupported[0]} is not a supported argument of "
+            f"{DEPLOYMENT_TOOL_NAME}, because a deployment only takes a name "
+            "and an action",
+            code="unsupported_argument",
+            field=unsupported[0],
+        )
+        log_skill_action(
+            "deploy",
+            operator=operator,
+            name=_skill_name_for_log(name),
+            success=False,
+            phase="plan",
+            reason=str(err),
+        )
+        return err.as_result("deploy", name)
+
+    action = arguments.get("action", "deploy")
+
+    if action not in DEPLOYMENT_ACTIONS:
+        return {
+            "error": f"The action must be one of: {', '.join(DEPLOYMENT_ACTIONS)}.",
+        }
+
+    # Cancelling only stops a deployment that is already running, so it stays
+    # possible after the deployment tool was turned off.
+    if action == "cancel":
+        try:
+            skill_name = validate_skill_name(name)
+        except SkillStoreError as err:
+            return err.as_result("cancel", name)
+
+        cancelled = cancel_deployment(skill_name)
+
+        return {
+            "success": cancelled,
+            "action": "cancel",
+            "name": skill_name,
+            "result": "cancelled" if cancelled else "not_running",
+            "reason": (
+                "The running deployment was asked to stop and rolls back what it "
+                "produced."
+                if cancelled
+                else "No deployment of this skill is running."
+            ),
+        }
+
+    if not deployment_enabled(config):
+        return {"error": DEPLOYMENT_DISABLED_REASON}
+
+    return await deploy_skill(name, config=config, operator=operator)
 
 
 async def _execute_set_camera_state(
@@ -2382,7 +2492,19 @@ async def _execute_get_event_image(
             result["artifact_error"] = "The image could not be encoded."
 
     if vision_available:
-        result["_image_url"] = _encode_frame_data_url(frame)
+        camera_config = request.app.frigate_config.cameras.get(str(event.camera))
+
+        if camera_config is None:
+            return {"error": f"Camera {event.camera} is no longer configured."}
+
+        model_frame = transform_frame_for_model(camera_config, "chat", frame)
+
+        if model_frame is None:
+            return {
+                "error": "The image could not be transformed for the model.",
+            }
+
+        result["_image_url"] = _encode_frame_data_url(model_frame)
         result["_image_text"] = (
             f"Here is the {image_type} for event {event.id} "
             f"({event.sub_label or event.label} on {event.camera})."
@@ -2699,6 +2821,15 @@ async def _run_delete_skill(
     return await _execute_delete_skill(request, arguments, allowed_cameras)
 
 
+async def _run_deploy_skill(
+    request: Request,
+    arguments: dict[str, Any],
+    allowed_cameras: list[str],
+) -> dict[str, Any]:
+    """Run deploy_skill."""
+    return await _execute_deploy_skill(request, arguments, allowed_cameras)
+
+
 async def _run_get_event_video(
     request: Request,
     arguments: dict[str, Any],
@@ -2877,11 +3008,51 @@ register_chat_tool_implementations(
         "create_skill": _run_create_skill,
         "update_skill": _run_update_skill,
         "delete_skill": _run_delete_skill,
+        DEPLOYMENT_TOOL_NAME: _run_deploy_skill,
         "get_event_video": _run_get_event_video,
         "get_event_image": _run_get_event_image,
         "get_video_attachment_frames": _run_get_video_attachment_frames,
     }
 )
+
+
+async def _execute_process_skill_tool(
+    tool_name: str,
+    arguments: dict[str, Any],
+    request: Request,
+    allowed_cameras: list[str],
+) -> dict[str, Any] | None:
+    """Run a process skill tool call, or return None when the call is not one.
+
+    A process skill is an ordinary read-only chat tool, so its call travels the
+    same path as every other tool call: the registry implementation is looked up
+    first, and only a name the registry does not know reaches this function.
+
+    Args:
+        tool_name: The tool the agent called.
+        arguments: The arguments of the call.
+        request: The request the call arrived with.
+        allowed_cameras: The cameras the run may touch.
+
+    Returns:
+        The result of the process skill tool, or None when the tool is not the
+        tool of an enabled process skill.
+    """
+    if not tool_name.startswith(PROCESS_SKILL_TOOL_PREFIX):
+        return None
+
+    app = getattr(request, "app", None)
+    config = getattr(app, "frigate_config", None)
+
+    if not runtime_enabled(config):
+        return None
+
+    tools = tools_of(app)
+
+    if tools is None:
+        return {"error": "The executable skill runtime is not available."}
+
+    return await tools.call(tool_name, arguments, allowed_cameras, config)
 
 
 async def _execute_tool_internal(
@@ -2898,6 +3069,13 @@ async def _execute_tool_internal(
     handler = get_tool_implementation(tool_name)
 
     if handler is None:
+        skill_result = await _execute_process_skill_tool(
+            tool_name, arguments, request, allowed_cameras
+        )
+
+        if skill_result is not None:
+            return skill_result
+
         logger.error(
             "Tool call failed: unknown tool %r. Expected one of: %s. Arguments received: %s",
             tool_name,
@@ -3275,7 +3453,11 @@ async def chat_completion(
         semantic_search_enabled=semantic_search_enabled,
         attribute_classifications=attribute_classifications,
         embeddings_language=_embeddings_language(config),
+        skill_deployment_enabled=deployment_enabled(config),
     )
+    # A process skill is an ordinary read-only tool next to the chat tools, and
+    # only while the executable skill runtime is enabled.
+    tools = tools + process_skill_tool_definitions(config)
     write_tools = get_write_tool_names(tools)
     llm_tools = strip_tool_access(tools)
     always_allowed = await asyncio.to_thread(_always_allowed_tools, username)

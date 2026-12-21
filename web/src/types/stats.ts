@@ -32,6 +32,33 @@ export type CameraStats = {
   ffmpeg_cpu?: string;
   capture_cpu?: string;
   detect_cpu?: string;
+  governance?: CameraGovernanceStats;
+};
+
+/**
+ * Frame rate governance of one camera, as reported in the stats payload.
+ *
+ * `tier`, `max_fps`, and `dropped_frames` are null while the values are
+ * unavailable: governance is disabled, or the camera's model is not running.
+ * `null` never means zero and never means the last value before a stop.
+ */
+export type CameraGovernanceStats = {
+  enabled: boolean;
+  tier: string | null;
+  max_fps: number | null;
+  dropped_frames: number | null;
+};
+
+/**
+ * Inference latency percentiles of one detector process, in milliseconds.
+ *
+ * Every percentile is null while the detector holds no sample in its window or
+ * is not running.
+ */
+export type InferencePercentiles = {
+  p50: number | null;
+  p95: number | null;
+  p99: number | null;
 };
 
 export type CpuStats = {
@@ -44,11 +71,74 @@ export type CpuStats = {
 export type DetectorRuntimeState =
   "starting" | "running" | "stopping" | "stopped" | "error" | "unknown";
 
+export type ModelOptimizationState =
+  "not_optimized" | "optimizing" | "optimized" | "failed" | "unknown";
+
+export type ModelOptimizationSource = "auto_export" | "cache";
+
+export type ModelOptimizationLoadLevel =
+  "cache" | "export" | "original" | "cpu";
+
+/** One candidate backend that was probed before a model was loaded. */
+export type ModelOptimizationProbe = {
+  key: string;
+  label: string;
+  detector: string;
+  accelerated: boolean;
+  available: boolean;
+  /** Readable reason: why the candidate is usable, or why it was skipped. */
+  reason: string;
+  /** e.g. "device_absent", "driver_missing", "timeout", "error". */
+  reason_kind: string | null;
+  /** "device_presence" | "runtime_capability" | "trial_load". */
+  stage: string | null;
+  /** Dropped when the status did not fit in the shared status channel. */
+  details?: Record<string, unknown>;
+};
+
+export type ModelOptimizationVerification = {
+  passed: boolean;
+  completed: boolean;
+  reason: string;
+  max_abs_diff: number | null;
+  max_rel_diff: number | null;
+  output_count: number;
+};
+
+/**
+ * Hardware optimization status of one model, as reported by a detector.
+ *
+ * The API returns the explicit `unknown` state when no detector has reported
+ * a status yet, which is different from a model that is not optimized. A
+ * status that did not fit in the shared status channel omits fields, so every
+ * field a detector may drop is optional and is treated as absent.
+ */
+export type ModelOptimization = {
+  state: ModelOptimizationState;
+  /** Selected backend key, e.g. "openvino:GPU". */
+  backend: string | null;
+  backend_label?: string | null;
+  artifact_format?: string | null;
+  source?: ModelOptimizationSource | null;
+  /** Fallback, downgrade, or not-optimized reason, may be empty. */
+  reason: string;
+  load_level?: ModelOptimizationLoadLevel | null;
+  device?: string | null;
+  fingerprint?: string | null;
+  verification?: ModelOptimizationVerification | null;
+  probes?: ModelOptimizationProbe[];
+  updated_at: string | null;
+  /** Per detector process detail, only on `GET /models` entries. */
+  detectors?: { [detectorName: string]: ModelOptimization };
+};
+
 export type DetectorStats = {
   detection_start: number;
   inference_speed: number;
   pid: number;
   state?: DetectorRuntimeState;
+  optimization?: ModelOptimization;
+  inference_percentiles?: InferencePercentiles;
   temperature?: number;
   cpu?: string;
   mem?: string;

@@ -22,6 +22,7 @@ from frigate.data_processing.common.target_candidates import (
 )
 from frigate.data_processing.types import DataProcessorMetrics
 from frigate.db.sqlitevecq import SqliteVecQueueDatabase
+from frigate.frame_privacy.status import install_stats_channel
 from frigate.models import Event
 from frigate.util.builtin import serialize
 from frigate.util.classification import kickoff_model_training
@@ -39,6 +40,7 @@ class EmbeddingProcess(FrigateProcess):
         config: FrigateConfig,
         metrics: DataProcessorMetrics,
         stop_event: MpEvent,
+        camera_metrics: Any | None = None,
     ) -> None:
         super().__init__(
             stop_event,
@@ -48,6 +50,7 @@ class EmbeddingProcess(FrigateProcess):
         )
         self.config = config
         self.metrics = metrics
+        self.camera_metrics = camera_metrics
 
     def run(self) -> None:
         # imported here so that importing this package does not pull in the
@@ -55,6 +58,12 @@ class EmbeddingProcess(FrigateProcess):
         from .maintainer import EmbeddingMaintainer
 
         self.pre_run_setup(self.config.logger)
+
+        if self.camera_metrics is not None:
+            # the images this process hands to a vision model report what the
+            # frame privacy transform actually applied through the shared
+            # camera metrics the main process aggregates
+            install_stats_channel(self.camera_metrics)
 
         # frame conversions and crops here are one-off calls, and OpenCV's
         # per-core thread pool burns ~8x the CPU of running them inline

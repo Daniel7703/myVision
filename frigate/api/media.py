@@ -72,6 +72,7 @@ from frigate.data_processing.common.target_candidates import (
     host_labels_for_kind,
     select_hosts,
 )
+from frigate.frame_privacy.adapters import SurfaceRequest, transform_bgr
 from frigate.models import Event, Previews, Recordings, Regions, ReviewSegment
 from frigate.object_detection.lifecycle import UnknownModelError
 from frigate.object_detection.ondemand import (
@@ -386,6 +387,7 @@ async def mjpeg_feed(
                 params.fps,
                 params.height,
                 draw_options,
+                SurfaceRequest("preview", "imagestream", on_demand=True),
             ),
             media_type="multipart/x-mixed-replace;boundary=frame",
         )
@@ -402,11 +404,14 @@ def imagestream(
     fps: int,
     height: int,
     draw_options: dict[str, Any],
+    privacy: SurfaceRequest | None = None,
 ):
     while True:
         # max out at specified FPS
         time.sleep(1 / fps)
-        frame = detected_frames_processor.get_current_frame(camera_name, draw_options)
+        frame = detected_frames_processor.get_current_frame(
+            camera_name, draw_options, privacy
+        )
         if frame is None:
             frame = np.zeros((360, 640, 3), np.uint8)
 
@@ -485,7 +490,11 @@ async def latest_frame(
 
     camera_config = request.app.frigate_config.cameras.get(camera_name)
     if camera_config is not None:
-        frame = frame_processor.get_current_frame(camera_name, draw_options)
+        frame = frame_processor.get_current_frame(
+            camera_name,
+            draw_options,
+            SurfaceRequest("preview", "latest_frame", on_demand=True),
+        )
         retry_interval = float(camera_config.ffmpeg.retry_interval or 10)
 
         is_offline = False
@@ -503,6 +512,15 @@ async def latest_frame(
 
                 if frame is not None:
                     is_offline = True
+
+                    # a recorded preview frame still leaves on a selected
+                    # output surface, so it is transformed as well. It has no
+                    # detections of its own, so a region mode uses its fallback
+                    frame = transform_bgr(
+                        camera_config,
+                        SurfaceRequest("preview", "latest_frame", on_demand=True),
+                        frame,
+                    )
 
             if frame is None or not is_offline:
                 logger.debug(
@@ -2156,7 +2174,11 @@ def grid_snapshot(
     if camera_name in request.app.frigate_config.cameras:
         detect = request.app.frigate_config.cameras[camera_name].detect
         frame_processor: TrackedObjectProcessor = request.app.detected_frames_processor
-        frame = frame_processor.get_current_frame(camera_name, {})
+        frame = frame_processor.get_current_frame(
+            camera_name,
+            {},
+            SurfaceRequest("preview", "grid_snapshot", on_demand=True),
+        )
         retry_interval = float(
             request.app.frigate_config.cameras.get(camera_name).ffmpeg.retry_interval
             or 10

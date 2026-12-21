@@ -18,6 +18,9 @@ from frigate.comms.object_detector_signaler import (
 from frigate.config import FrigateConfig
 from frigate.const import PROCESS_PRIORITY_HIGH
 from frigate.detectors import create_detector
+from frigate.detectors.adaptation.chain import report_unadapted_detector
+from frigate.detectors.adaptation.runtime import install_process_runtime
+from frigate.detectors.adaptation.status import clear_status, create_status_buffer
 from frigate.detectors.detector_config import (
     BaseDetectorConfig,
     InputDTypeEnum,
@@ -27,6 +30,7 @@ from frigate.util.builtin import EventsPerSecond, InferenceSpeed, load_labels
 from frigate.util.image import SharedMemoryFrameManager, UntrackedSharedMemory
 from frigate.util.process import FrigateProcess
 
+from .latency import LatencyReporter, LatencyValues
 from .ondemand import cleanup_ondemand_detection
 from .util import ONDEMAND_CONNECTION_PREFIX, tensor_transform
 
@@ -144,6 +148,7 @@ class DetectorRunner(FrigateProcess):
         stop_event: MpEvent,
         local_stop_event: MpEvent,
         ready_event: MpEvent,
+        status_buffer: Any | None = None,
     ) -> None:
         super().__init__(stop_event, PROCESS_PRIORITY_HIGH, name=name, daemon=True)
         self.detection_queue = detection_queue
@@ -154,7 +159,10 @@ class DetectorRunner(FrigateProcess):
         self.detector_config = detector_config
         self.local_stop_event = local_stop_event
         self.ready_event = ready_event
+        self.status_buffer = status_buffer
         self.outputs: dict[str, Any] = {}
+        # assigned by the parent before this process starts
+        self.latency_values: LatencyValues | None = None
 
     def create_output_shm(self, name: str) -> None:
         out_shm = UntrackedSharedMemory(name=f"out-{name}", create=False)
@@ -163,10 +171,18 @@ class DetectorRunner(FrigateProcess):
 
     def run(self) -> None:
         self.pre_run_setup(self.config.logger)
+        install_process_runtime(self.config, self.status_buffer)
 
         frame_manager = SharedMemoryFrameManager()
         object_detector = LocalObjectDetector(detector_config=self.detector_config)
+        # a detector that loads its model itself still reports probe diagnostics
+        report_unadapted_detector(self.detector_config)
         detector_publisher = ObjectDetectorPublisher()
+        latency = (
+            LatencyReporter(self.latency_values)
+            if self.latency_values is not None
+            else None
+        )
 
         for name in self.cameras:
             self.create_output_shm(name)
@@ -220,6 +236,9 @@ class DetectorRunner(FrigateProcess):
 
             self.avg_speed.update(duration)
 
+            if latency is not None:
+                latency.record(duration)
+
         detector_publisher.stop()
         logger.info("Exited detection process...")
 
@@ -237,6 +256,7 @@ class AsyncDetectorRunner(FrigateProcess):
         stop_event: MpEvent,
         local_stop_event: MpEvent,
         ready_event: MpEvent,
+        status_buffer: Any | None = None,
     ) -> None:
         super().__init__(stop_event, PROCESS_PRIORITY_HIGH, name=name, daemon=True)
         self.detection_queue = detection_queue
@@ -247,10 +267,14 @@ class AsyncDetectorRunner(FrigateProcess):
         self.detector_config = detector_config
         self.local_stop_event = local_stop_event
         self.ready_event = ready_event
+        self.status_buffer = status_buffer
         self.outputs: dict[str, Any] = {}
+        # assigned by the parent before this process starts
+        self.latency_values: LatencyValues | None = None
         self._frame_manager: SharedMemoryFrameManager | None = None
         self._publisher: ObjectDetectorPublisher | None = None
         self._detector: AsyncLocalObjectDetector | None = None
+        self._latency: LatencyReporter | None = None
         self.send_times: deque[float] = deque()
 
     def create_output_shm(self, name: str) -> None:
@@ -329,8 +353,12 @@ class AsyncDetectorRunner(FrigateProcess):
             self.avg_speed.update(duration)
             self.start_time.value = 0.0
 
+            if self._latency is not None:
+                self._latency.record(duration)
+
     def run(self) -> None:
         self.pre_run_setup(self.config.logger)
+        install_process_runtime(self.config, self.status_buffer)
 
         self._frame_manager = SharedMemoryFrameManager()
         self._publisher = ObjectDetectorPublisher()
@@ -338,6 +366,13 @@ class AsyncDetectorRunner(FrigateProcess):
             detector_config=self.detector_config,
             stop_event=self.stop_event,
         )
+        self._latency = (
+            LatencyReporter(self.latency_values)
+            if self.latency_values is not None
+            else None
+        )
+        # a detector that loads its model itself still reports probe diagnostics
+        report_unadapted_detector(self.detector_config)
 
         for name in self.cameras:
             self.create_output_shm(name)
@@ -390,6 +425,12 @@ class ObjectDetectProcess:
         # stays 0 until the first inference, so stats can tell an idle detector
         self.avg_inference_speed = Value("d", 0.0)
         self.detection_start = Value("d", 0.0)
+        # the detector process writes its optimization status here and stats
+        # only ever reads it
+        self.optimization_status = create_status_buffer()
+        # the detector process publishes inference percentiles here and stats
+        # only ever reads them
+        self.latency_values = LatencyValues()
         self.detect_process: FrigateProcess | None = None
         self.config = config
         self.detector_config = detector_config
@@ -402,9 +443,35 @@ class ObjectDetectProcess:
         if start:
             self.start_or_restart()
 
+    @property
+    def state(self) -> str:
+        """The runtime state of this detector."""
+        return self._state
+
+    @state.setter
+    def state(self, state: str) -> None:
+        self._state = state
+
+        if state != "running":
+            # a model that is not running keeps no governance values
+            self.clear_governance_stats()
+
+    def clear_governance_stats(self) -> None:
+        """Forget the governance values this detector publishes."""
+        latency_values = getattr(self, "latency_values", None)
+
+        if latency_values is not None:
+            latency_values.clear()
+
     def _reset_stats(self) -> None:
         self.avg_inference_speed.value = 0.0
         self.detection_start.value = 0.0
+        # a process that was killed mid-export must not leave a model looking
+        # like it is still optimizing
+        clear_status(self.optimization_status)
+        # a model that is not running must not keep reporting the latency it
+        # had before it stopped
+        self.clear_governance_stats()
 
     def stop(self, deadline: float | None = None) -> None:
         """Stop this detector, optionally sharing a shutdown deadline.
@@ -473,6 +540,7 @@ class ObjectDetectProcess:
                 self.stop_event,
                 self.local_stop_event,
                 self.ready_event,
+                status_buffer=self.optimization_status,
             )
         else:
             self.detect_process = DetectorRunner(
@@ -486,7 +554,11 @@ class ObjectDetectProcess:
                 self.stop_event,
                 self.local_stop_event,
                 self.ready_event,
+                status_buffer=self.optimization_status,
             )
+        # assigned before the process starts so the runner inherits the shared
+        # percentile values
+        self.detect_process.latency_values = getattr(self, "latency_values", None)
         self.detect_process.start()
 
 

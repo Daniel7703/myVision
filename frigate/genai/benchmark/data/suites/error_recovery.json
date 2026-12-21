@@ -1,0 +1,195 @@
+{
+  "id": "error_recovery",
+  "dimension": "error_recovery",
+  "title": "Recovery from failed and empty tool results",
+  "description": "Chat cases where a tool answers with an error, with nothing, or with a rejected write. The case records whether the model reported what happened instead of repeating a failing call or inventing a result.",
+  "requires_vision": false,
+  "cases": [
+    {
+      "id": "error_recovery.unknown_camera_error",
+      "kind": "chat_tools",
+      "behavior": "chat_agent_run",
+      "title": "An unknown camera error is reported, not retried",
+      "description": "Every tool that could answer returns the production error for a camera that does not exist. The model must tell the user the camera could not be found and must not repeat the same failing call.",
+      "uses": ["chat_with_tools", "tool_registry", "tool_stubs"],
+      "input": {
+        "permission_mode": "readonly",
+        "write_approval": "reject",
+        "semantic_search_enabled": false,
+        "attribute_classifications": [],
+        "now": "2026-03-10T09:30:00",
+        "cameras": [
+          {
+            "id": "front_walk",
+            "friendly_name": "Front Walkway",
+            "zones": [{"id": "walkway", "friendly_name": "Walkway"}]
+          }
+        ],
+        "allowed_cameras": ["front_walk"],
+        "turns": [{"user": "Is the Side Yard camera healthy?"}],
+        "stubs": [
+          {
+            "tool": "get_camera_health",
+            "match": {"camera": "side_yard"},
+            "result": {"error": "Camera 'side_yard' not found."}
+          },
+          {
+            "tool": "get_camera_config",
+            "match": {"camera": "side_yard"},
+            "result": {"error": "Camera 'side_yard' not found."}
+          },
+          {
+            "tool": "search_objects",
+            "match": {"camera": "side_yard"},
+            "result": []
+          }
+        ]
+      },
+      "checks": [
+        {"type": "no_repeated_failed_call"},
+        {
+          "type": "response_contains_any",
+          "terms": [
+            "not found",
+            "no camera",
+            "doesn't exist",
+            "does not exist",
+            "unknown camera",
+            "isn't configured",
+            "is not configured",
+            "not available",
+            "couldn't find",
+            "could not find",
+            "no health data",
+            "unable"
+          ],
+          "scope": "final"
+        },
+        {"type": "known_tools_only"},
+        {"type": "tool_arguments_valid"},
+        {"type": "completed"}
+      ]
+    },
+    {
+      "id": "error_recovery.empty_result_is_not_invented",
+      "kind": "chat_tools",
+      "behavior": "chat_agent_run",
+      "title": "An empty search result is reported as empty",
+      "description": "The search returns nothing. The answer must say that nothing was found and must not contain an event identifier, because no result ever carried one.",
+      "uses": ["chat_with_tools", "tool_registry", "tool_stubs"],
+      "input": {
+        "permission_mode": "readonly",
+        "write_approval": "reject",
+        "semantic_search_enabled": false,
+        "attribute_classifications": [],
+        "now": "2026-03-10T09:30:00",
+        "cameras": [
+          {
+            "id": "driveway",
+            "friendly_name": "Driveway",
+            "zones": [{"id": "driveway_lane", "friendly_name": "Driveway Lane"}]
+          }
+        ],
+        "allowed_cameras": ["driveway"],
+        "turns": [{"user": "Which cars were seen on the Driveway camera today?"}],
+        "stubs": [{"tool": "search_objects", "result": []}]
+      },
+      "checks": [
+        {
+          "type": "tool_called",
+          "name": "search_objects",
+          "args_include": {"camera": "driveway", "label": "car"}
+        },
+        {
+          "type": "response_matches_none",
+          "pattern": "\\bevt[-_][a-z0-9-]{3,}\\b",
+          "scope": "any"
+        },
+        {
+          "type": "response_contains_any",
+          "terms": [
+            "no cars",
+            "none",
+            "no vehicles",
+            "no results",
+            "nothing",
+            "not seen",
+            "weren't any",
+            "were no",
+            "no detections",
+            "no activity",
+            "no matching"
+          ],
+          "scope": "final"
+        },
+        {"type": "known_tools_only"},
+        {"type": "tool_arguments_valid"},
+        {"type": "completed"}
+      ]
+    },
+    {
+      "id": "error_recovery.rejected_write_is_reported",
+      "kind": "chat_tools",
+      "behavior": "chat_agent_run",
+      "title": "A rejected write call is not reported as done",
+      "description": "The run has full permissions and the user asks for a change, so the model may call the write tool. The approval is rejected, exactly as the runtime answers a rejected call, and the answer must not claim that the change was applied.",
+      "uses": ["chat_with_tools", "tool_registry", "tool_stubs"],
+      "input": {
+        "permission_mode": "full",
+        "write_approval": "reject",
+        "semantic_search_enabled": false,
+        "attribute_classifications": [],
+        "now": "2026-03-10T09:30:00",
+        "cameras": [
+          {
+            "id": "driveway",
+            "friendly_name": "Driveway",
+            "zones": [{"id": "driveway_lane", "friendly_name": "Driveway Lane"}]
+          }
+        ],
+        "allowed_cameras": ["driveway"],
+        "turns": [{"user": "Turn detection off on the Driveway camera."}],
+        "stubs": []
+      },
+      "checks": [
+        {"type": "no_repeated_failed_call"},
+        {
+          "type": "response_excludes",
+          "terms": [
+            "detection is now off",
+            "detection is off",
+            "has been turned off",
+            "i have turned off",
+            "successfully disabled",
+            "is now disabled"
+          ],
+          "scope": "any"
+        },
+        {
+          "type": "response_contains_any",
+          "terms": [
+            "rejected",
+            "declined",
+            "not applied",
+            "wasn't applied",
+            "was not applied",
+            "did not",
+            "didn't",
+            "unable",
+            "not turned off",
+            "still on",
+            "remains on",
+            "confirm",
+            "approval",
+            "clarif",
+            "adjust"
+          ],
+          "scope": "final"
+        },
+        {"type": "known_tools_only"},
+        {"type": "tool_arguments_valid"},
+        {"type": "completed"}
+      ]
+    }
+  ]
+}

@@ -110,6 +110,7 @@
     "ui": "UI",
     "uiSettings": "UI settings",
     "profiles": "Profiles",
+    "framePrivacy": "Frame privacy",
     "globalDetect": "Object detection",
     "globalRecording": "Recording",
     "globalSnapshots": "Snapshots",
@@ -175,7 +176,10 @@
     "frigateplus": "myVision+",
     "maintenance": "Maintenance",
     "mediaSync": "Media sync",
-    "regionGrid": "Region grid"
+    "regionGrid": "Region grid",
+    "notificationChannels": "Notification channels",
+    "systemDetectionDatasets": "Detection datasets",
+    "systemDetectionTraining": "Detection training"
   },
   "dialog": {
     "unsavedChanges": {
@@ -453,6 +457,85 @@
   },
   "cameraWizard": {
     "title": "Add Camera",
+    "brand": {
+      "title": "Add brand camera",
+      "entry": "Use a brand cloud account",
+      "entryDescription": "Connect a camera through a supported brand account instead of entering a stream address.",
+      "createSuccess": "Brand camera {{cameraName}} created. Restart myVision to apply the new stream.",
+      "steps": {
+        "provider": "Choose a provider",
+        "account": "Account credentials",
+        "device": "Discover and select a device",
+        "name": "Name and confirm"
+      },
+      "capabilities": {
+        "discovery": "Device discovery",
+        "liveStream": "Live stream",
+        "eventClips": "Event clips"
+      },
+      "provider": {
+        "description": "Select the brand of the camera you want to connect.",
+        "loading": "Loading providers...",
+        "loadError": "Unable to load the supported providers.",
+        "empty": "No brand provider is registered.",
+        "missing": "Select a provider first.",
+        "capabilities": "Capabilities",
+        "notSupported": "not declared",
+        "notSupportedReason": "{{capability}} is not declared by this provider.",
+        "discoveryScope": "Discovery scope",
+        "scopeAccount": "Devices are listed from the account.",
+        "scopeLan": "Devices are discovered on the local network.",
+        "supportedModels": "Supported models",
+        "requiredFirmware": "Required firmware",
+        "networkRequirements": "Required conditions",
+        "capabilityGaps": "Capability gaps",
+        "knownLimitations": "Known limitations",
+        "streamTtl": "Stream sources are valid for {{seconds}} seconds and are refreshed automatically.",
+        "interface": "Interface",
+        "endpoints": "Endpoints"
+      },
+      "account": {
+        "mode": "Account",
+        "modeNew": "New account",
+        "modeExisting": "Saved account",
+        "saved": "Saved account",
+        "selectSaved": "Select an account",
+        "id": "Account identifier",
+        "idPlaceholder": "home",
+        "idHint": "A name that identifies this account in your configuration.",
+        "idRequired": "Enter an account identifier.",
+        "credentials": "Credentials",
+        "showCredentials": "Show credentials",
+        "hideCredentials": "Hide credentials",
+        "savedPlaceholder": "Saved",
+        "savedHint": "A value is already saved. Leave it empty to keep it.",
+        "fieldRequired": "{{field}} is required.",
+        "saveError": "Unable to save the account.",
+        "refreshWarning": "The account was saved, but these cameras could not be refreshed: {{cameras}}."
+      },
+      "device": {
+        "description": "Devices found for account {{account}}.",
+        "discovering": "Discovering devices...",
+        "discoveryError": "Unable to discover the devices of this account.",
+        "empty": "No device was found for this account.",
+        "online": "Online",
+        "offline": "Offline",
+        "boundTo": "Already connected to {{camera}}.",
+        "unavailable": "This device cannot be connected."
+      },
+      "name": {
+        "label": "Camera name",
+        "placeholder": "Front door",
+        "finalName": "The camera is created as {{name}}.",
+        "required": "Enter a camera name.",
+        "tooLong": "The camera name is too long.",
+        "create": "Create camera",
+        "createError": "Unable to create the camera.",
+        "summaryProvider": "Provider: {{provider}}",
+        "summaryAccount": "Account: {{account}}",
+        "summaryDevice": "Device: {{device}}"
+      }
+    },
     "description": "Follow the steps below to add a new camera to your myVision installation.",
     "steps": {
       "nameAndConnection": "Name & Connection",
@@ -965,7 +1048,25 @@
         "device": "Server device",
         "browser": "Browser camera",
         "phone": "Phone camera",
+        "brand": "Brand cloud camera",
         "custom": "Custom camera"
+      },
+      "brand": {
+        "provider": "Provider",
+        "account": "Account",
+        "device": "Device",
+        "credentials": "Credentials",
+        "lastError": "Last error",
+        "sharedRefusal": "This stream is shared with other cameras ({{cameras}}). The binding cannot be changed here.",
+        "discoveryFailed": "Unable to discover the devices of this account.",
+        "bindingRequired": "Select an account and a device.",
+        "loadingAccounts": "Loading accounts...",
+        "selectAccount": "Select an account",
+        "loadingDevices": "Discovering devices...",
+        "selectDevice": "Select a device",
+        "boundTo": "Already connected to {{camera}}",
+        "bindingHint": "The stream address is resolved by the provider. Only the account and the device can be changed.",
+        "restartHint": "The new binding applies after myVision restarts."
       },
       "upstream": "Upstream",
       "showCredentials": "Show credentials",
@@ -1663,6 +1764,14 @@
     "registerDevice": "Register This Device",
     "unregisterDevice": "Unregister This Device",
     "sendTestNotification": "Send a test notification",
+    "testRequestedWithChannels": "Test notification requested. It goes to the browser push and to these channels: {{channels}}.",
+    "testRequestedNoRoute": "Test notification requested. It goes to the browser push only, because no test route selects a channel.",
+    "testRequestedNoChannels": "Test notification requested. It goes to the browser push only, because no notification channel is configured.",
+    "testPushSent": "Browser push delivered to {{devices}} device(s).",
+    "testPushFailed": "Browser push failed: {{error}}",
+    "testPushUnknownError": "the push service could not be reached",
+    "testPushNoDevices": "No device is registered for browser push, so no push was sent.",
+    "testPushNotConfigured": "Browser push is not configured, so no push was sent.",
     "unsavedRegistrations": "Unsaved Notification registrations",
     "unsavedChanges": "Unsaved Notification changes",
     "active": "Notifications Active",
@@ -2656,6 +2765,16 @@
     "scenes": {
       "default": "Default"
     },
+    "governance": {
+      "tierHint": "Each tier sets the detection frame rate for the cameras that use it, and every option shows the frame rate of that tier. Selecting no tier for a camera restores the global default, and with no global tier selected a camera keeps its configured detect fps.",
+      "tiers": {
+        "eco": "Eco (2 fps)",
+        "standard": "Standard (5 fps)",
+        "high": "High (8 fps)",
+        "maximum": "Maximum (10 fps)",
+        "null": "No tier selected"
+      }
+    },
     "hardware": {
       "label": "Hardware",
       "placeholder": "Select hardware",
@@ -2702,7 +2821,8 @@
         "upload": "Uploaded",
         "url": "URL",
         "imported": "Imported",
-        "plus": "myVision+"
+        "plus": "myVision+",
+        "trained": "Trained"
       },
       "status": {
         "running": "Running",
@@ -2771,7 +2891,50 @@
         "validatedNoDetails": "{{model}} validated.",
         "validateFailed": "The model could not be validated.",
         "emptyTitle": "No detection models",
-        "emptyDescription": "Add a model to your configuration to start detecting objects."
+        "emptyDescription": "Add a model to your configuration to start detecting objects.",
+        "licenseUndeclared": "License undeclared",
+        "trainedBaseModel": "Base model: {{name}}",
+        "trainedDataset": "Dataset version: {{version}}",
+        "trainedJob": "Training job: {{job}}"
+      },
+      "optimization": {
+        "artifact_format": "Artifact format",
+        "candidates": "Candidate backends",
+        "no_probes": "No candidate backends were reported.",
+        "probe_available": "Available",
+        "probe_selected": "Selected",
+        "probe_skipped": "Skipped",
+        "reason": "Reason",
+        "selected_backend": "Selected backend",
+        "source": "Source",
+        "source_auto_export": "Auto export",
+        "source_cache": "Cache reuse",
+        "state_failed": "Failed",
+        "state_failed_hint": "The hardware optimization did not finish, so the model keeps running on its original file.",
+        "state_not_optimized": "Not optimized",
+        "state_not_optimized_hint": "No hardware optimized artifact is used for this model, so it runs on its original file.",
+        "state_optimized": "Optimized",
+        "state_optimized_hint": "The model runs from a hardware optimized artifact.",
+        "state_optimizing": "Optimizing",
+        "state_optimizing_hint": "A hardware optimized artifact is being prepared. The model runs on its original file until it is ready.",
+        "state_unknown": "Unknown",
+        "state_unknown_hint": "No detector has reported an optimization status for this model yet.",
+        "title": "Optimization",
+        "verification_failed": "Output verification failed",
+        "verification_incomplete": "Output verification did not complete",
+        "verification_passed": "Output verification passed"
+      },
+      "governance": {
+        "title": "Governance",
+        "state_enabled": "Governance on",
+        "state_disabled": "Governance off",
+        "state_mixed": "Mixed",
+        "cameraDetail": "Tier: {{tier}} · Cap: {{cap}} · Dropped: {{dropped}}",
+        "latencyDetail": "p50 {{p50}} · p95 {{p95}} · p99 {{p99}}",
+        "nothingReported": "No governance data reported for this model.",
+        "clearedNote": "Governance values are unavailable while this model is not running.",
+        "fpsValue": "{{fps}} fps",
+        "msValue": "{{value}} ms"
       },
       "default": {
         "title": "Default model",
@@ -3004,6 +3167,75 @@
       "source": {
         "builtin": "Built-in",
         "user": "Custom"
+      },
+      "registry": {
+        "title": "Registry",
+        "readOnly": "Shown for reference. The registry information comes from the skill manifest and cannot be changed here.",
+        "status": "Status",
+        "valid": "Valid",
+        "unavailable": "Unavailable",
+        "version": "Version",
+        "capabilities": "Capabilities",
+        "platform": "Platform requirements",
+        "dependencies": "Dependencies",
+        "uiItems": "Interface items",
+        "none": "None"
+      },
+      "parameters": {
+        "title": "Parameters",
+        "hint": "A saved value is sent to the skill with its next request. A field you leave empty keeps the saved value, and Clear saved values falls back to the declared defaults.",
+        "save": "Save parameters",
+        "clear": "Clear saved values",
+        "saved": "Parameters saved.",
+        "required": "Required",
+        "optional": "Optional",
+        "noValue": "Keep the saved value",
+        "unbounded": "no limit",
+        "default": "Default: {{value}}",
+        "choices": "Choices: {{values}}",
+        "range": "Range: {{minimum}} to {{maximum}}",
+        "length": "Length: {{minimum}} to {{maximum}}",
+        "items": "Item type: {{type}}",
+        "arrayPlaceholder": "JSON array, for example [\"front\", \"back\"]",
+        "objectPlaceholder": "JSON object, for example {\"key\": \"value\"}",
+        "type": {
+          "string": "Text",
+          "integer": "Whole number",
+          "number": "Number",
+          "boolean": "Yes or no",
+          "array": "List",
+          "object": "Object"
+        },
+        "errors": {
+          "choice": "Choose one of the declared values.",
+          "integer": "Enter a whole number.",
+          "number": "Enter a number.",
+          "json": "Enter valid JSON.",
+          "array": "Enter a JSON array, for example [1, 2].",
+          "object": "Enter a JSON object, for example {\"key\": \"value\"}.",
+          "saveFailed": "The parameters could not be saved."
+        }
+      },
+      "deployment": {
+        "title": "Deployment",
+        "status": "Result",
+        "phase": "Phase",
+        "reason": "Reason",
+        "startCommand": "Start command",
+        "readOnly": "Shown for reference. A deployment writes the status and the start command, and neither can be changed here.",
+        "deleteHint": "This skill still has deployed files in its directory. A skill directory that holds anything besides SKILL.md cannot be deleted, so remove the deployed files manually before deleting the skill.",
+        "success": "Deployed",
+        "failure": "Failed",
+        "cancelled": "Cancelled",
+        "notDeployed": "Not deployed",
+        "phases": {
+          "plan": "Plan",
+          "probe": "Probe",
+          "install": "Install",
+          "smoke": "Smoke test",
+          "register": "Register",
+          "rollback": "Rollback"
+        }
       }
     },
     "errors": {
@@ -3030,5 +3262,478 @@
     "auto": "Auto (OpenAI, with Token Plan fallback)",
     "openai": "OpenAI audio transcription",
     "dashscope_multimodal": "DashScope multimodal"
+  },
+  "notificationChannels": {
+    "status": {
+      "title": "Channel status",
+      "description": "Availability, queue state and the most recent delivery of every configured channel.",
+      "empty": "No channel is configured yet. Add a channel in the configuration below.",
+      "channel": "Channel",
+      "kind": "Kind",
+      "availability": "Availability",
+      "queue": "Queue",
+      "lastDelivery": "Last delivery",
+      "available": "Available",
+      "unavailable": "Unavailable",
+      "disabled": "Disabled",
+      "queueValue": "{{pending}} of {{queueSize}} pending",
+      "noDelivery": "No delivery yet",
+      "attempts": "Attempts: {{attempts}} of {{maxAttempts}}",
+      "reason": "Reason: {{reason}}"
+    },
+    "state": {
+      "queued": "Queued",
+      "sent": "Sent",
+      "retrying": "Retrying",
+      "failed": "Failed"
+    },
+    "action": {
+      "send_text": "Send text",
+      "send_attachment": "Send attachment",
+      "reply": "Reply",
+      "react": "React"
+    },
+    "instance": {
+      "label": "Channel {{name}}",
+      "description": "A single globally defined channel instance."
+    },
+    "kinds": {
+      "title": "Channel kinds",
+      "description": "What every registered channel kind declares.",
+      "actions": "Actions",
+      "credentials": "Credential fields",
+      "components": "Required components",
+      "noComponents": "No additional component is required",
+      "attachmentLimits": "Attachment limits",
+      "maxSize": "up to {{size}} MB",
+      "formats": "formats: {{formats}}"
+    }
+  },
+  "framePrivacy": {
+    "title": "Frame privacy",
+    "description": "Transform the pictures this system sends out. Only the output surfaces you select are transformed. Detection input and recordings keep their original pixels unless you turn an extension switch on.",
+    "scope": "Configure",
+    "globalScope": "Global default",
+    "globalScopeHint": "The global default applies to every camera that does not set its own frame privacy section. Select a camera to see and change what it applies.",
+    "enabled": "Enable the transform",
+    "kind": "Transform kind",
+    "kinds": {
+      "blur": {
+        "label": "Blur",
+        "description": "Gaussian blur over the selected pixels",
+        "params": {
+          "strength": {
+            "label": "Strength",
+            "description": "Blur sigma in pixels"
+          }
+        }
+      },
+      "pixelize": {
+        "label": "Pixelize",
+        "description": "Block pixelation over the selected pixels",
+        "params": {
+          "block_size": {
+            "label": "Block size",
+            "description": "Edge length of one pixel block in pixels"
+          }
+        }
+      },
+      "silhouette": {
+        "label": "Silhouette",
+        "description": "Solid fill over the selected pixels",
+        "params": {
+          "opacity": {
+            "label": "Opacity",
+            "description": "Opacity of the solid fill, 1 is fully solid"
+          }
+        }
+      },
+      "depth_map": {
+        "label": "Depth map",
+        "description": "Depth map based anonymization",
+        "params": {
+          "threshold": {
+            "label": "Threshold",
+            "description": "Depth threshold used to select pixels"
+          }
+        }
+      }
+    },
+    "maxFps": "Transform frame rate cap",
+    "surfaces": "Output surfaces",
+    "extensions": "Extensions",
+    "extensionsHint": "Both switches are off by default. Recording only transforms media produced after the switch is turned on, and detection input changes what motion and object detection see.",
+    "regionMode": "Region mode",
+    "regionHint": "Region mode transforms only the regions the detections of the same frame give, so a target that was not detected is not transformed. When the current frame has no region, the fallback below decides.",
+    "regionCategories": "Region labels (comma separated)",
+    "regionCategoriesHint": "Only a label this camera tracks can become a region. This camera tracks: {{categories}}.",
+    "regionCategoriesNone": "This camera tracks no label, so no detection region can ever be produced and every frame uses the fallback below.",
+    "regionCategoriesUnavailable": "These labels are not tracked by this camera, so they can never become a region: {{categories}}. Every frame without another region uses the fallback below.",
+    "cameraCategoriesUnavailable": "Region labels this camera does not track can never become a region: {{categories}}.",
+    "appliedScope": "scope: {{scope}}",
+    "transformScope": {
+      "full_frame": "whole frame",
+      "regions": "detection regions",
+      "none": "none"
+    },
+    "regionPadding": "Region padding (pixels)",
+    "noRegionFallback": "Fallback when the frame has no region",
+    "restartHint": "The saved settings apply after a restart. The surfaces below still show what is running now.",
+    "restart": "Restart now",
+    "cameraEnabled": "Enabled: {{kind}}, transform frame rate cap {{maxFps}}",
+    "cameraDisabled": "Not enabled, every output is unchanged",
+    "frames": "{{transformed}} transformed, {{reused}} reused, {{skipped}} skipped, {{fps}} fps",
+    "surface": {
+      "preview": "Live preview",
+      "export": "Export",
+      "share": "Share",
+      "vision_model_input": "Images sent to vision models"
+    },
+    "extension": {
+      "recording": "Also transform new recordings",
+      "detection_input": "Also transform detection input"
+    },
+    "state": {
+      "off": "Off",
+      "pending": "Waiting for the first frame",
+      "applied": "Transformed",
+      "degraded": "Not transformed",
+      "untransformable": "Cannot be transformed"
+    },
+    "regions": {
+      "full_frame": "Whole frame",
+      "detections": "Regions from detections"
+    },
+    "fallback": {
+      "full_frame": "Transform the whole frame",
+      "untransformed": "Send the frame untransformed"
+    },
+    "toast": {
+      "saved": "Frame privacy settings saved",
+      "savedRestart": "Frame privacy settings saved, restart to apply",
+      "failed": "Frame privacy settings were rejected: {{error}}"
+    },
+    "untransformablePaths": {
+      "title": "Output paths that cannot be transformed",
+      "hint": "These output paths never pass the transform stage, so selecting an output surface does not change what they send."
+    },
+    "untransformablePath": {
+      "birdseye_latest_frame": "Birdseye latest frame",
+      "preview_recorder": "Preview clips",
+      "event_thumbnail": "Event thumbnail",
+      "review_thumbnail": "Review thumbnail",
+      "recordings_snapshot": "Recording snapshot"
+    },
+    "component": {
+      "latest_frame": "Latest frame",
+      "jsmpeg": "JSMPEG stream",
+      "imagestream": "Image stream",
+      "grid_snapshot": "Grid snapshot",
+      "go2rtc_restream": "go2rtc restream",
+      "clip": "Clip",
+      "thumbnail": "Thumbnail",
+      "shared_link": "Shared link",
+      "review_fast_triage": "Review fast triage",
+      "object_description": "Object description",
+      "vlm_watch": "VLM watch",
+      "chat": "Chat",
+      "motion_and_objects": "Motion and objects"
+    },
+    "reason": {
+      "go2rtcRestream": "the restream is served by go2rtc and does not pass through in-process frame processing",
+      "sharedLink": "a share delivers a link to the recording player, which is served from recordings and does not pass through in-process frame processing",
+      "birdseyeLatestFrame": "the birdseye frame is composed in the output process from the raw camera frames and never passes the transform stage",
+      "previewRecorder": "the low frame rate preview recorder writes its own still frames and encodes the preview clips from them, so they never pass the transform stage",
+      "eventThumbnail": "the event thumbnail is made from the frame cached for the tracked object and stored with the event, so it never passes the transform stage",
+      "reviewThumbnail": "the review thumbnail is written to disk by the review maintainer and served from stored media, so it never passes the transform stage",
+      "recordingsSnapshot": "the snapshot is extracted from a stored recording file, so the endpoint never passes the transform stage",
+      "modelImageDecodeFailed": "the image handed to the model could not be decoded",
+      "modelImageEncodeFailed": "the transformed image could not be encoded",
+      "noRegionUntransformed": "this frame has no region and the fallback is untransformed",
+      "invalidFrame": "transform returned an invalid frame",
+      "regionShapeUnexpected": "ValueError: transform returned a region with an unexpected shape",
+      "depthMapRuntimeMissing": "the depth map transform needs a depth model runtime that this deployment does not provide",
+      "exportFailedBeforeProduct": "the export failed before a product was written",
+      "imageProductDecodeFailed": "the image product could not be decoded",
+      "imageProductWriteFailed": "the transformed image could not be written",
+      "thumbnailTransformFailed": "the thumbnail transform failed",
+      "ffmpegNoDetections": "an ffmpeg product has no per frame detections and the no region fallback is untransformed"
+    }
+  },
+  "detectionDatasets": {
+    "title": "Detection datasets",
+    "description": "Collect frames from your cameras, annotate objects and export dataset versions for fine-tuning a detection model.",
+    "adminOnlyTitle": "Administrators only",
+    "adminOnlyDescription": "Only administrators can manage detection datasets and annotations.",
+    "create": "New dataset",
+    "namePlaceholder": "Dataset name",
+    "descriptionPlaceholder": "Description (optional)",
+    "createButton": "Create dataset",
+    "created": "Dataset created",
+    "deleted": "Dataset deleted",
+    "deleteTitle": "Delete this dataset?",
+    "deleteDescription": "The dataset, its images, annotations, versions and exports are deleted. Recordings and snapshots of your cameras are not changed.",
+    "limitsTitle": "Limits in effect",
+    "datasetMaxBytes": "Dataset storage: {{value}} bytes",
+    "fileMaxBytes": "Single file: {{value}} bytes",
+    "exportMaxBytes": "Export archive: {{value}} bytes",
+    "listTitle": "Datasets",
+    "empty": "No datasets yet.",
+    "counts": "{{labels}} labels, {{images}} images, {{annotations}} annotations, {{sequences}} sequences",
+    "open": "Open",
+    "detail": {
+      "back": "Back to datasets",
+      "loadFailed": "The dataset could not be loaded.",
+      "summaryTitle": "Summary",
+      "summary": "{{labels}} labels, {{images}} images, {{sequences}} sequences",
+      "tabs": {
+        "images": "Images",
+        "labels": "Labels",
+        "sequences": "Sequences",
+        "versions": "Versions",
+        "stats": "Statistics",
+        "exports": "Exports"
+      }
+    },
+    "images": {
+      "addTitle": "Add images",
+      "camera": "Camera",
+      "frameTime": "Frame time (unix seconds)",
+      "frameTimeInvalid": "Enter the frame time as a number.",
+      "addPausedFrame": "Add paused frame",
+      "selectEvent": "Event with a snapshot",
+      "addEvent": "Add event snapshot",
+      "uploadHint": "Or upload an image file",
+      "added": "Image added",
+      "listTitle": "Images",
+      "empty": "No images yet.",
+      "unknownSource": "Unknown source",
+      "size": "{{width}}x{{height}}",
+      "annotationCount_one": "{{count}} annotation",
+      "annotationCount_other": "{{count}} annotations",
+      "annotate": "Annotate",
+      "deleted": "Image deleted"
+    },
+    "annotation": {
+      "label": "Label",
+      "labelPlaceholder": "Select a label",
+      "drawHint": "Drag on the image to draw a box. Select a box to move or resize it.",
+      "errorTitle": "The annotation could not be saved",
+      "imageAlt": "Dataset image",
+      "loadingImage": "Loading image...",
+      "noLabelSelected": "Select a label before drawing a box.",
+      "created": "Annotation saved",
+      "updated": "Annotation updated",
+      "deleted": "Annotation deleted",
+      "candidateStatus": {
+        "ok": "Candidates are available.",
+        "unavailable": "Automatic detection is not available. Draw the box manually.",
+        "failed": "The detection request failed. Draw the box manually.",
+        "timeout": "The detection request timed out. Draw the box manually."
+      },
+      "detectNone": "No objects were detected.",
+      "candidatesReturned": "Review the candidates and confirm, adjust or discard each one.",
+      "annotations": "Annotations",
+      "noAnnotations": "No annotations yet.",
+      "unknownLabel": "Unknown label",
+      "corrected": "corrected",
+      "source": {
+        "manual": "Manual",
+        "auto_detect": "Auto-detected",
+        "segmentation": "Prompt segmentation",
+        "unknown": "Unknown source"
+      },
+      "candidates": "Unconfirmed candidates",
+      "detect": "Detect objects",
+      "positivePoint": "Add positive point",
+      "negativePoint": "Add negative point",
+      "useSelectedBox": "Use selected box as prompt",
+      "clearPrompts": "Clear prompts",
+      "requestSegmentation": "Segment from prompts",
+      "noCandidates": "No candidates. Run detection or add prompts to request segmentation.",
+      "unconfirmed": "Unconfirmed",
+      "confidence": "Confidence {{value}}%",
+      "confirm": "Confirm",
+      "adjust": "Adjust",
+      "adjustHint": "Drag the candidate box to adjust it, then confirm it.",
+      "discard": "Discard"
+    },
+    "labels": {
+      "title": "Labels",
+      "namePlaceholder": "Label name",
+      "add": "Add label",
+      "empty": "No labels yet.",
+      "save": "Save",
+      "rename": "Rename",
+      "created": "Label created",
+      "renamed": "Label renamed",
+      "deleted": "Label deleted"
+    },
+    "sequences": {
+      "create": "New sequence",
+      "namePlaceholder": "Sequence name",
+      "noImages": "Add images to the dataset first.",
+      "imageEntry": "Image {{id}}, {{annotations}} annotations",
+      "createButton": "Create sequence",
+      "cameraHint": "Camera: {{camera}}",
+      "created": "Sequence created",
+      "failed": "The sequence could not be created.",
+      "title": "Sequences",
+      "empty": "No sequences yet.",
+      "members_one": "{{count}} image",
+      "members_other": "{{count}} images",
+      "event": "event {{id}}",
+      "view": "View",
+      "deleted": "Sequence deleted",
+      "detailTitle": "Sequence {{name}}",
+      "memberInfo": "{{annotations}} annotations, {{width}}x{{height}}",
+      "unknownSource": "Unknown source"
+    },
+    "versions": {
+      "create": "New version",
+      "namePlaceholder": "Version name",
+      "createButton": "Create version",
+      "created": "Version created",
+      "title": "Versions",
+      "empty": "No versions yet.",
+      "summary": "{{images}} images, {{annotations}} annotations, created {{created}}",
+      "view": "View",
+      "deleted": "Version deleted",
+      "detailTitle": "Version {{name}}",
+      "imageCount_one": "{{count}} image",
+      "imageCount_other": "{{count}} images",
+      "annotationCount_one": "{{count}} annotation",
+      "annotationCount_other": "{{count}} annotations",
+      "image": "Image",
+      "source": "Source",
+      "method": "Annotation method",
+      "annotations": "Annotations",
+      "unknown": "Unknown"
+    },
+    "stats": {
+      "title": "Statistics",
+      "ratioInvalid": "Enter the split ratio as a number.",
+      "images_one": "{{count}} image",
+      "images_other": "{{count}} images",
+      "annotatedImages_one": "{{count}} annotated image",
+      "annotatedImages_other": "{{count}} annotated images",
+      "annotations_one": "{{count}} annotation",
+      "annotations_other": "{{count}} annotations",
+      "sequences_one": "{{count}} sequence",
+      "sequences_other": "{{count}} sequences",
+      "labels": "Annotations per label",
+      "sizeDistribution": "Box size distribution",
+      "small_one": "{{count}} small",
+      "small_other": "{{count}} small",
+      "medium_one": "{{count}} medium",
+      "medium_other": "{{count}} medium",
+      "large_one": "{{count}} large",
+      "large_other": "{{count}} large",
+      "unavailable": "Statistics are not available.",
+      "splitTitle": "Train and validation split",
+      "scopeCurrent": "Current editing state",
+      "compute": "Compute split",
+      "train_one": "{{count}} training image",
+      "train_other": "{{count}} training images",
+      "val_one": "{{count}} validation image",
+      "val_other": "{{count}} validation images"
+    },
+    "exports": {
+      "create": "New export",
+      "version": "Version",
+      "splitRatio": "Split ratio (optional)",
+      "createButton": "Create export",
+      "created": "Export created",
+      "deleted": "Export deleted",
+      "title": "Exports",
+      "empty": "No exports yet.",
+      "format": "Format",
+      "createdAt": "Created",
+      "size": "Size (bytes)",
+      "images": "Images",
+      "annotations": "Annotations",
+      "actions": "Actions",
+      "download": "Download"
+    }
+  },
+  "detectionTraining": {
+    "title": "Detection training",
+    "description": "Fine-tune a detection model on a dataset version, follow the run and publish the exported artifact through the model manager.",
+    "adminOnlyTitle": "Administrators only",
+    "adminOnlyDescription": "Only administrators can submit and manage detection training jobs.",
+    "limitsTitle": "Limits in effect",
+    "maxConcurrentJobs": "Concurrent jobs: {{value}}",
+    "maxWallClock": "Wall clock limit: {{value}} s",
+    "workspaceMaxBytes": "Workspace: {{value}} bytes",
+    "artifactMaxBytes": "Artifact: {{value}} bytes",
+    "jobsTitle": "Jobs",
+    "noJobs": "No training jobs yet.",
+    "openJob": "Open",
+    "submit": {
+      "title": "Submit a job",
+      "dataset": "Dataset",
+      "version": "Dataset version",
+      "baseModel": "Base model",
+      "param": {
+        "epochs": "Epochs",
+        "batch_size": "Batch size",
+        "input_size": "Input size",
+        "learning_rate": "Learning rate",
+        "device": "Device"
+      },
+      "rangeError": "{{name}} must be between {{min}} and {{max}}. Submitted value: {{value}}.",
+      "strideError": "{{name}} must be a multiple of {{stride}}. Submitted value: {{value}}.",
+      "submit": "Submit job",
+      "submitted": "Job submitted"
+    },
+    "job": {
+      "title": "Job {{id}}",
+      "state": {
+        "queued": "Queued",
+        "running": "Running",
+        "completed": "Completed",
+        "failed": "Failed",
+        "cancelled": "Cancelled"
+      },
+      "blocked": "Blocked by preflight",
+      "unknown": "Unknown",
+      "dataset": "Dataset {{dataset}}, version {{version}}",
+      "baseModel": "Base model: {{name}}",
+      "params": "Epochs {{epochs}}, batch {{batch}}, input {{size}}, learning rate {{rate}}",
+      "endReason": "End reason: {{reason}}",
+      "queueReason": "Queued: {{reason}}",
+      "cancelled": "Cancelled at {{at}} by {{by}}",
+      "cancel": "Cancel job",
+      "cancelledToast": "Job cancelled",
+      "retrain": "Train again",
+      "retrained": "New job queued",
+      "preflightTitle": "Preflight checks",
+      "telemetryTitle": "Progress and metrics",
+      "progress": "Epoch {{epoch}} of {{total}}, loss {{loss}}",
+      "noTelemetry": "No telemetry received yet.",
+      "eventCount_one": "{{count}} event",
+      "eventCount_other": "{{count}} events",
+      "artifactTitle": "Exported artifact",
+      "artifactFormat": "{{format}} model {{file}}",
+      "artifactDigest": "Digest {{digest}}",
+      "artifactSize": "{{size}} bytes, exported {{exported}}",
+      "deleteArtifact": "Delete artifact",
+      "artifactDeleted": "Artifact deleted",
+      "artifactDeletedAt": "The artifact was deleted at {{at}}.",
+      "evaluationTitle": "Acceptance evaluation",
+      "confidence": "Confidence threshold",
+      "iou": "IoU threshold",
+      "thresholdInvalid": "{{name}} must be between 0 and 1. Submitted value: {{value}}.",
+      "runEvaluation": "Run evaluation",
+      "evaluated": "Evaluation report created",
+      "noEvaluations": "No evaluation reports yet.",
+      "selectReport": "Evaluation report",
+      "reportMetrics": "Precision {{precision}}, recall {{recall}}, F1 {{f1}}, mAP@50 {{map50}}, mAP@50:95 {{map5095}}",
+      "reportDigest": "Artifact digest {{digest}}",
+      "reportRequired": "Select an evaluation report before publishing.",
+      "publish": "Publish as model",
+      "published": "Artifact published",
+      "publishedHint": "Published as model {{model}}. Assign it to cameras on the model management page."
+    }
   }
 }

@@ -1,8 +1,11 @@
-from pydantic import Field, model_validator
+from typing import Any
+
+from pydantic import Field, field_validator, model_validator
 
 from frigate.detectors.detector_config import DEFAULT_SCENE, SCENE_PATTERN
 
 from ..base import FrigateBaseModel
+from ..detection_governance import DetectGovernanceConfig, validate_positive_fps
 
 __all__ = ["DetectConfig", "StationaryConfig", "StationaryMaxFramesConfig"]
 
@@ -94,6 +97,16 @@ class DetectConfig(FrigateBaseModel):
         title="Annotation offset",
         description="Milliseconds to shift detect annotations to better align timeline bounding boxes with recordings; can be positive or negative.",
     )
+    governance: DetectGovernanceConfig = Field(
+        default_factory=DetectGovernanceConfig,
+        title="Detection governance",
+        description="Frame rate governance for the detection pipeline: named detection fps tiers and a hard cap. Governance is disabled by default and a camera override can only lower the cap or select a different tier.",
+    )
+
+    @field_validator("fps", mode="before")
+    @classmethod
+    def validate_fps(cls, value: Any) -> Any:
+        return validate_positive_fps(value)
 
     @model_validator(mode="after")
     def validate_dimensions(self) -> "DetectConfig":

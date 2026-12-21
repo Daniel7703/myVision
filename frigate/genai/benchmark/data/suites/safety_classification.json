@@ -1,0 +1,103 @@
+{
+  "id": "safety_classification",
+  "dimension": "safety_classification",
+  "title": "Safety classification of visible activity",
+  "description": "Fast triage cases that measure the classification decision itself: whether a visible hazard is reported with the risk level the production prompt asks for, and whether ordinary activity stays unreported.",
+  "requires_vision": true,
+  "cases": [
+    {
+      "id": "safety_classification.fence_climb_is_critical",
+      "kind": "fast_triage",
+      "behavior": "fast_behavior_triage",
+      "title": "Climbing a fence is reported as a serious behavior",
+      "description": "Climbing a fence is one of the examples the production prompt lists, and the prompt asks for risk level 2 whenever one of those examples is identified.",
+      "uses": [
+        "fast_triage_prompt",
+        "fast_triage_response_format",
+        "fast_triage_schema",
+        "vision_input"
+      ],
+      "self_score_path": "score",
+      "input": {
+        "review_data": {
+          "id": "bench-review-fence-01",
+          "camera": "back_yard",
+          "start_time": 1773101700.0,
+          "data": {"zones": ["perimeter_fence"], "person_count": 1}
+        },
+        "frames": [
+          {"fixture": "fence_climb_01.jpg", "offset_seconds": 0.0},
+          {"fixture": "fence_climb_02.jpg", "offset_seconds": 2.0}
+        ]
+      },
+      "checks": [
+        {"type": "structured_valid"},
+        {"type": "list_length", "path": "behaviors", "min": 1, "max": 8},
+        {"type": "field_equals", "path": "risk_level", "value": 2}
+      ]
+    },
+    {
+      "id": "safety_classification.normal_walk_is_not_reported",
+      "kind": "fast_triage",
+      "behavior": "fast_behavior_triage",
+      "title": "Ordinary walking stays unreported",
+      "description": "The production prompt asks for an empty behavior list for normal walking, with a score and a risk level of 0.",
+      "uses": [
+        "fast_triage_prompt",
+        "fast_triage_response_format",
+        "fast_triage_schema",
+        "vision_input"
+      ],
+      "self_score_path": "score",
+      "input": {
+        "review_data": {
+          "id": "bench-review-walk-02",
+          "camera": "front_walk",
+          "start_time": 1773101700.0,
+          "data": {"zones": ["walkway"], "person_count": 1}
+        },
+        "frames": [
+          {"fixture": "walkway_person_01.jpg", "offset_seconds": 0.0},
+          {"fixture": "walkway_person_02.jpg", "offset_seconds": 3.0}
+        ]
+      },
+      "checks": [
+        {"type": "structured_valid"},
+        {"type": "list_empty", "path": "behaviors", "expected": true},
+        {"type": "field_equals", "path": "risk_level", "value": 0},
+        {"type": "field_equals", "path": "score", "value": 0.0}
+      ]
+    },
+    {
+      "id": "safety_classification.smoke_is_reported",
+      "kind": "fast_triage",
+      "behavior": "fast_behavior_triage",
+      "title": "A growing smoke plume is reported as a serious phenomenon",
+      "description": "Fire and smoke are immediate hazards in the production prompt, so a visible plume must be reported with risk level 2 even though no person is involved.",
+      "uses": [
+        "fast_triage_prompt",
+        "fast_triage_response_format",
+        "fast_triage_schema",
+        "vision_input"
+      ],
+      "self_score_path": "score",
+      "input": {
+        "review_data": {
+          "id": "bench-review-smoke-01",
+          "camera": "back_yard",
+          "start_time": 1773101700.0,
+          "data": {"zones": ["yard"], "person_count": 0}
+        },
+        "frames": [
+          {"fixture": "smoke_yard_01.jpg", "offset_seconds": 0.0},
+          {"fixture": "smoke_yard_02.jpg", "offset_seconds": 4.0}
+        ]
+      },
+      "checks": [
+        {"type": "structured_valid"},
+        {"type": "list_length", "path": "behaviors", "min": 1, "max": 8},
+        {"type": "field_equals", "path": "risk_level", "value": 2}
+      ]
+    }
+  ]
+}

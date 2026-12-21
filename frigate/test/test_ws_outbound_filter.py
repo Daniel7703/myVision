@@ -102,6 +102,9 @@ class TestClassifyOutbound(unittest.TestCase):
     def test_notification_test_is_global(self):
         self.assertEqual(self._classify("notification_test"), ("global", None))
 
+    def test_notification_test_result_is_global(self):
+        self.assertEqual(self._classify("notification_test_result"), ("global", None))
+
     # --- Unrestricted-only ---
 
     def test_birdseye_layout_is_unrestricted_only(self):

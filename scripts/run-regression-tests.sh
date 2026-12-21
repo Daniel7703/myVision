@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 # Layered, deterministic regression commands. Every command exits non-zero on
 # failure and never reads the user's config/config.yml or calls external APIs.
+# The genai-benchmark group is the documented exception: it must be selected
+# explicitly, it is the only group that needs a configured provider and network
+# access, and it is non-blocking, so it never gates or fails the other groups.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+
+# The benchmark group is the only one that needs the network, so the proxy
+# settings are kept aside for it instead of being dropped.
+SAVED_HTTP_PROXY="${HTTP_PROXY:-}"
+SAVED_HTTPS_PROXY="${HTTPS_PROXY:-}"
+SAVED_ALL_PROXY="${ALL_PROXY:-}"
 
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY FRIGATE_CONFIG_FILE || true
 export PYTHONHASHSEED=0
@@ -33,6 +42,15 @@ Groups:
   backend-full   Full python3 -u -m frigate.test suite
   e2e-full       Build and run the full Playwright suite
   all            fast + backend-full + e2e
+  genai-benchmark  Offline GenAI behavior benchmark against a configured provider
+
+genai-benchmark is never part of fast or all. It is the only group that needs a
+configured GenAI provider and network access, and it is non-blocking: it reports
+findings for review and never gates or fails the other groups. Set
+GENAI_BENCHMARK_CONFIG (explicit config path), GENAI_BENCHMARK_OUTPUT
+(directory outside the repository worktree) and GENAI_BENCHMARK_TARGET
+(configured provider entry, optionally entry:model) to run it; see
+docs/docs/development/genai-behavior-benchmark.md.
 EOF
 }
 
@@ -101,6 +119,76 @@ run_e2e_full() {
   )
 }
 
+run_genai_benchmark() {
+  printf '\n[regression] genai-benchmark: offline GenAI behavior benchmark\n'
+
+  local config="${GENAI_BENCHMARK_CONFIG:-}"
+  local output="${GENAI_BENCHMARK_OUTPUT:-}"
+  local targets="${GENAI_BENCHMARK_TARGET:-}"
+
+  if [ -z "$config" ] || [ -z "$output" ] || [ -z "$targets" ]; then
+    printf '[regression] genai-benchmark: skipped (non-blocking); set GENAI_BENCHMARK_CONFIG, GENAI_BENCHMARK_OUTPUT and GENAI_BENCHMARK_TARGET to run it\n'
+    return 0
+  fi
+
+  # The only group that needs the network, so the proxy settings the other
+  # groups drop are restored for it. FRIGATE_CONFIG_FILE stays unset: the
+  # runner only reads the explicitly given configuration path.
+  if [ -n "$SAVED_HTTP_PROXY" ]; then export HTTP_PROXY="$SAVED_HTTP_PROXY"; fi
+  if [ -n "$SAVED_HTTPS_PROXY" ]; then export HTTPS_PROXY="$SAVED_HTTPS_PROXY"; fi
+  if [ -n "$SAVED_ALL_PROXY" ]; then export ALL_PROXY="$SAVED_ALL_PROXY"; fi
+
+  local target_list=() suite_list=() case_list=()
+  read -r -a target_list <<< "$targets"
+  read -r -a suite_list <<< "${GENAI_BENCHMARK_SUITE:-}"
+  read -r -a case_list <<< "${GENAI_BENCHMARK_CASE:-}"
+
+  local args=(--config "$config" --output "$output")
+  local value
+
+  for value in "${target_list[@]}"; do
+    args+=(--target "$value")
+  done
+
+  if [ -n "${GENAI_BENCHMARK_MODE:-}" ]; then
+    args+=(--mode "$GENAI_BENCHMARK_MODE")
+  fi
+
+  for value in "${suite_list[@]}"; do
+    args+=(--suite "$value")
+  done
+
+  for value in "${case_list[@]}"; do
+    args+=(--case "$value")
+  done
+
+  if [ -n "${GENAI_BENCHMARK_REPEAT:-}" ]; then
+    args+=(--repeat "$GENAI_BENCHMARK_REPEAT")
+  fi
+
+  if [ -n "${GENAI_BENCHMARK_TIMEOUT:-}" ]; then
+    args+=(--timeout "$GENAI_BENCHMARK_TIMEOUT")
+  fi
+
+  if [ -n "${GENAI_BENCHMARK_BASELINE:-}" ]; then
+    args+=(--baseline "$GENAI_BENCHMARK_BASELINE")
+  fi
+
+  printf '[regression] %s -u -m frigate.genai.benchmark %s\n' "$BACKEND_PYTHON" "${args[*]}"
+
+  local status=0
+  "$BACKEND_PYTHON" -u -m frigate.genai.benchmark "${args[@]}" || status=$?
+
+  if [ "$status" -eq 0 ]; then
+    printf '[regression] genai-benchmark: results in %s/results.json, report in %s/report.html\n' "$output" "$output"
+    printf '[regression] genai-benchmark: findings are for review only and never gate or fail the other groups\n'
+  else
+    printf '[regression] genai-benchmark: no result was produced (exit %s); non-blocking, review the message above\n' "$status"
+  fi
+
+  return 0
+}
+
 if [ "$#" -eq 0 ]; then
   usage
   exit 2
@@ -119,6 +207,7 @@ for group in "$@"; do
       ;;
     backend-full) run_backend_full ;;
     e2e-full) run_e2e_full ;;
+    genai-benchmark) run_genai_benchmark ;;
     all)
       run_fast_backend
       run_fast_frontend

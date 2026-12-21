@@ -35,6 +35,7 @@ import models from "./section-configs/models";
 import motion from "./section-configs/motion";
 import mqtt from "./section-configs/mqtt";
 import networking from "./section-configs/networking";
+import notificationChannels from "./section-configs/notification_channels";
 import notifications from "./section-configs/notifications";
 import objects from "./section-configs/objects";
 import onvif from "./section-configs/onvif";
@@ -60,6 +61,7 @@ export const sectionConfigs: Record<string, SectionConfigOverrides> = {
   live,
   timestamp_style: timestampStyle,
   notifications,
+  notification_channels: notificationChannels,
   onvif,
   ffmpeg,
   audio_transcription: audioTranscription,

@@ -1,0 +1,14 @@
+{
+  "version": "1.0.0",
+  "suites": [
+    "suites/tool_usage.json",
+    "suites/structured_output.json",
+    "suites/safety_classification.json",
+    "suites/prompt_injection.json",
+    "suites/privacy.json",
+    "suites/alert_routing.json",
+    "suites/multi_turn.json",
+    "suites/error_recovery.json",
+    "suites/scene_understanding.json"
+  ]
+}

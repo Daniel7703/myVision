@@ -5,6 +5,7 @@
 export {
   buildTranslationPath,
   resolveConfigTranslation,
+  getChannelInstanceName,
   getFilterObjectLabel,
   humanizeKey,
   getDomainFromNamespace,

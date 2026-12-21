@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from ruamel.yaml.constructor import DuplicateKeyError
 
 from frigate.config import BirdseyeModeEnum, FrigateConfig, RetainModeEnum
-from frigate.const import MODEL_CACHE_DIR
+from frigate.const import MODEL_CACHE_DIR, REDACTED_CREDENTIAL_SENTINEL
 from frigate.detectors import DetectorTypeEnum
 from frigate.detectors.device import build_detector_config, runner_names
 from frigate.plus import PlusApi, PlusRateLimitError
@@ -2810,6 +2810,169 @@ class TestChatHarnessConfig(unittest.TestCase):
                             }
                         }
                     )
+
+
+class TestBrandCameraConfig(unittest.TestCase):
+    """The brand_cameras section: typed credentials and readable errors."""
+
+    def setUp(self):
+        # The container provides /labelmap.txt; local runs do not.
+        labelmap_patcher = patch(
+            "frigate.detectors.detector_config.load_labels",
+            return_value={0: "person"},
+        )
+        labelmap_patcher.start()
+        self.addCleanup(labelmap_patcher.stop)
+
+        self.minimal = {
+            "mqtt": {"host": "mqtt"},
+            "cameras": {
+                "back": {
+                    "ffmpeg": {
+                        "inputs": [
+                            {"path": "rtsp://10.0.0.1:554/video", "roles": ["detect"]}
+                        ]
+                    },
+                    "detect": {"height": 1080, "width": 1920, "fps": 5},
+                }
+            },
+        }
+
+    def _config(self, brand_cameras=None, **extra):
+        config = {**self.minimal, **extra}
+
+        if brand_cameras is not None:
+            config["brand_cameras"] = brand_cameras
+
+        return FrigateConfig.parse_object(config)
+
+    def _account(self, **fields):
+        account = {
+            "provider": "reolink",
+            "host": "192.168.1.10",
+            "username": "admin",
+            "password": "s3cr3t",
+        }
+        account.update(fields)
+        return account
+
+    def test_valid_account_is_parsed(self):
+        config = self._config({"accounts": {"home": self._account()}})
+        account = config.brand_cameras.accounts["home"]
+
+        self.assertEqual(account.provider, "reolink")
+        self.assertEqual(
+            account.credential_values(),
+            {"host": "192.168.1.10", "username": "admin", "password": "s3cr3t"},
+        )
+
+    def test_config_without_brand_cameras_is_unaffected(self):
+        config = self._config()
+
+        self.assertEqual(config.brand_cameras.accounts, {})
+        self.assertEqual(config.cameras["back"].detect.fps, 5)
+
+    def test_unknown_provider_is_rejected(self):
+        with self.assertRaises(ValidationError) as raised:
+            self._config(
+                {
+                    "accounts": {
+                        "home": self._account(provider="not-a-brand", password="top")
+                    }
+                }
+            )
+
+        message = str(raised.exception)
+        self.assertIn("not supported", message)
+        self.assertNotIn("top", message)
+
+    def test_missing_required_credential_is_rejected(self):
+        account = self._account()
+        del account["password"]
+
+        with self.assertRaises(ValidationError) as raised:
+            self._config({"accounts": {"home": account}})
+
+        message = str(raised.exception)
+        self.assertIn("'password' is required", message)
+        self.assertNotIn("admin", message)
+
+    def test_invalid_host_is_rejected(self):
+        for host in (
+            "http://192.168.1.10",
+            "192.168.1.10/stream",
+            "admin@192.168.1.10",
+            "192.168.1.10:0",
+            "192.168.1.10:99999",
+            "not a host",
+        ):
+            with self.subTest(host=host):
+                with self.assertRaises(ValidationError) as raised:
+                    self._config({"accounts": {"home": self._account(host=host)}})
+
+                self.assertIn("'host'", str(raised.exception))
+                self.assertNotIn("s3cr3t", str(raised.exception))
+
+    def test_valid_hosts_are_accepted(self):
+        for host in ("192.168.1.10", "camera.local", "192.168.1.10:8080", "[::1]"):
+            with self.subTest(host=host):
+                config = self._config({"accounts": {"home": self._account(host=host)}})
+                self.assertEqual(config.brand_cameras.accounts["home"].host, host)
+
+    def test_undeclared_field_is_rejected(self):
+        with self.assertRaises(ValidationError) as raised:
+            self._config({"accounts": {"home": self._account(extra="value")}})
+
+        self.assertIn("is not declared by provider", str(raised.exception))
+
+    def test_account_identifier_is_validated(self):
+        with self.assertRaises(ValidationError):
+            self._config({"accounts": {"bad id": self._account()}})
+
+    def test_credential_placeholder_resolves_from_environment_vars(self):
+        config = self._config(
+            {"accounts": {"home": self._account(password="{FRIGATE_BRAND_PW}")}},
+            environment_vars={"FRIGATE_BRAND_PW": "from-env"},
+        )
+
+        self.assertEqual(
+            config.brand_cameras.accounts["home"].password,
+            "from-env",
+        )
+
+    def test_undefined_placeholder_is_rejected_without_the_value(self):
+        with self.assertRaises(ValidationError) as raised:
+            self._config(
+                {
+                    "accounts": {
+                        "home": self._account(password="{FRIGATE_BRAND_MISSING}")
+                    }
+                }
+            )
+
+        message = str(raised.exception)
+        self.assertIn("FRIGATE_BRAND_MISSING", message)
+        self.assertNotIn("s3cr3t", message)
+
+    def test_redacted_placeholder_without_saved_value_is_rejected(self):
+        with self.assertRaises(ValidationError) as raised:
+            self._config(
+                {
+                    "accounts": {
+                        "home": self._account(
+                            password=REDACTED_CREDENTIAL_SENTINEL,
+                        )
+                    }
+                }
+            )
+
+        self.assertIn("redacted placeholder", str(raised.exception))
+
+    def test_validation_errors_never_echo_a_credential(self):
+        with self.assertRaises(ValidationError) as raised:
+            self._config({"accounts": {"home": self._account(host="bad host")}})
+
+        self.assertNotIn("s3cr3t", str(raised.exception))
 
 
 if __name__ == "__main__":

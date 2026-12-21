@@ -17,6 +17,7 @@ from frigate.config import (
     ZoomingModeEnum,
 )
 from frigate.const import CLIPS_DIR, THUMB_DIR
+from frigate.frame_privacy.adapters import SurfaceRequest, transform_bgr
 from frigate.ptz.autotrack import PtzAutoTracker, calculate_max_target_box
 from frigate.track.tracked_object import TrackedObject, get_nearest_frame_time
 from frigate.util.image import (
@@ -89,7 +90,11 @@ class CameraState:
             # A plate is a smaller fraction of a vehicle box; use ~20x multiplier
             self.lpr_min_obj_area = self.camera_config.lpr.min_area * 20
 
-    def get_current_frame(self, draw_options: dict[str, Any] = {}) -> np.ndarray:
+    def get_current_frame(
+        self,
+        draw_options: dict[str, Any] = {},
+        privacy: SurfaceRequest | None = None,
+    ) -> np.ndarray:
         with self.current_frame_lock:
             frame_copy = np.copy(self._current_frame)
             frame_time = self.current_frame_time
@@ -98,6 +103,18 @@ class CameraState:
             regions = self.regions.copy()
 
         frame_copy = cv2.cvtColor(frame_copy, cv2.COLOR_YUV2BGR_I420)  # type: ignore[assignment]
+
+        # the transform runs on the raw output frame, before any overlay is
+        # drawn and before the caller crops or scales it
+        if privacy is not None:
+            frame_copy = transform_bgr(
+                self.camera_config,
+                privacy,
+                frame_copy,
+                list(tracked_objects.values()),
+                frame_time,
+            )
+
         # draw on the frame
         if draw_options.get("mask"):
             mask_overlay = np.where(self.camera_config.motion.rasterized_mask == [0])  # type: ignore[attr-defined]

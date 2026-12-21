@@ -854,6 +854,42 @@ export function useNotificationTest(): {
   return { payload: payload as string, send };
 }
 
+export type NotificationTestResult = {
+  source: string;
+  status: "queued" | "sent" | "failed" | "not_configured" | "no_devices";
+  devices: number;
+  error?: string;
+};
+
+export function useNotificationTestResult(): {
+  payload: NotificationTestResult | null;
+} {
+  const {
+    value: { payload },
+  } = useWs("notification_test_result", "");
+
+  const parsed = useMemo(() => {
+    if (!payload) {
+      return null;
+    }
+
+    try {
+      const result =
+        typeof payload === "string"
+          ? JSON.parse(payload)
+          : (payload as NotificationTestResult);
+
+      return result && typeof result === "object" && "status" in result
+        ? (result as NotificationTestResult)
+        : null;
+    } catch {
+      return null;
+    }
+  }, [payload]);
+
+  return { payload: parsed };
+}
+
 export function useTriggers(): { payload: TriggerStatus } {
   const {
     value: { payload },

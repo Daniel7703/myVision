@@ -142,6 +142,22 @@
       "label": "标记偏移量",
       "description": "检测标记的时间偏移量（毫秒），用于让时间轴上的检测框与录像画面更精准对齐；可设置为正数或负数。"
     },
+    "governance": {
+      "label": "检测帧率治理",
+      "description": "检测流水线的帧率治理：提供命名的检测帧率档位与硬性上限。治理默认关闭，摄像头级覆盖只能降低上限或选择其他档位。",
+      "enabled": {
+        "label": "开启检测帧率治理",
+        "description": "开启检测帧率治理。关闭时，摄像头按已配置的检测帧率运行，不统计治理丢帧，也不应用档位与上限。"
+      },
+      "tier": {
+        "label": "检测帧率档位",
+        "description": "命名的检测帧率档位。选择档位的摄像头，其有效检测帧率等于该档位的帧率。留空则沿用已配置的检测帧率。"
+      },
+      "max_fps": {
+        "label": "检测帧率硬性上限",
+        "description": "摄像头可运行的最高检测帧率。有效检测帧率超过上限时会在配置校验阶段被拒绝，不会静默截断。摄像头级覆盖只能降低该上限。"
+      }
+    },
     "scene": {
       "label": "检测场景",
       "description": "该摄像头所查看的环境，用于选择在其中运行的模型配置。设置为“默认”的摄像头将运行配置为“默认”场景的模型。"
@@ -157,6 +173,42 @@
     "min_area": {
       "label": "最小人脸区域",
       "description": "需要尝试进行人脸识别的人脸检测框最小大小（像素）。"
+    }
+  },
+  "frame_privacy": {
+    "label": "画面隐私",
+    "description": "该摄像头输出面的隐私变换。此处的显式设置优先于全局默认，此处的显式关闭会为该摄像头关闭变换。除非打开扩展开关，否则检测输入与录像保持不变。",
+    "enabled": {
+      "label": "启用",
+      "description": "对该摄像头的输出面施加隐私变换。除非打开扩展开关，否则检测输入与录像保持不变。"
+    },
+    "kind": {
+      "label": "变换种类",
+      "description": "已注册的变换种类，例如 blur、pixelize 或 silhouette。"
+    },
+    "params": {
+      "label": "变换参数",
+      "description": "由所选变换种类声明的参数。未声明的参数或超出范围的值会被拒绝。"
+    },
+    "surfaces": {
+      "label": "输出面",
+      "description": "变换所作用的输出面。映射会精确列出范围内的输出面，未列出的输出面则保持现状。未设置映射时，所有输出面都在范围内。"
+    },
+    "extend_to_recording": {
+      "label": "扩展到录像",
+      "description": "同时变换新产生的录像媒体。已存在的录像不会被改写。"
+    },
+    "extend_to_detection": {
+      "label": "扩展到检测输入",
+      "description": "同时变换送入运动检测与目标检测的帧。这会改变检测器看到的画面。"
+    },
+    "max_fps": {
+      "label": "变换帧率上限",
+      "description": "该摄像头的最高变换帧率。连续的输出面会复用最近一次变换后的帧，而不是重新计算；单次按需获取的帧则始终会被变换。"
+    },
+    "regions": {
+      "label": "区域",
+      "description": "变换施加的位置：整帧，或当前帧检测结果给出的区域。"
     }
   },
   "ffmpeg": {
@@ -345,6 +397,90 @@
     "ttl": {
       "label": "通知有效期",
       "description": "设备无法连接时，推送服务会如何处理警报期间发送的通知。“立即”会马上投递，投递失败就放弃；“可靠”会在最长 30 秒内持续重试。警报结束时发送的通知始终会保留最多一小时。"
+    }
+  },
+  "notification_routes": {
+    "label": "通知路由",
+    "description": "接收该摄像头各类事件的通道。某个事件类型的规则列表会替换该摄像头的默认规则列表；空列表表示不选择任何通道。",
+    "reviews": {
+      "label": "核查",
+      "description": "接收此范围内核查通知的通道。",
+      "channel": {
+        "label": "通道",
+        "description": "在 notification_channels.channels 中定义的通道名称。"
+      },
+      "action": {
+        "label": "动作",
+        "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+      },
+      "target": {
+        "label": "目标",
+        "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+      }
+    },
+    "triggers": {
+      "label": "触发器",
+      "description": "接收此范围内语义搜索触发器通知的通道。",
+      "channel": {
+        "label": "通道",
+        "description": "在 notification_channels.channels 中定义的通道名称。"
+      },
+      "action": {
+        "label": "动作",
+        "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+      },
+      "target": {
+        "label": "目标",
+        "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+      }
+    },
+    "watchlist_hit": {
+      "label": "追踪目标命中",
+      "description": "接收此范围内追踪目标匹配通知的通道。",
+      "channel": {
+        "label": "通道",
+        "description": "在 notification_channels.channels 中定义的通道名称。"
+      },
+      "action": {
+        "label": "动作",
+        "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+      },
+      "target": {
+        "label": "目标",
+        "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+      }
+    },
+    "camera_monitoring": {
+      "label": "摄像头监控",
+      "description": "接收此范围内摄像头监控通知的通道。",
+      "channel": {
+        "label": "通道",
+        "description": "在 notification_channels.channels 中定义的通道名称。"
+      },
+      "action": {
+        "label": "动作",
+        "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+      },
+      "target": {
+        "label": "目标",
+        "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+      }
+    },
+    "notification_test": {
+      "label": "测试通知",
+      "description": "接收测试通知的通道。",
+      "channel": {
+        "label": "通道",
+        "description": "在 notification_channels.channels 中定义的通道名称。"
+      },
+      "action": {
+        "label": "动作",
+        "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+      },
+      "target": {
+        "label": "目标",
+        "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+      }
     }
   },
   "live": {

@@ -6,12 +6,33 @@
  * determine one of them.
  */
 
-import type { DetectorRuntimeState } from "./stats";
+import type { DetectorRuntimeState, ModelOptimization } from "./stats";
 
 export type DetectionModelFormat = string;
 
 export type DetectionModelSource =
-  "upload" | "url" | "config" | "imported" | "plus";
+  "upload" | "url" | "config" | "imported" | "plus" | "trained";
+
+/** Where an asset came from: imported through the model manager or trained here. */
+export type DetectionModelOrigin = "imported" | "trained";
+
+/**
+ * The training provenance of an asset that was trained in this deployment.
+ * A field the backend could not read is null, which the catalog shows as the
+ * explicit unknown state.
+ */
+export type DetectionModelTrainingInfo = {
+  job_id?: string | null;
+  base_model?: string | null;
+  base_model_id?: string | null;
+  dataset_id?: string | null;
+  dataset_version?: string | null;
+  version_id?: string | null;
+  artifact_digest?: string | null;
+  evaluation_report_id?: string | null;
+  published_at?: string | null;
+  published_by?: string | null;
+};
 
 export type DetectionModelAsset = {
   model_id: string;
@@ -49,6 +70,15 @@ export type DetectionModelAsset = {
   referenced_by?: string[];
   /** Older backend spelling of `referenced_by`. */
   referenced_by_cameras?: string[];
+  /**
+   * Hardware optimization status of the asset. Absent means no detector has
+   * reported a status, which is shown as the explicit unknown state.
+   */
+  optimization?: ModelOptimization;
+  /** Whether the asset was imported or trained in this deployment. */
+  origin?: DetectionModelOrigin;
+  /** Training provenance, present only on assets that were trained here. */
+  training?: DetectionModelTrainingInfo;
 };
 
 export type DetectionModelMetadata = {

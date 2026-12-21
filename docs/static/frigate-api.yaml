@@ -1470,7 +1470,7 @@ paths:
       description: |-
         **Access:** Admin role required.
 
-        Return the installed chat agent skills and the directories that could not be loaded. Skill file bodies and configuration roots are never returned.
+        Return the installed chat agent skills with their registry information, their latest deployment status and their declared parameters, and the directories that could not be loaded. Skill file bodies, scripts and configuration roots are never returned.
       operationId: get_chat_skills_chat_skills_get
       responses:
         '200':
@@ -1481,6 +1481,44 @@ paths:
                 type: object
                 additionalProperties: true
                 title: Response Get Chat Skills Chat Skills Get
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /chat/skills/{name}/parameters:
+    patch:
+      tags:
+        - Chat
+      summary: Save the parameter values of a chat agent skill
+      description: |-
+        **Access:** Admin role required.
+
+        Validate the submitted values against the parameters the skill declares and save them in the parameter store of the user skills root. A value that does not match its declaration is refused with a readable reason and nothing is written. Values are merged over the saved ones, and a null removes a saved value. The response never contains a value.
+      operationId: set_chat_skill_parameters_chat_skills__name__parameters_patch
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillParametersBody'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
       security:
         - frigateAdminAuth: []
       x-required-role: admin
@@ -4235,8 +4273,10 @@ paths:
         **Access:** Any authenticated user.
 
         Returns the detection models imported through the model manager.
-            Each entry includes its recorded metadata, absolute paths, and whether the
-            current configuration or a camera references it.
+            Each entry includes its recorded metadata, absolute paths, whether the
+            current configuration or a camera references it, and the hardware
+            optimization status its detectors reported. The optimization status is the
+            explicit unknown state until a detector reports one.
       operationId: get_models_models_get
       responses:
         '200':
@@ -4381,6 +4421,120 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+  /models/{scene}/artifacts:
+    post:
+      tags:
+        - Models
+      summary: Register an optimized artifact for a detection model
+      description: |-
+        **Access:** Admin role required.
+
+        Validates an optimized artifact with the same rules a model
+            import goes through, proves it equivalent to the original model, and
+            publishes it in the model cache so the next load of the scene reuses it.
+            The artifact path must be inside the model cache directory and must not be
+            an imported original model. Only formats the import validation can read are
+            accepted, and an artifact that fails validation is never published.
+      operationId: register_model_artifact_models__scene__artifacts_post
+      parameters:
+        - name: scene
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Scene
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetectionModelArtifactBody'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /models/{model_id}/artifacts:
+    delete:
+      tags:
+        - Models
+      summary: Delete the optimized artifacts of an imported detection model
+      description: |-
+        **Access:** Admin role required.
+
+        Deletes every optimized artifact that was built from an
+            imported model. A model that a configured scene or a camera still uses
+            cannot have its artifacts deleted, and myVision+ models and ids outside the
+            imported model cache are refused.
+      operationId: delete_model_artifacts_models__model_id__artifacts_delete
+      parameters:
+        - name: model_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Model Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /models/{scene}/optimize:
+    post:
+      tags:
+        - Models
+      summary: Generate an optimized artifact for a detection model
+      description: |-
+        **Access:** Admin role required.
+
+        Exports and verifies an optimized artifact for the backend
+            hardware adaptation selects for the scene. The export runs in the API
+            process: it never submits an inference request to a detection queue, never
+            changes a model's persisted state, and is refused while the model is
+            stopped or stopping.
+      operationId: optimize_detection_model_models__scene__optimize_post
+      parameters:
+        - name: scene
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Scene
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /models/{scene}/start:
     post:
       tags:
@@ -4434,6 +4588,48 @@ paths:
           schema:
             type: string
             title: Scene
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /models/training-artifacts/{job_id}/publish:
+    post:
+      tags:
+        - Models
+      summary: Publish the artifact of a detection training job
+      description: |-
+        **Access:** Admin role required.
+
+        Publishes the exported artifact of a finished training job as a
+            model asset after the same validation an uploaded model goes through. The
+            request must reference an evaluation report whose artifact digest matches
+            the artifact. Publishing never replaces a running model.
+      operationId: 
+        publish_trained_model_models_training_artifacts__job_id__publish_post
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Job Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetectionModelPublishBody'
       responses:
         '200':
           description: Successful Response
@@ -4874,6 +5070,319 @@ paths:
           content:
             application/json:
               schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /brand_cameras/providers:
+    get:
+      tags:
+        - Brand Camera
+      summary: Get Brand Providers
+      description: |-
+        **Access:** Admin role required.
+
+        List every registered provider with its capabilities and constraints.
+      operationId: get_brand_providers_brand_cameras_providers_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandProvidersResponse'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /brand_cameras/accounts:
+    get:
+      tags:
+        - Brand Camera
+      summary: Get Brand Accounts
+      description: |-
+        **Access:** Admin role required.
+
+        List the configured accounts with masked credentials.
+      operationId: get_brand_accounts_brand_cameras_accounts_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandAccountsResponse'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /brand_cameras/accounts/{account_id}:
+    put:
+      tags:
+        - Brand Camera
+      summary: Save Brand Account Endpoint
+      description: |-
+        **Access:** Admin role required.
+
+        Save one account and re-resolve the cameras bound to it.
+      operationId: 
+        save_brand_account_endpoint_brand_cameras_accounts__account_id__put
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Account Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrandAccountSaveBody'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandAccountSaveResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /brand_cameras/accounts/{account_id}/discover:
+    post:
+      tags:
+        - Brand Camera
+      summary: Discover Brand Account
+      description: |-
+        **Access:** Admin role required.
+
+        Discover the cameras of one account.
+      operationId: 
+        discover_brand_account_brand_cameras_accounts__account_id__discover_post
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Account Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandDiscoveryResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /brand_cameras/cameras:
+    get:
+      tags:
+        - Brand Camera
+      summary: Get Brand Cameras
+      description: |-
+        **Access:** Admin role required.
+
+        List every camera bound to a provider account.
+      operationId: get_brand_cameras_brand_cameras_cameras_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandCamerasResponse'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    post:
+      tags:
+        - Brand Camera
+      summary: Create Brand Camera Endpoint
+      description: |-
+        **Access:** Admin role required.
+
+        Create one brand camera from a discovered device.
+      operationId: create_brand_camera_endpoint_brand_cameras_cameras_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrandCameraCreateBody'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandCameraCreateResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /brand_cameras/cameras/{camera}:
+    delete:
+      tags:
+        - Brand Camera
+      summary: Delete Brand Camera Endpoint
+      description: |-
+        **Access:** Admin role required.
+
+        Remove one brand camera, its go2rtc stream and its binding.
+      operationId: 
+        delete_brand_camera_endpoint_brand_cameras_cameras__camera__delete
+      parameters:
+        - name: camera
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Camera
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandCameraDeleteResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /brand_cameras/cameras/{camera}/refresh:
+    post:
+      tags:
+        - Brand Camera
+      summary: Refresh Brand Camera Endpoint
+      description: |-
+        **Access:** Admin role required.
+
+        Re-resolve the stream source of one brand camera.
+      operationId: 
+        refresh_brand_camera_endpoint_brand_cameras_cameras__camera__refresh_post
+      parameters:
+        - name: camera
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Camera
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandCameraRefreshResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /brand_cameras/cameras/{camera}/clips:
+    post:
+      tags:
+        - Brand Camera
+      summary: Fetch Brand Camera Clip
+      description: |-
+        **Access:** Admin role required.
+
+        Pull one event clip of a brand camera and register it as an export.
+      operationId: 
+        fetch_brand_camera_clip_brand_cameras_cameras__camera__clips_post
+      parameters:
+        - name: camera
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Camera
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrandEventClipBody'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandEventClipResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /brand_cameras/cameras/{camera}/binding:
+    put:
+      tags:
+        - Brand Camera
+      summary: Change Brand Camera Binding
+      description: |-
+        **Access:** Admin role required.
+
+        Point one brand camera at another account or device.
+      operationId: 
+        change_brand_camera_binding_brand_cameras_cameras__camera__binding_put
+      parameters:
+        - name: camera
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Camera
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrandCameraCreateBody'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandCameraRefreshResponse'
         '422':
           description: Validation Error
           content:
@@ -7247,7 +7756,7 @@ paths:
       description: |-
         **Access:** Admin role required.
 
-        Update the network source for one camera.
+        Update the upstream source, or the brand binding, for one camera.
       operationId: update_camera_connection_cameras__camera__connection_put
       parameters:
         - name: camera
@@ -10237,12 +10746,591 @@ components:
       required:
         - file
       title: Body_upload_chat_attachment
-    CameraConnectionUpdateBody:
+    BrandAccountResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Account identifier
+        provider:
+          type: string
+          title: Provider
+          description: Registered provider this account belongs to
+        credentials:
+          additionalProperties:
+            type: string
+          type: object
+          title: Credentials
+          description: Declared credential fields. A saved value is the 
+            redaction sentinel.
+        cameras:
+          items:
+            type: string
+          type: array
+          title: Cameras
+          description: Cameras bound to this account
+      type: object
+      required:
+        - id
+        - provider
+        - credentials
+        - cameras
+      title: BrandAccountResponse
+      description: One configured account with masked credentials.
+    BrandAccountSaveBody:
+      properties:
+        provider:
+          type: string
+          title: Provider
+          description: Registered brand provider this account belongs to
+        credentials:
+          additionalProperties: true
+          type: object
+          title: Credentials
+          description: Credential field values the provider declares
+      type: object
+      required:
+        - provider
+      title: BrandAccountSaveBody
+      description: |-
+        Save one brand account.
+
+        Attributes:
+            provider: Identifier of the registered provider.
+            credentials: Declared credential field values. A field that still holds
+                the redaction sentinel keeps its saved value, and an empty value
+                clears the field.
+    BrandAccountSaveResponse:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          description: Whether the account was saved
+        account:
+          $ref: '#/components/schemas/BrandAccountResponse'
+          description: The saved account
+        refreshed_cameras:
+          items:
+            type: string
+          type: array
+          title: Refreshed Cameras
+          description: Cameras whose stream was re-resolved
+        failed_cameras:
+          items:
+            $ref: '#/components/schemas/BrandFailedCameraResponse'
+          type: array
+          title: Failed Cameras
+          description: Cameras whose stream could not be re-resolved
+      type: object
+      required:
+        - success
+        - account
+      title: BrandAccountSaveResponse
+      description: Result of saving one account.
+    BrandAccountsResponse:
+      properties:
+        accounts:
+          items:
+            $ref: '#/components/schemas/BrandAccountResponse'
+          type: array
+          title: Accounts
+      type: object
+      required:
+        - accounts
+      title: BrandAccountsResponse
+      description: Every configured account.
+    BrandCameraCreateBody:
+      properties:
+        name:
+          type: string
+          title: Name
+          description: Name of the new camera and its go2rtc stream
+        account:
+          type: string
+          title: Account
+          description: Identifier of the configured brand account
+        device_id:
+          type: string
+          title: Device Id
+          description: Stable identifier of the device inside the account
+      type: object
+      required:
+        - name
+        - account
+        - device_id
+      title: BrandCameraCreateBody
+      description: Create one brand camera from a discovered device.
+    BrandCameraCreateResponse:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          description: Whether the camera was created
+        camera:
+          $ref: '#/components/schemas/BrandCameraResponse'
+          description: The created camera
+        restart_required:
+          type: boolean
+          title: Restart Required
+          description: Whether myVision must restart to start it
+        go2rtc_restarted:
+          type: boolean
+          title: Go2Rtc Restarted
+          description: Whether go2rtc was restarted
+      type: object
+      required:
+        - success
+        - camera
+        - restart_required
+        - go2rtc_restarted
+      title: BrandCameraCreateResponse
+      description: Result of creating one brand camera.
+    BrandCameraDeleteResponse:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          description: Whether the camera was deleted
+        camera:
+          type: string
+          title: Camera
+          description: Name of the deleted camera
+        go2rtc_restarted:
+          type: boolean
+          title: Go2Rtc Restarted
+          description: Whether go2rtc was restarted
+      type: object
+      required:
+        - success
+        - camera
+        - go2rtc_restarted
+      title: BrandCameraDeleteResponse
+      description: Result of deleting one brand camera.
+    BrandCameraRefreshResponse:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          description: Whether the camera was refreshed
+        camera:
+          $ref: '#/components/schemas/BrandCameraResponse'
+          description: The refreshed camera
+        go2rtc_restarted:
+          type: boolean
+          title: Go2Rtc Restarted
+          description: Whether go2rtc was restarted
+      type: object
+      required:
+        - success
+        - camera
+        - go2rtc_restarted
+      title: BrandCameraRefreshResponse
+      description: Result of refreshing one brand camera.
+    BrandCameraResponse:
+      properties:
+        camera:
+          type: string
+          title: Camera
+          description: Camera name
+        provider:
+          type: string
+          title: Provider
+          description: Registered provider identifier
+        account:
+          type: string
+          title: Account
+          description: Account identifier
+        device_id:
+          type: string
+          title: Device Id
+          description: Stable device identifier inside the account
+        device_name:
+          type: string
+          title: Device Name
+          description: Display name the provider reports
+        stream_name:
+          type: string
+          title: Stream Name
+          description: go2rtc stream this camera consumes
+        last_error:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Last Error
+          description: Readable last failure
+        last_error_code:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Last Error Code
+          description: Last failure category
+        last_error_at:
+          anyOf:
+            - type: number
+            - type: 'null'
+          title: Last Error At
+          description: Unix time of the last failure
+      type: object
+      required:
+        - camera
+        - provider
+        - account
+        - device_id
+        - device_name
+        - stream_name
+      title: BrandCameraResponse
+      description: One camera bound to a provider account and device.
+    BrandCamerasResponse:
+      properties:
+        cameras:
+          items:
+            $ref: '#/components/schemas/BrandCameraResponse'
+          type: array
+          title: Cameras
+      type: object
+      required:
+        - cameras
+      title: BrandCamerasResponse
+      description: Every camera bound to a provider account.
+    BrandConstraintsResponse:
+      properties:
+        supported_models:
+          items:
+            type: string
+          type: array
+          title: Supported Models
+          description: Supported device range
+        required_firmware:
+          type: string
+          title: Required Firmware
+          description: Required firmware condition
+        network_requirements:
+          items:
+            type: string
+          type: array
+          title: Network Requirements
+          description: Network conditions
+        capability_gaps:
+          items:
+            type: string
+          type: array
+          title: Capability Gaps
+          description: Capabilities the provider does not offer
+        known_limitations:
+          items:
+            type: string
+          type: array
+          title: Known Limitations
+          description: Known limitations
+        stream_source_ttl_seconds:
+          anyOf:
+            - type: integer
+            - type: 'null'
+          title: Stream Source Ttl Seconds
+          description: Lifetime of a resolved stream source, when it is short 
+            lived
+      type: object
+      required:
+        - supported_models
+        - required_firmware
+        - network_requirements
+        - capability_gaps
+        - known_limitations
+      title: BrandConstraintsResponse
+      description: What an administrator has to know before connecting a camera.
+    BrandCredentialFieldResponse:
+      properties:
+        name:
+          type: string
+          title: Name
+          description: Field name inside an account
+        title:
+          type: string
+          title: Title
+          description: Human readable field title
+        kind:
+          type: string
+          title: Kind
+          description: Value kind, such as username, password, token or host
+        required:
+          type: boolean
+          title: Required
+          description: Whether the provider requires the field
+        secret:
+          type: boolean
+          title: Secret
+          description: Every declared field is treated as a credential
+        description:
+          type: string
+          title: Description
+          description: What the field holds
+      type: object
+      required:
+        - name
+        - title
+        - kind
+        - required
+        - secret
+        - description
+      title: BrandCredentialFieldResponse
+      description: One credential field a provider declares.
+    BrandDeviceResponse:
+      properties:
+        device_id:
+          type: string
+          title: Device Id
+          description: Stable identifier inside the account
+        name:
+          type: string
+          title: Name
+          description: Display name the provider reports
+        online:
+          type: boolean
+          title: Online
+          description: Whether the device reports itself online
+        available:
+          type: boolean
+          title: Available
+          description: Whether the device can be connected now
+        bound_camera:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Bound Camera
+          description: Camera already bound to this device
+        constraint_message:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Constraint Message
+          description: Readable reason when a constraint is not met
+      type: object
+      required:
+        - device_id
+        - name
+        - online
+        - available
+      title: BrandDeviceResponse
+      description: One device a provider found for an account.
+    BrandDiscoveryResponse:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          description: Whether discovery succeeded
+        provider:
+          type: string
+          title: Provider
+          description: Provider the account belongs to
+        scope:
+          type: string
+          title: Scope
+          description: Scope discovery used
+        devices:
+          items:
+            $ref: '#/components/schemas/BrandDeviceResponse'
+          type: array
+          title: Devices
+          description: Discovered devices
+      type: object
+      required:
+        - success
+        - provider
+        - scope
+        - devices
+      title: BrandDiscoveryResponse
+      description: Result of one discovery run.
+    BrandEventClipBody:
+      properties:
+        clip_id:
+          type: string
+          title: Clip Id
+          description: Identifier of the clip inside the account
+        name:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Name
+          description: Display name of the export. The provider name is used 
+            when it is not given.
+      type: object
+      required:
+        - clip_id
+      title: BrandEventClipBody
+      description: Pull one event clip of a brand camera.
+    BrandEventClipResponse:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          description: Whether the clip was stored
+        export:
+          $ref: '#/components/schemas/BrandExportResponse'
+          description: The registered export
+      type: object
+      required:
+        - success
+        - export
+      title: BrandEventClipResponse
+      description: Result of pulling one event clip.
+    BrandExportResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Export identifier
+        camera:
+          type: string
+          title: Camera
+          description: Camera the clip belongs to
+        name:
+          type: string
+          title: Name
+          description: Export name
+        video_path:
+          type: string
+          title: Video Path
+          description: Path of the exported video
+        thumb_path:
+          type: string
+          title: Thumb Path
+          description: Path of the export thumbnail, empty when none exists
+        date:
+          type: number
+          title: Date
+          description: Unix time the clip starts at
+      type: object
+      required:
+        - id
+        - camera
+        - name
+        - video_path
+        - thumb_path
+        - date
+      title: BrandExportResponse
+      description: One registered event clip export.
+    BrandFailedCameraResponse:
+      properties:
+        camera:
+          type: string
+          title: Camera
+          description: Camera name
+        code:
+          type: string
+          title: Code
+          description: Failure category
+        message:
+          type: string
+          title: Message
+          description: Readable reason without credentials
+      type: object
+      required:
+        - camera
+        - code
+        - message
+      title: BrandFailedCameraResponse
+      description: One camera that could not be refreshed after an account 
+        change.
+    BrandInterfaceResponse:
       properties:
         source:
           type: string
+          title: Source
+          description: Kind of interface the adapter uses
+        documentation:
+          type: string
+          title: Documentation
+          description: What the interface is
+        endpoints:
+          items:
+            type: string
+          type: array
+          title: Endpoints
+          description: Endpoints and paths the adapter calls
+        min_version:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Min Version
+          description: Minimum firmware or API version, when one is known
+      type: object
+      required:
+        - source
+        - documentation
+        - endpoints
+      title: BrandInterfaceResponse
+      description: The documented interface an adapter is allowed to call.
+    BrandProviderResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Provider identifier
+        display_name:
+          type: string
+          title: Display Name
+          description: Human readable provider name
+        capabilities:
+          items:
+            type: string
+          type: array
+          title: Capabilities
+          description: Capabilities the provider declares
+        discovery_scope:
+          type: string
+          title: Discovery Scope
+          description: Where discovery looks for cameras
+        credential_fields:
+          items:
+            $ref: '#/components/schemas/BrandCredentialFieldResponse'
+          type: array
+          title: Credential Fields
+          description: Credential fields an account of this provider declares
+        interface:
+          $ref: '#/components/schemas/BrandInterfaceResponse'
+          description: Documented interface used
+        constraints:
+          $ref: '#/components/schemas/BrandConstraintsResponse'
+          description: Declared constraints
+        unsupported_capabilities:
+          additionalProperties:
+            type: string
+          type: object
+          title: Unsupported Capabilities
+          description: Capability identifier mapped to the readable reason it is
+            not offered
+      type: object
+      required:
+        - id
+        - display_name
+        - capabilities
+        - discovery_scope
+        - credential_fields
+        - interface
+        - constraints
+      title: BrandProviderResponse
+      description: One registered provider and everything declared about it.
+    BrandProvidersResponse:
+      properties:
+        providers:
+          items:
+            $ref: '#/components/schemas/BrandProviderResponse'
+          type: array
+          title: Providers
+      type: object
+      required:
+        - providers
+      title: BrandProvidersResponse
+      description: Every registered provider.
+    CameraConnectionUpdateBody:
+      properties:
+        source:
+          anyOf:
+            - type: string
+            - type: 'null'
           title: Source address
-          description: New upstream source. Credentials may be left masked.
+          description: New upstream source. Credentials may be left masked. A 
+            brand camera has no editable source address and omits this field.
         input_index:
           anyOf:
             - type: integer
@@ -10259,9 +11347,19 @@ components:
           title: Clear credentials
           description: Require the new source to contain no credentials.
           default: false
+        account:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Brand account
+          description: Brand account to bind, for a brand camera.
+        device_id:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Brand device
+          description: Device of the brand account to bind, for a brand camera.
       type: object
-      required:
-        - source
       title: CameraConnectionUpdateBody
       description: Update the upstream source for one camera connection.
     CameraSetBody:
@@ -10680,6 +11778,53 @@ components:
       title: DetectionHardware
       description: A kind of detection hardware, and every unit of it that was 
         found.
+    DetectionModelArtifactBody:
+      properties:
+        backend:
+          type: string
+          maxLength: 64
+          title: Backend
+          description: Backend the artifact targets, such as 'openvino:GPU' or 
+            'rknn'.
+        path:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Path
+          description: Absolute path of an artifact file inside the model cache 
+            directory.
+        url:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Url
+          description: HTTPS URL to download the artifact from.
+        filename:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Filename
+          description: Artifact filename. Derived from the URL if omitted.
+        companion_path:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Companion Path
+          description: Path of the .bin companion of an OpenVINO IR artifact.
+        companion_url:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Companion Url
+          description: HTTPS URL of the .bin companion of an OpenVINO IR 
+            artifact.
+      additionalProperties: false
+      type: object
+      required:
+        - backend
+      title: DetectionModelArtifactBody
+      description: Register an optimized artifact for a configured detection 
+        model.
     DetectionModelMetadata:
       properties:
         model_type:
@@ -10732,6 +11877,21 @@ components:
         Optional metadata supplied while importing a detection model.
 
         Anything the caller leaves out is inferred from the model file itself.
+    DetectionModelPublishBody:
+      properties:
+        report_id:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Report Id
+          description: Identifier of the evaluation report that accepts the 
+            artifact. An evaluation of this artifact is required before it can 
+            be published.
+      additionalProperties: false
+      type: object
+      title: DetectionModelPublishBody
+      description: Publish the exported artifact of a training job as a model 
+        asset.
     DetectionModelUrlImportBody:
       properties:
         url:
@@ -12501,6 +13661,17 @@ components:
         - alert
         - detection
       title: SeverityEnum
+    SkillParametersBody:
+      properties:
+        values:
+          additionalProperties: true
+          type: object
+          title: Values
+          description: The values to save, keyed by parameter name. A value of 
+            null removes the saved value of that parameter.
+      type: object
+      title: SkillParametersBody
+      description: The parameter values an admin saves for one skill.
     StartExportResponse:
       properties:
         success:

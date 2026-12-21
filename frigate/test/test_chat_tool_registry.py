@@ -6,6 +6,7 @@ import unittest
 from types import SimpleNamespace
 
 from frigate.api.chat import _execute_tool_internal, get_tools
+from frigate.genai.skill_deployment import DEPLOYMENT_TOOL_NAME
 from frigate.genai.tool_registry import (
     build_tool_specs,
     get_tool_definitions,
@@ -87,13 +88,38 @@ class TestToolRegistry(unittest.TestCase):
             {spec.name for spec in build_tool_specs()},
             EXPECTED_TOOL_NAMES,
         )
-        self.assertEqual(get_tool_implementation_names(), EXPECTED_TOOL_NAMES)
+        # The deployment tool is only in the registry while deployment is
+        # enabled, so its implementation is registered without being part of
+        # the default specs.
+        implemented = EXPECTED_TOOL_NAMES | {DEPLOYMENT_TOOL_NAME}
+        self.assertEqual(get_tool_implementation_names(), implemented)
 
-        for name in EXPECTED_TOOL_NAMES:
+        for name in implemented:
             self.assertIsNotNone(
                 get_tool_implementation(name),
                 f"missing implementation for {name}",
             )
+
+    def test_deployment_tool_is_a_write_tool_only_when_enabled(self) -> None:
+        self.assertNotIn(
+            DEPLOYMENT_TOOL_NAME, {spec.name for spec in build_tool_specs()}
+        )
+
+        specs = build_tool_specs(skill_deployment_enabled=True)
+        names = {spec.name for spec in specs}
+
+        self.assertEqual(names, EXPECTED_TOOL_NAMES | {DEPLOYMENT_TOOL_NAME})
+
+        spec = next(spec for spec in specs if spec.name == DEPLOYMENT_TOOL_NAME)
+        self.assertTrue(spec.is_write)
+        self.assertEqual(
+            {spec.name for spec in specs if spec.is_write},
+            EXPECTED_WRITE_TOOLS | {DEPLOYMENT_TOOL_NAME},
+        )
+        self.assertEqual(
+            spec.definition["function"]["parameters"]["required"],
+            ["name"],
+        )
 
     def test_write_tools_come_from_specs(self) -> None:
         self.assertEqual(

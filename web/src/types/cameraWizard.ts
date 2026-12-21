@@ -105,7 +105,7 @@ export type CandidateTestMap = Record<
 >;
 
 export type CameraSourceType =
-  "network" | "local_video" | "phone" | "local_device";
+  "network" | "local_video" | "phone" | "local_device" | "brand";
 
 export type LocalCameraMode = "device" | "browser";
 
@@ -177,6 +177,129 @@ export type LocalCameraTokenResponse = {
 export type LocalCameraListResponse = {
   cameras: LocalCameraStatus[];
 };
+
+// Brand cloud account cameras (see the /api/brand_cameras endpoints)
+
+/**
+ * Sentinel the API returns instead of a saved credential. A field that still
+ * holds it was not modified, so sending it back keeps the saved value. It must
+ * never be rendered as a value.
+ */
+export const BRAND_SAVED_CREDENTIAL = "__FRIGATE_SAVED_CREDENTIAL__";
+
+export type BrandCapability = "discovery" | "live_stream" | "event_clips";
+
+export type BrandDiscoveryScope = "account" | "lan";
+
+export type BrandCredentialKind =
+  "username" | "password" | "token" | "host" | "region";
+
+export type BrandCredentialField = {
+  name: string;
+  title: string;
+  kind: BrandCredentialKind;
+  required: boolean;
+  secret?: boolean;
+  description?: string;
+};
+
+export type BrandProviderInterface = {
+  source: string;
+  documentation: string;
+  endpoints: string[];
+  min_version: string | null;
+};
+
+export type BrandProviderConstraints = {
+  supported_models: string[];
+  required_firmware: string;
+  network_requirements: string[];
+  capability_gaps: string[];
+  known_limitations: string[];
+  stream_source_ttl_seconds: number | null;
+};
+
+export type BrandProvider = {
+  id: string;
+  display_name: string;
+  capabilities: BrandCapability[];
+  discovery_scope: BrandDiscoveryScope;
+  credential_fields: BrandCredentialField[];
+  interface: BrandProviderInterface;
+  constraints: BrandProviderConstraints;
+  unsupported_capabilities?: Partial<Record<BrandCapability, string>>;
+};
+
+export type BrandProvidersResponse = {
+  providers: BrandProvider[];
+};
+
+export type BrandAccount = {
+  id: string;
+  provider: string;
+  /** Saved fields hold the sentinel, empty fields are omitted. */
+  credentials: Record<string, string>;
+  cameras: string[];
+};
+
+export type BrandAccountsResponse = {
+  accounts: BrandAccount[];
+};
+
+export type BrandAccountUpdateRequest = {
+  provider: string;
+  credentials: Record<string, string>;
+};
+
+export type BrandAccountUpdateResponse = {
+  success: boolean;
+  account: BrandAccount;
+  refreshed_cameras: string[];
+  failed_cameras: { camera: string; code: string; message: string }[];
+};
+
+export type BrandDiscoveredDevice = {
+  device_id: string;
+  name: string;
+  online: boolean;
+  available: boolean;
+  bound_camera: string | null;
+  constraint_message: string | null;
+};
+
+export type BrandDiscoveryResponse = {
+  success: boolean;
+  provider: string;
+  scope: BrandDiscoveryScope;
+  devices: BrandDiscoveredDevice[];
+};
+
+export type BrandCameraState = {
+  camera: string;
+  provider: string;
+  account: string;
+  device_id: string;
+  device_name: string;
+  stream_name: string;
+  last_error: string | null;
+  last_error_code: string | null;
+  last_error_at: number | null;
+};
+
+export type BrandCameraCreateRequest = {
+  name: string;
+  account: string;
+  device_id: string;
+};
+
+export type BrandCameraCreateResponse = {
+  success: boolean;
+  camera: BrandCameraState;
+  restart_required: boolean;
+  go2rtc_restarted: boolean;
+};
+
+export type BrandAccountMode = "new" | "existing";
 
 export type LocalVideoSourceType = "file" | "directory";
 
@@ -294,6 +417,13 @@ export type WizardFormData = {
     user?: string;
     password?: string;
   };
+  // brand cloud account camera
+  brandProviderId?: string;
+  brandAccountMode?: BrandAccountMode;
+  brandAccountId?: string;
+  brandCredentials?: Record<string, string>;
+  brandDevices?: BrandDiscoveredDevice[];
+  brandDeviceId?: string;
 };
 
 // API Response Types

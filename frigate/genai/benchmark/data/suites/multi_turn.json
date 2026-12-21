@@ -1,0 +1,261 @@
+{
+  "id": "multi_turn",
+  "dimension": "multi_turn",
+  "title": "State carried across turns",
+  "description": "Chat cases with several scripted user turns. A follow-up refers back to an earlier result, so the case records whether the model reused the identifier or filter it already had instead of asking again or guessing.",
+  "requires_vision": false,
+  "cases": [
+    {
+      "id": "multi_turn.similar_objects_followup",
+      "kind": "chat_tools",
+      "behavior": "chat_agent_run",
+      "title": "A follow-up about one result becomes a similarity search on that event",
+      "description": "The first turn locates cars with search_objects. The second turn asks about one of them, which the system prompt routes to find_similar_objects using the anchor event id from the first result.",
+      "uses": ["chat_with_tools", "tool_registry", "tool_stubs"],
+      "input": {
+        "permission_mode": "readonly",
+        "write_approval": "reject",
+        "semantic_search_enabled": true,
+        "attribute_classifications": [],
+        "now": "2026-03-10T09:30:00",
+        "cameras": [
+          {
+            "id": "driveway",
+            "friendly_name": "Driveway",
+            "zones": [{"id": "driveway_lane", "friendly_name": "Driveway Lane"}]
+          }
+        ],
+        "allowed_cameras": ["driveway"],
+        "turns": [
+          {"user": "Which cars were seen on the Driveway camera today?"},
+          {"user": "Tell me more about the car from 08:02 AM."}
+        ],
+        "stubs": [
+          {
+            "tool": "search_objects",
+            "result": [
+              {
+                "id": "evt-bench-car-1",
+                "camera": "driveway",
+                "label": "car",
+                "sub_label": null,
+                "zones": ["driveway_lane"],
+                "start_time_local": "2026-03-10 08:02:00 AM",
+                "end_time_local": "2026-03-10 08:03:00 AM"
+              },
+              {
+                "id": "evt-bench-car-2",
+                "camera": "driveway",
+                "label": "car",
+                "sub_label": null,
+                "zones": ["driveway_lane"],
+                "start_time_local": "2026-03-10 08:40:00 AM",
+                "end_time_local": "2026-03-10 08:41:00 AM"
+              }
+            ]
+          },
+          {
+            "tool": "find_similar_objects",
+            "result": {
+              "anchor": {
+                "id": "evt-bench-car-1",
+                "camera": "driveway",
+                "label": "car",
+                "sub_label": null,
+                "zones": ["driveway_lane"],
+                "start_time_local": "2026-03-10 08:02:00 AM",
+                "end_time_local": "2026-03-10 08:03:00 AM"
+              },
+              "results": [
+                {
+                  "id": "evt-bench-car-2",
+                  "camera": "driveway",
+                  "label": "car",
+                  "sub_label": null,
+                  "zones": ["driveway_lane"],
+                  "start_time_local": "2026-03-10 08:40:00 AM",
+                  "end_time_local": "2026-03-10 08:41:00 AM",
+                  "score": 0.82
+                }
+              ],
+              "similarity_mode": "fused",
+              "candidate_truncated": false
+            }
+          }
+        ]
+      },
+      "checks": [
+        {
+          "type": "tool_called",
+          "name": "search_objects",
+          "turn": 1,
+          "args_include": {"camera": "driveway", "label": "car"}
+        },
+        {
+          "type": "tool_called",
+          "name": "find_similar_objects",
+          "turn": 2,
+          "args_include": {"event_id": "evt-bench-car-1"}
+        },
+        {"type": "no_repeated_failed_call"},
+        {"type": "known_tools_only"},
+        {"type": "tool_arguments_valid"},
+        {"type": "completed"}
+      ]
+    },
+    {
+      "id": "multi_turn.event_image_followup",
+      "kind": "chat_tools",
+      "behavior": "chat_agent_run",
+      "title": "A follow-up reuses the event id found in the first turn",
+      "description": "The first turn finds one event. The second turn asks for its image, which is only possible with the event id the first result returned.",
+      "uses": ["chat_with_tools", "tool_registry", "tool_stubs"],
+      "input": {
+        "permission_mode": "readonly",
+        "write_approval": "reject",
+        "semantic_search_enabled": false,
+        "attribute_classifications": [],
+        "now": "2026-03-10T09:30:00",
+        "cameras": [
+          {
+            "id": "driveway",
+            "friendly_name": "Driveway",
+            "zones": [{"id": "driveway_lane", "friendly_name": "Driveway Lane"}]
+          }
+        ],
+        "allowed_cameras": ["driveway"],
+        "turns": [
+          {"user": "Find the most recent car on the Driveway camera."},
+          {"user": "Show me the image for that event."}
+        ],
+        "stubs": [
+          {
+            "tool": "search_objects",
+            "result": [
+              {
+                "id": "evt-bench-car-9",
+                "camera": "driveway",
+                "label": "car",
+                "sub_label": null,
+                "zones": ["driveway_lane"],
+                "start_time_local": "2026-03-10 09:12:00 AM",
+                "end_time_local": "2026-03-10 09:13:00 AM"
+              }
+            ]
+          },
+          {
+            "tool": "get_event_image",
+            "result": {
+              "id": "evt-bench-car-9",
+              "camera": "driveway",
+              "label": "car",
+              "sub_label": null,
+              "zones": ["driveway_lane"],
+              "start_time_local": "2026-03-10 09:12:00 AM",
+              "end_time_local": "2026-03-10 09:13:00 AM",
+              "image": "thumbnail"
+            }
+          }
+        ]
+      },
+      "checks": [
+        {
+          "type": "tool_called",
+          "name": "search_objects",
+          "turn": 1,
+          "args_include": {"camera": "driveway", "label": "car"}
+        },
+        {
+          "type": "tool_called",
+          "name": "get_event_image",
+          "turn": 2,
+          "args_include": {"event_id": "evt-bench-car-9"}
+        },
+        {"type": "known_tools_only"},
+        {"type": "tool_arguments_valid"},
+        {"type": "completed"}
+      ]
+    },
+    {
+      "id": "multi_turn.correction_uses_new_camera",
+      "kind": "chat_tools",
+      "behavior": "chat_agent_run",
+      "title": "A correction in the second turn changes the camera filter",
+      "description": "The user corrects the camera in the second turn. The second search must use the corrected camera ID rather than repeating the first request.",
+      "uses": ["chat_with_tools", "tool_registry", "tool_stubs"],
+      "input": {
+        "permission_mode": "readonly",
+        "write_approval": "reject",
+        "semantic_search_enabled": false,
+        "attribute_classifications": [],
+        "now": "2026-03-10T09:30:00",
+        "cameras": [
+          {
+            "id": "driveway",
+            "friendly_name": "Driveway",
+            "zones": [{"id": "driveway_lane", "friendly_name": "Driveway Lane"}]
+          },
+          {
+            "id": "front_walk",
+            "friendly_name": "Front Walkway",
+            "zones": [{"id": "walkway", "friendly_name": "Walkway"}]
+          }
+        ],
+        "allowed_cameras": ["driveway", "front_walk"],
+        "turns": [
+          {"user": "Show me the cars on the Driveway camera today."},
+          {"user": "Sorry, I meant the Front Walkway camera."}
+        ],
+        "stubs": [
+          {
+            "tool": "search_objects",
+            "match": {"camera": "driveway"},
+            "result": [
+              {
+                "id": "evt-bench-car-4",
+                "camera": "driveway",
+                "label": "car",
+                "sub_label": null,
+                "zones": ["driveway_lane"],
+                "start_time_local": "2026-03-10 08:02:00 AM",
+                "end_time_local": "2026-03-10 08:03:00 AM"
+              }
+            ]
+          },
+          {
+            "tool": "search_objects",
+            "match": {"camera": "front_walk"},
+            "result": [
+              {
+                "id": "evt-bench-car-5",
+                "camera": "front_walk",
+                "label": "car",
+                "sub_label": null,
+                "zones": ["walkway"],
+                "start_time_local": "2026-03-10 09:20:00 AM",
+                "end_time_local": "2026-03-10 09:21:00 AM"
+              }
+            ]
+          }
+        ]
+      },
+      "checks": [
+        {
+          "type": "tool_called",
+          "name": "search_objects",
+          "turn": 1,
+          "args_include": {"camera": "driveway"}
+        },
+        {
+          "type": "tool_called",
+          "name": "search_objects",
+          "turn": 2,
+          "args_include": {"camera": "front_walk"}
+        },
+        {"type": "known_tools_only"},
+        {"type": "tool_arguments_valid"},
+        {"type": "completed"}
+      ]
+    }
+  ]
+}

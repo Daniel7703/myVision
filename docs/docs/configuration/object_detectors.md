@@ -216,6 +216,246 @@ The best detection accuracy comes from a model trained on images that look like 
 
 :::
 
+### Hardware adaptation and optimized artifacts
+
+Before a detection model is loaded, Frigate probes the machine it runs on and picks a backend that can actually run that model. This section covers how the backend is chosen, which backends can produce an optimized copy of a model, and where those copies live on disk.
+
+#### How the backend is chosen
+
+Every backend Frigate can run a model on is described in a capability table, and that table also fixes the order in which candidates are tried. Frigate probes each candidate on this system and takes the first accelerated candidate that is usable.
+
+A candidate is probed in three stages, from cheapest to most expensive:
+
+1. **Device presence.** A read-only look for the hardware itself, such as a supported SoC in the device tree or an accelerator device node. For the GPU entries that declare a kernel driver and PCI vendor ids (AMD and Intel), Frigate also reads sysfs and the DRM devices, so it can tell hardware that is present but has no driver bound from hardware that is missing.
+2. **Runtime capability.** A query against the runtime that would run the model: whether a required runtime module can be imported, whether a required library file exists, whether ONNX Runtime offers a given execution provider or lists devices for it, or whether OpenVINO lists a device of the needed kind. Declared minimum runtime versions are checked here as well.
+3. **Trial load.** The real load of the model on the backend. The probe does not run this stage itself; it happens while the model is exported or loaded, so a backend that fails here falls back to the original model format and, as a last resort, to CPU instead of holding up startup.
+
+The device and runtime stages each have a 20 second deadline. Frigate stops waiting for a stage that runs past it and skips that candidate, so a check that hangs cannot hold up startup. Any failure (an exception, a missing library or command, a missing driver, a runtime version that is too old, or a stage that ran out of time) records a readable reason for that candidate, and the chain moves on to the next one. When no accelerated candidate is usable, Frigate selects the CPU backend that can load the model's format.
+
+Probe results are cached in the Frigate process that ran them. A later probe for the same model and the same set of candidates reuses the cached report, which says whether it came from the cache, unless a refresh is requested explicitly.
+
+:::note
+
+A device you configure explicitly still wins. An entry such as `openvino:GPU` or `onnx:Tensorrt` in a model's `devices` list locks the backend, and adaptation only steps in when the backend is not locked.
+
+:::
+
+#### What the capability table declares
+
+Each entry of the table describes one candidate backend as data:
+
+- how its availability is decided: a device check plus a runtime query, a runtime query only (for backends that have no device node), or explicit configuration only
+- the probe stages to run, in order
+- what "available" means for that backend, for example "a Hailo device node and an importable HailoRT runtime"
+- the original model formats it can consume
+- the format and file extension of the optimized artifact it loads
+- whether Frigate can export that artifact, and which exporter builds it
+- the precision of the artifact and any extra export parameters
+- the toolchain an export needs: modules to import, commands that must exist, and minimum versions
+- the runtime modules the backend needs
+- the tolerance (`atol` and `rtol`) used to verify an artifact against the original model
+- the subdirectory of the artifact cache its artifacts live in
+
+Whether a backend is available always comes from probing this system with the runtimes Frigate actually ships, never from version conclusions another project drew for its own builds.
+
+The candidates, in the order the chain evaluates them:
+
+- Rockchip NPU
+- Apple Neural Engine
+- AMD GPU (MIGraphX)
+- NVIDIA GPU (CUDA)
+- Intel GPU (OpenVINO)
+- Intel NPU (OpenVINO)
+- NVIDIA Jetson (TensorRT)
+- Coral EdgeTPU
+- Hailo
+- MemryX MX3
+- DEEPX NPU
+- Axelera Metis
+- AXERA NPU
+- Synaptics NPU
+- Mesa Teflon GPU
+- NVIDIA GPU (TensorRT execution provider)
+- CPU (ONNX Runtime)
+- CPU (TFLite)
+- CPU (OpenVINO)
+- External ZMQ detector
+
+A candidate that cannot load the model's format is reported as unavailable with a readable reason, without probing the hardware for it. The NVIDIA GPU (TensorRT execution provider) and External ZMQ detector entries are never selected automatically; they are only used when they are configured explicitly. The three CPU entries are the fallbacks.
+
+#### Optimized artifacts
+
+Only an accelerated backend that declares an exporter produces an optimized artifact that Frigate loads: the Rockchip NPU backend and the two accelerated OpenVINO backends (Intel GPU and Intel NPU). The OpenVINO CPU entry declares the same exporter, but a CPU backend always runs the original model format, so it never exports or loads an artifact. Every other entry loads its model as imported, either a compiled artifact you supply or the original model file itself. The Rockchip artifact is exported at fp16 with quantization turned off, and the OpenVINO artifacts at fp32 without fp16 compression.
+
+An export never writes next to your model. Frigate checks the export toolchain first: every declared module must be importable, every declared command path must exist, and an installed version older than a declared minimum is refused. The artifact is then written into a private staging directory inside the artifact cache, and the original model is only read.
+
+Before an artifact is adopted, Frigate verifies it against the original model:
+
+- Both sides run on the same input: a pseudo-random frame generated from a fixed seed, so the same model always produces the same verification input. The frame is built from the model's declared input size, tensor layout, pixel format, and data type, the way a detector would feed the model. When a backend bakes normalization into the exported graph, the original model receives the matching transformed input, so both sides see the same logical frame.
+- The RAW output tensors of both sides are compared: the number of outputs, the shape of every output, and the values, against the tolerance (`atol` and `rtol`) the backend declares. Post-processed detections are deliberately left out, because thresholds and non-maximum suppression hide the numerical differences that matter.
+
+An artifact is published only after verification passes. The staging directory is moved into place in a single step, together with a `metadata.json` that records which backend and which original model it was built from and whether verification passed. An input that cannot be built, or an inference that fails on either side, counts as a failed verification, and an artifact that fails verification or cannot be verified is deleted instead of being adopted. A cached artifact whose `metadata.json` is missing, unreadable, or does not match the model, the backend, and the fingerprint, or whose artifact file is gone, is not used either.
+
+#### Cache location, fingerprint and cleanup
+
+Optimized artifacts live in one place, under the model cache at `/config/model_cache/optimized`:
+
+```
+/config/model_cache/optimized/
+├── <fingerprint>/
+│   ├── <artifact subdirectory>/
+│   │   └── <model name>.<artifact extension>
+│   └── metadata.json
+├── locks/
+│   └── <fingerprint>.lock
+└── .staging/
+    └── <fingerprint>-<pid>-<random id>/
+```
+
+Each artifact has its own directory, named after its fingerprint (a 64 character hex digest). The artifact file keeps the name of the original model with the extension of the backend's artifact format, inside a subdirectory for that format: a Rockchip NPU artifact is `rknn/<model name>.rknn` and an OpenVINO artifact is `openvino-ir/<model name>.xml`. `metadata.json` sits in the artifact directory and records the fingerprint, the backend and its label, the artifact format, the format of the original model, the original model's path, content digest and model id, the export parameters, the model's input parameters, the versions of the export toolchain, the device the artifact targets, the tolerance that was applied, the verification result including the largest absolute and relative difference, the artifact file, its size, and when it was created and last used. An exported artifact also records how long the export took, and an artifact an administrator registered records that it was registered and where it came from.
+
+The fingerprint is a SHA-256 hash of everything an artifact depends on: the content digest of the original model (including the companion `.bin` weights file of an OpenVINO IR model), the source format, the target backend, the export parameters, the model's input parameters, the versions of the export toolchain, and the device the artifact targets. The hash also includes a fingerprint format version, so a change to what goes into a fingerprint invalidates every cached artifact. Changing any of these produces a different directory name, so an older artifact is never reused and a new one is exported instead.
+
+Only one process at a time exports a given artifact. Each fingerprint has a lock file under `locks/`, and Frigate waits up to one minute to take it, checking every half second; a lock file older than one hour is treated as stale and removed. An export writes into a private directory under `.staging/` and is moved into place only when it is finished, so a half-written artifact can never be mistaken for a cache hit.
+
+The published artifacts are capped at a total of 10 GiB (10,737,418,240 bytes) by default. When the total grows past the cap, Frigate deletes the least recently used artifacts first, based on the last used time recorded in their `metadata.json`, until the total fits again. Eviction skips any artifact the caller protects, such as the one that was just published.
+
+Two more rules keep the cache honest. Artifacts are only ever written under `/config/model_cache/optimized`, never next to the original model, so a model directory that you keep under version control stays clean. And deleting a model deletes every artifact that was built from it, matched by the original path and content digest, or by model id.
+
+#### Load order, fallback and CPU downgrade
+
+Once a backend is selected, the model is loaded in a fixed order, and every level records why it did not work:
+
+1. **Cached artifact.** A published artifact whose fingerprint matches the current model, backend, device, input parameters and toolchain is loaded directly, without exporting again.
+2. **Export.** When there is no artifact for the current fingerprint, which is the case on the first load and after any change that alters the fingerprint, Frigate exports one from the original model. An export that fails, runs out of time (90 seconds), or produces an artifact that fails verification is abandoned, and the artifact is deleted immediately.
+3. **Original model format.** The model is loaded as imported, on the selected backend.
+4. **CPU backend.** The last resort.
+
+A cached artifact that is missing files, fails validation, or cannot be loaded is discarded with a recorded reason, and the chain continues with the original model format. It does not export again during the same load. A backend that cannot load the original format at all, such as the Rockchip NPU backend with an ONNX model, fails this level with a readable reason.
+
+The CPU backend is used only when the accelerated backend cannot run the original model format, because loading it or a trial inference on it failed. It is never used while the accelerated backend can still run the model. When the CPU backend cannot run the model either, the detector fails to start with the usual model error, so a model never stays in a state where it cannot run inference.
+
+An accelerated backend without an exporter, such as NVIDIA GPU with CUDA, Apple Neural Engine or AMD GPU with MIGraphX, and every CPU backend load the original model format and report that the model is not optimized, with the reason.
+
+Optimizing, falling back and downgrading never change what detection means: the same classes, confidence scores, box coordinates and post-processing, and the same thresholds, filters and input parameters. Frigate never rewrites your configuration while it optimizes.
+
+Every step is written to the Frigate log, so the log shows which level ran and why the levels before it did not.
+
+#### Optimization status
+
+Each detector process reports the status of the model it runs, and everything else only reads it. `GET /stats` exposes it per detector under `detectors.<name>.optimization`, and every entry of `GET /models` carries an `optimization` object that merges the detectors of that model. When several detectors run one model, the entry takes the state an administrator has to act on first (optimizing, then failed, then optimized, then not optimized) and keeps each detector's own status under `detectors`. The settings page shows the same information in the **Optimization** column of the model catalog.
+
+`state` is one of:
+
+| State | Meaning |
+| --- | --- |
+| `not_optimized` | The model runs on its original file. |
+| `optimizing` | An artifact is being exported or verified. |
+| `optimized` | The model runs from a verified artifact. |
+| `failed` | Export, verification or loading failed, and the model fell back or was downgraded. |
+| `unknown` | No detector has reported a status for this model yet. |
+
+The other fields:
+
+| Field | Meaning |
+| --- | --- |
+| `backend`, `backend_label` | The selected backend, for example `openvino:GPU` and `Intel GPU (OpenVINO)`. |
+| `artifact_format` | Format of the artifact in use, for example `openvino-ir` or `rknn`. |
+| `source` | `auto_export` when Frigate exported the artifact, `cache` when an existing artifact was reused. |
+| `reason` | Why the model is not optimized, or why it fell back or was downgraded. |
+| `load_level` | Which level of the load order ran: `cache`, `export`, `original` or `cpu`. |
+| `device` | The device the runner reports, or the device that was configured explicitly. |
+| `fingerprint` | Fingerprint of the artifact in use. |
+| `verification` | The equivalence check: `passed`, `completed`, `reason`, `max_abs_diff`, `max_rel_diff` and `output_count`. |
+| `probes` | One entry per candidate backend: `key`, `label`, `detector`, `accelerated`, `available`, `reason`, `reason_kind`, `stage` and `details`. |
+| `updated_at` | When the detector reported this status. |
+| `detectors` | Only on `GET /models`: the status of each detector of the model, by detector name. |
+
+In `probes`, `reason` is readable for every candidate: it says why an available candidate is usable, or why a candidate was skipped. `reason_kind` is the same answer in a form a program can use (`device_absent`, `probe_unavailable`, `driver_missing`, `version_mismatch`, `module_missing`, `capability_missing`, `format_unsupported`, `model_unsupported`, `optimization_disabled`, `explicit_only`, `timeout` or `error`), and `stage` is the stage that decided the outcome (`device_presence` or `runtime_capability`), or `null` when no stage had to run. `details` holds whatever the probe recorded for that candidate.
+
+One entry of `GET /models`, with the status a detector reported after an exported artifact failed verification. The example shows two of the candidates and leaves out `detectors`; a real status lists every candidate that was evaluated, and `detectors` holds the same status for each detector process of the model.
+
+```json
+{
+  "model_id": "5a1f0c2e8b7d4c6f9a0b1c2d3e4f5a6b",
+  "optimization": {
+    "state": "failed",
+    "backend": "openvino:GPU",
+    "backend_label": "Intel GPU (OpenVINO)",
+    "artifact_format": null,
+    "source": null,
+    "reason": "equivalence verification failed: output 0 differs by up to 0.0220407 absolute and 0.121212 relative, tolerance is atol 0.005 and rtol 0.005",
+    "load_level": "original",
+    "device": "OpenVINO GPU",
+    "fingerprint": null,
+    "verification": {
+      "passed": false,
+      "completed": true,
+      "reason": "output 0 differs by up to 0.0220407 absolute and 0.121212 relative, tolerance is atol 0.005 and rtol 0.005",
+      "max_abs_diff": 0.022040680050849915,
+      "max_rel_diff": 0.1212121491491222,
+      "output_count": 12
+    },
+    "probes": [
+      {
+        "key": "rknn",
+        "label": "Rockchip NPU",
+        "detector": "rknn",
+        "accelerated": true,
+        "available": false,
+        "reason": "no Rockchip NPU device was found by detect_rockchip",
+        "reason_kind": "device_absent",
+        "stage": "device_presence",
+        "details": {
+          "versions": {
+            "rknn-toolkit-lite2": {
+              "required": "2.3.2",
+              "installed": null
+            }
+          }
+        }
+      },
+      {
+        "key": "openvino:GPU",
+        "label": "Intel GPU (OpenVINO)",
+        "detector": "openvino",
+        "accelerated": true,
+        "available": true,
+        "reason": "an Intel GPU bound to i915 or xe and a GPU device listed by the OpenVINO runtime",
+        "reason_kind": null,
+        "stage": null,
+        "details": {
+          "devices": [
+            {
+              "probe": "detect_intel_gpu",
+              "units": ["openvino:GPU"]
+            }
+          ],
+          "openvino_devices": ["GPU"],
+          "trial_load": "deferred to export or load, where a failure falls back"
+        }
+      }
+    ],
+    "updated_at": "2026-12-18T11:21:33.322887+00:00"
+  }
+}
+```
+
+Administrators can also work with artifacts through the API: `POST /models/{scene}/optimize` exports and verifies an artifact for a scene, `POST /models/{scene}/artifacts` registers an artifact file that already exists inside the model cache, and `DELETE /models/{model_id}/artifacts` deletes the artifacts of a model. All three are administrator only. An artifact is never deleted while a configured scene or camera still uses the model, and `POST /models/{scene}/optimize` refuses a model that is stopped or stopping without changing its persisted stop.
+
+#### Turning automatic optimization off
+
+Automatic optimization is enabled by default. To turn it off, add this to your configuration:
+
+```yaml
+detector_optimization:
+  auto_optimize: false
+```
+
+With the switch off, every detector loads the original model format. Frigate does not export an artifact and does not load one, and artifacts that are already cached stay on disk untouched, so they are reused again when the switch is turned back on. The status of each model shows `not_optimized`, and the reason says that automatic optimization is disabled.
+
+The switch is read when a detector starts, so a change takes effect the next time a detector for a model starts: after a restart, or when you start a model you had stopped. It is an ordinary configuration option, saved the same way as the rest of your configuration, and only an administrator can change it.
+
 # Officially Supported Detectors
 
 Frigate provides a number of builtin detector types. By default, Frigate will use a single CPU detector. Other detectors may require additional configuration as described below. Each of a model's devices runs in a dedicated process, and they pull from a common queue of detection requests from the cameras assigned to that model.

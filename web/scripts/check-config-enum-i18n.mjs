@@ -31,6 +31,7 @@ const allowedFallbackLocales = new Set(allowlist.allowedFallbackLocales ?? []);
 const PREFIX_RULES = {
   "AudioTranscriptionConfig.device": "device",
   "AudioTranscriptionConfig.model_size": "modelSize",
+  "ChannelRouteRule.action": "notificationChannels.action",
   "FaceRecognitionConfig.model_size": "modelSize",
   "GenAIConfig.provider": "genaiProvider",
   "GenAIConfig.transcription_protocol": "transcriptionProtocol",
@@ -71,6 +72,7 @@ const DYNAMIC_PREFIXES = [
   "review.activityContext",
   "review.preferredLanguage",
   "detectionModels.scenes",
+  "detectionModels.governance.tiers",
 ];
 
 const errors = [];

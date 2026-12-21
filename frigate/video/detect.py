@@ -20,10 +20,13 @@ from frigate.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateSubscriber,
 )
+from frigate.config.frame_privacy import DETECTION_INPUT_SURFACE
 from frigate.const import (
     PROCESS_PRIORITY_HIGH,
     REQUEST_REGION_GRID,
 )
+from frigate.frame_privacy.adapters import SurfaceRequest, transform_yuv
+from frigate.frame_privacy.status import install_camera_channel
 from frigate.motion import MotionDetector
 from frigate.motion.improved_motion import ImprovedMotionDetector
 from frigate.object_detection.base import RemoteObjectDetector
@@ -51,6 +54,7 @@ from frigate.util.object import (
 )
 from frigate.util.process import FrigateProcess
 from frigate.util.time import get_tomorrow_at_time
+from frigate.video.backpressure import DetectionBackpressureGate
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +93,10 @@ class CameraTracker(FrigateProcess):
 
     def run(self) -> None:
         self.pre_run_setup(self.log_config)
+
+        # this process produces no output frame, but it reports what the
+        # detection input extension actually applied
+        install_camera_channel(self.config.name or "", self.camera_metrics)
 
         # OpenCV only sees small images here, and its default per-core thread
         # pool burns ~5x the CPU of running them inline
@@ -239,6 +247,19 @@ def process_frames(
     dropped_eps.start()
     dropped_fps = 0.0
 
+    # governance takes effect when the detection process starts, the same way
+    # a model assignment change does, so the gate is built once
+    gate = (
+        DetectionBackpressureGate(frame_queue)
+        if camera_config.detect.governance.enabled
+        else None
+    )
+    # a restarted detection process starts counting from zero again
+    camera_metrics.governance_dropped_frames.value = 0
+    governance_dropped = 0
+    governance_baseline = 0
+    model_was_paused = bool(model_paused.get(model_config.scene, False))
+
     startup_scan = True
     stationary_frame_counter = 0
     camera_enabled = True
@@ -320,15 +341,47 @@ def process_frames(
             next_region_update = get_tomorrow_at_time(2) + region_update_offset
 
         try:
-            if exit_on_empty:
-                frame_name, frame_time = frame_queue.get(False)
+            if gate is not None:
+                next_frame = gate.next_frame(block=not exit_on_empty, timeout=1)
+            elif exit_on_empty:
+                next_frame = frame_queue.get(False)
             else:
-                frame_name, frame_time = frame_queue.get(True, 1)
+                next_frame = frame_queue.get(True, 1)
         except queue.Empty:
             if exit_on_empty:
                 logger.info("Exiting track_objects...")
                 break
             continue
+
+        if next_frame is None:
+            # a frame is still in flight, so this camera must not start a
+            # second detection request
+            continue
+
+        frame_name, frame_time = next_frame
+
+        if gate is not None:
+            model_paused_now = bool(model_paused.get(model_config.scene, False))
+
+            if model_paused_now != model_was_paused:
+                model_was_paused = model_paused_now
+
+                if not model_paused_now:
+                    # the model started again, so its cameras count from zero
+                    governance_baseline = gate.dropped
+                    governance_dropped = 0
+                    camera_metrics.governance_dropped_frames.value = 0
+
+            # a model that is not running keeps no governance values, so
+            # nothing is written until it runs again
+            if not model_paused_now:
+                dropped = gate.dropped - governance_baseline
+
+                if dropped != governance_dropped:
+                    # each write is a round trip to the metrics manager, so
+                    # only write when the count moved
+                    governance_dropped = dropped
+                    camera_metrics.governance_dropped_frames.value = dropped
 
         camera_metrics.detection_frame.value = frame_time
         ptz_metrics.frame_time.value = frame_time
@@ -339,7 +392,19 @@ def process_frames(
             logger.debug(
                 f"{camera_config.name}: frame {frame_time} is not in memory store."
             )
+
+            if gate is not None:
+                gate.complete()
+
             continue
+
+        # the detection input extension hands motion and object detection a
+        # transformed copy, and never writes back into shared memory
+        frame = transform_yuv(
+            camera_config,
+            SurfaceRequest(DETECTION_INPUT_SURFACE, "motion_and_objects"),
+            frame,
+        )
 
         # look for motion if enabled
         motion_boxes = motion_detector.detect(frame)
@@ -605,11 +670,20 @@ def process_frames(
             )
         except queue.Full:
             dropped_eps.update()
+
+            if gate is not None:
+                gate.complete()
+
             continue
 
         fps_tracker.update()
         camera_metrics.process_fps.value = fps_tracker.eps()
         camera_metrics.detection_fps.value = object_detector.fps.eps()
+
+        # every path that leaves a fetched frame must finish it, or the gate
+        # would keep the camera from starting its next detection request
+        if gate is not None:
+            gate.complete()
 
     motion_detector.stop()
     requestor.stop()

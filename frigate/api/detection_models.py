@@ -17,7 +17,7 @@ import shutil
 import socket
 import tempfile
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -30,18 +30,47 @@ from pydantic import ValidationError
 
 from frigate.api.auth import allow_any_authenticated, require_role
 from frigate.api.defs.request.detection_models_body import (
+    DetectionModelArtifactBody,
     DetectionModelMetadata,
+    DetectionModelPublishBody,
     DetectionModelUrlImportBody,
     ValidateDetectionModelBody,
 )
 from frigate.api.defs.tags import Tags
 from frigate.const import MODEL_CACHE_DIR
+from frigate.detectors.adaptation.artifacts import (
+    OPTIMIZED_SUBDIR,
+    STAGING_SUBDIR,
+    ArtifactStore,
+)
+from frigate.detectors.adaptation.capabilities import BackendCapability, capability_for
+from frigate.detectors.adaptation.chain import (
+    AdaptationChain,
+    AdaptationRequest,
+    detector_adapts,
+    device_is_locked,
+)
+from frigate.detectors.adaptation.equivalence import ModelInputParams
+from frigate.detectors.adaptation.runtime import (
+    DETECTOR_EXPORT_TIMEOUT_SECONDS,
+    auto_optimize_enabled,
+)
+from frigate.detectors.adaptation.status import (
+    OptimizationState,
+    OptimizationStatus,
+    unknown_optimization,
+)
 from frigate.detectors.detector_config import (
     DEFAULT_SCENE,
     InputDTypeEnum,
     InputTensorEnum,
     ModelTypeEnum,
     PixelFormatEnum,
+)
+from frigate.detectors.device import (
+    DeviceParseError,
+    build_detector_config,
+    runner_names,
 )
 from frigate.object_detection.lifecycle import (
     ModelLifecycleError,
@@ -1395,10 +1424,135 @@ def _asset_file_path(asset_dir: str, filename: Any) -> str | None:
     return safe_join(asset_dir, filename)
 
 
+# Optimization states ranked so a model that runs on several detector processes
+# shows the state an administrator has to act on. An unknown state is not
+# ranked: it never wins over a status a detector actually reported.
+_OPTIMIZATION_STATE_ORDER = {
+    "optimizing": 4,
+    "failed": 3,
+    "optimized": 2,
+    "not_optimized": 1,
+}
+
+
+def _detector_stats(request: Request) -> dict[str, Any]:
+    """The detector entries of the latest stats snapshot, or an empty mapping."""
+    emitter = getattr(request.app, "stats_emitter", None)
+
+    if emitter is None:
+        return {}
+
+    try:
+        latest = emitter.get_latest_stats()
+    except (AttributeError, OSError, TypeError, ValueError):
+        logger.debug("Unable to read the latest detector stats", exc_info=True)
+        return {}
+
+    detectors = latest.get("detectors") if isinstance(latest, dict) else None
+    return detectors if isinstance(detectors, dict) else {}
+
+
+def _scene_detector_names(config: Any) -> dict[str, list[str]]:
+    """Detector process names per scene, matching the names stats reports."""
+    devices_by_scene: list[tuple[str, list[Any]]] = []
+
+    for model in getattr(config, "models", []) or []:
+        try:
+            specs = list(config.devices_for_model(model))
+        except (AttributeError, KeyError, TypeError):
+            # a model that was never parsed has no devices to name
+            specs = []
+
+        devices_by_scene.append((str(getattr(model, "scene", "")), specs))
+
+    names = runner_names([spec for _scene, specs in devices_by_scene for spec in specs])
+    by_scene: dict[str, list[str]] = {}
+    cursor = 0
+
+    for scene, specs in devices_by_scene:
+        by_scene.setdefault(scene, []).extend(names[cursor : cursor + len(specs)])
+        cursor += len(specs)
+
+    return by_scene
+
+
+def _aggregate_optimization(per_detector: dict[str, Any]) -> dict[str, Any]:
+    """One optimization status for a model that may run on several processes."""
+    if not per_detector:
+        return unknown_optimization()
+
+    ranked = sorted(
+        per_detector.items(),
+        key=lambda item: _OPTIMIZATION_STATE_ORDER.get(str(item[1].get("state")), 0),
+        reverse=True,
+    )
+    representative = dict(ranked[0][1])
+    representative["detectors"] = {
+        name: dict(entry) for name, entry in per_detector.items()
+    }
+    return representative
+
+
+def _optimization_for_scenes(
+    config: Any,
+    detectors: dict[str, Any],
+    scenes: Sequence[str],
+) -> dict[str, Any]:
+    """The optimization status the detectors of these scenes reported."""
+    names_by_scene = _scene_detector_names(config)
+    per_detector: dict[str, Any] = {}
+
+    for scene in scenes:
+        for name in names_by_scene.get(str(scene), []):
+            entry = detectors.get(name)
+
+            if not isinstance(entry, dict):
+                continue
+
+            optimization = entry.get("optimization")
+
+            if isinstance(optimization, dict):
+                per_detector[name] = optimization
+
+    return _aggregate_optimization(per_detector)
+
+
+TRAINED_SOURCE = "trained"
+IMPORTED_ORIGIN = "imported"
+TRAINED_ORIGIN = "trained"
+UNDECLARED_LICENSE = "unspecified"
+
+
+def _training_entry(metadata: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the training provenance of an asset, unknown values included."""
+    training = metadata.get("training")
+    training = training if isinstance(training, Mapping) else {}
+    base_model = training.get("base_model")
+    base_model = base_model if isinstance(base_model, Mapping) else {}
+
+    def text(value: Any) -> str | None:
+        return value if isinstance(value, str) and value else None
+
+    return {
+        "job_id": text(training.get("job_id")),
+        "base_model": text(base_model.get("name")) or text(base_model.get("id")),
+        "base_model_id": text(base_model.get("id")),
+        "dataset_id": text(training.get("dataset_id")),
+        "dataset_version": text(training.get("version_name"))
+        or text(training.get("version_id")),
+        "version_id": text(training.get("version_id")),
+        "artifact_digest": text(training.get("artifact_digest")),
+        "evaluation_report_id": text(training.get("evaluation_report_id")),
+        "published_at": text(training.get("published_at")),
+        "published_by": text(training.get("published_by")),
+    }
+
+
 def _asset_entry(
     asset_dir: str,
     metadata: dict[str, Any],
     config: Any,
+    detectors: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     entry = dict(metadata)
     model_path = _asset_file_path(asset_dir, metadata.get("model_file"))
@@ -1413,11 +1567,22 @@ def _asset_entry(
     entry["configured"] = bool(configured_scenes)
     entry["configured_scenes"] = configured_scenes
     entry["referenced_by"] = referenced_cameras
+    entry["optimization"] = _optimization_for_scenes(
+        config, detectors or {}, configured_scenes
+    )
+    entry["origin"] = (
+        TRAINED_ORIGIN if metadata.get("source") == TRAINED_SOURCE else IMPORTED_ORIGIN
+    )
+
+    if entry["origin"] == TRAINED_ORIGIN:
+        entry["training"] = _training_entry(metadata)
 
     return entry
 
 
-def list_imported_models(config: Any) -> list[dict[str, Any]]:
+def list_imported_models(
+    config: Any, detectors: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     """List imported assets, newest first, with their configuration references."""
     root = imported_root()
 
@@ -1450,7 +1615,7 @@ def list_imported_models(config: Any) -> list[dict[str, Any]]:
             logger.warning("Ignoring an unreadable detection model asset: %s", name)
             continue
 
-        entries.append(_asset_entry(asset_dir, metadata, config))
+        entries.append(_asset_entry(asset_dir, metadata, config, detectors))
 
     entries.sort(key=lambda entry: str(entry.get("imported_at", "")), reverse=True)
     return entries
@@ -1487,12 +1652,16 @@ def _error_response(error: DetectionModelError) -> JSONResponse:
     dependencies=[Depends(allow_any_authenticated())],
     summary="List imported detection models",
     description="""Returns the detection models imported through the model manager.
-    Each entry includes its recorded metadata, absolute paths, and whether the
-    current configuration or a camera references it.""",
+    Each entry includes its recorded metadata, absolute paths, whether the
+    current configuration or a camera references it, and the hardware
+    optimization status its detectors reported. The optimization status is the
+    explicit unknown state until a detector reports one.""",
 )
 def get_models(request: Request):
     return JSONResponse(
-        content=list_imported_models(request.app.frigate_config),
+        content=list_imported_models(
+            request.app.frigate_config, _detector_stats(request)
+        ),
         status_code=200,
     )
 
@@ -1778,7 +1947,7 @@ def delete_model(request: Request, model_id: str):
                 "myVision+ models cannot be deleted from the model manager."
             )
 
-        asset_dir, _metadata = _imported_metadata(model_id, config)
+        asset_dir, metadata = _imported_metadata(model_id, config)
         configured_scenes, referenced_cameras = _config_references(config, asset_dir)
 
         if configured_scenes or referenced_cameras:
@@ -1790,6 +1959,8 @@ def delete_model(request: Request, model_id: str):
                     "referenced_by": referenced_cameras,
                 },
             )
+
+        model_path = _asset_file_path(asset_dir, metadata.get("model_file"))
 
         try:
             shutil.rmtree(asset_dir)
@@ -1803,8 +1974,13 @@ def delete_model(request: Request, model_id: str):
                 status_code=500,
             )
 
+        removed_artifacts = _remove_model_artifacts(model_id, model_path)
+
         logger.info("Deleted imported detection model %s", model_id)
-        return JSONResponse(content={"success": True}, status_code=200)
+        return JSONResponse(
+            content={"success": True, "removed_artifacts": removed_artifacts},
+            status_code=200,
+        )
     except DetectionModelError as err:
         return _error_response(err)
     except Exception:
@@ -1813,6 +1989,571 @@ def delete_model(request: Request, model_id: str):
             content={
                 "success": False,
                 "message": "Unable to delete the detection model.",
+            },
+            status_code=500,
+        )
+
+
+# optimized artifacts
+
+
+def _artifact_store() -> ArtifactStore:
+    """The optimized artifact store of the current model cache directory."""
+    return ArtifactStore(root=os.path.join(MODEL_CACHE_DIR, OPTIMIZED_SUBDIR))
+
+
+def _remove_model_artifacts(model_id: str, model_path: str | None) -> list[str]:
+    """Delete every optimized artifact that was built from an imported model."""
+    try:
+        return _artifact_store().remove_for_source(
+            model_id=model_id,
+            source_path=os.path.abspath(model_path) if model_path else None,
+        )
+    except OSError:
+        logger.exception("Unable to delete optimized artifacts of model %s", model_id)
+        return []
+
+
+def _artifact_staging_dir() -> str:
+    """A private directory inside the model cache a registration writes to."""
+    root = os.path.join(MODEL_CACHE_DIR, OPTIMIZED_SUBDIR, STAGING_SUBDIR)
+
+    try:
+        os.makedirs(root, exist_ok=True)
+        return tempfile.mkdtemp(prefix="register-", dir=root)
+    except OSError as err:
+        raise DetectionModelError(
+            "Unable to create a staging directory for the artifact.",
+            status_code=500,
+        ) from err
+
+
+def _resolve_artifact_path(path: str) -> str:
+    """Resolve an administrator supplied artifact path inside the model cache.
+
+    The path is rejected before anything is read when it names a relative
+    component, and after resolving symbolic links when it leaves the model
+    cache or points at an imported original model.
+    """
+    if not path or "\x00" in path:
+        raise DetectionModelError("Invalid artifact path.")
+
+    if not os.path.isabs(path):
+        raise DetectionModelError("The artifact path must be absolute.")
+
+    if ".." in path.replace("\\", "/").split("/"):
+        raise DetectionModelError("The artifact path must not contain '..'.")
+
+    resolved = os.path.realpath(path)
+
+    if not is_contained_in(resolved, os.path.realpath(MODEL_CACHE_DIR)):
+        raise DetectionModelError(
+            "The artifact path must be inside the model cache directory."
+        )
+
+    if is_contained_in(resolved, os.path.realpath(imported_root())):
+        raise DetectionModelError(
+            "An optimized artifact must not be an imported original model."
+        )
+
+    if not os.path.isfile(resolved):
+        raise DetectionModelNotFound("The artifact file does not exist.")
+
+    return resolved
+
+
+def _validate_artifact_extension(name: str, capability: BackendCapability) -> None:
+    """Reject a file whose extension is not the artifact extension of a backend."""
+    extension = os.path.splitext(name)[1].lower()
+
+    if extension != capability.artifact_extension.lower():
+        raise DetectionModelError(
+            f"A {capability.label} artifact must be a "
+            f"{capability.artifact_extension} file."
+        )
+
+
+def _needs_bin(name: str) -> bool:
+    """Whether an artifact file is an OpenVINO IR .xml that needs its .bin."""
+    return os.path.splitext(name)[1].lower() == ".xml"
+
+
+def _stage_artifact_source(
+    body: DetectionModelArtifactBody,
+    capability: BackendCapability,
+    staging_dir: str,
+) -> str:
+    """Copy or download an artifact into a staging directory and return its path."""
+    if body.path is not None:
+        if body.url is not None:
+            raise DetectionModelError("Provide exactly one of path or url.")
+
+        source = _resolve_artifact_path(body.path)
+        name = os.path.basename(source)
+        _validate_artifact_extension(name, capability)
+        staged = os.path.join(staging_dir, name)
+
+        try:
+            shutil.copyfile(source, staged)
+        except OSError as err:
+            raise DetectionModelError("Unable to read the artifact file.") from err
+
+        if _needs_bin(name):
+            companion = _resolve_artifact_path(
+                body.companion_path or f"{os.path.splitext(source)[0]}{BIN_EXTENSION}"
+            )
+
+            try:
+                shutil.copyfile(
+                    companion,
+                    os.path.join(
+                        staging_dir, f"{os.path.splitext(name)[0]}{BIN_EXTENSION}"
+                    ),
+                )
+            except OSError as err:
+                raise DetectionModelError(
+                    "Unable to read the .bin companion of the artifact."
+                ) from err
+
+        return staged
+
+    if body.url is None:
+        raise DetectionModelError("Provide exactly one of path or url.")
+
+    _validate_external_url(body.url)
+    name = _validated_upload_name(
+        body.filename or _filename_from_url(body.url),
+        {capability.artifact_extension},
+    )
+    _validate_artifact_extension(name, capability)
+    staged = os.path.join(staging_dir, name)
+    _download_to_path(body.url, staged, max_bytes=MAX_MODEL_FILE_BYTES)
+
+    if _needs_bin(name):
+        if not body.companion_url:
+            raise DetectionModelError(
+                "An OpenVINO IR artifact needs the URL of its .bin companion."
+            )
+
+        _validate_external_url(body.companion_url)
+        _download_to_path(
+            body.companion_url,
+            os.path.join(staging_dir, f"{os.path.splitext(name)[0]}{BIN_EXTENSION}"),
+            max_bytes=MAX_MODEL_FILE_BYTES,
+        )
+
+    return staged
+
+
+def _validate_artifact(
+    asset_dir: str,
+    stored: dict[str, Any],
+    artifact_path: str,
+) -> ModelInspection:
+    """Validate a staged artifact with the rules a model import goes through."""
+    extension = os.path.splitext(artifact_path)[1].lower()
+    model_format = {".onnx": "onnx", ".xml": "openvino"}.get(extension)
+
+    if model_format is None:
+        raise DetectionModelError(
+            f"The import validation cannot read {extension} artifacts, so this "
+            "artifact cannot be registered."
+        )
+
+    try:
+        metadata = DetectionModelMetadata(
+            model_type=(
+                ModelTypeEnum(stored["model_type"])
+                if stored.get("model_type")
+                else None
+            ),
+            preset=stored.get("preset"),
+            input_layout=(
+                InputTensorEnum(stored["input_layout"])
+                if stored.get("input_layout")
+                else None
+            ),
+            input_pixel_format=(
+                PixelFormatEnum(stored["input_pixel_format"])
+                if stored.get("input_pixel_format")
+                else None
+            ),
+            input_dtype=(
+                InputDTypeEnum(stored["input_dtype"])
+                if stored.get("input_dtype")
+                else None
+            ),
+            expected_classes=stored.get("class_count"),
+        )
+    except (ValidationError, ValueError) as err:
+        raise DetectionModelError("The imported model metadata is invalid.") from err
+
+    try:
+        inspection = inspect_model(artifact_path, model_format, metadata)
+    except DetectionModelError:
+        raise
+    except Exception as err:
+        raise DetectionModelError(f"The artifact could not be read: {err}") from err
+
+    if list(inspection.input_shape) != stored.get("input_shape"):
+        raise DetectionModelError(
+            "The artifact input shape does not match the original model."
+        )
+
+    stored_outputs = stored.get("output_shapes")
+    current_outputs = [list(shape) for shape in inspection.output_shapes]
+
+    if stored_outputs is not None and current_outputs != stored_outputs:
+        raise DetectionModelError(
+            "The artifact output shapes do not match the original model."
+        )
+
+    labelmap_path = _asset_file_path(asset_dir, stored.get("labelmap_file"))
+    labelmap_text = (
+        _read_labelmap(labelmap_path)
+        if labelmap_path and os.path.isfile(labelmap_path)
+        else None
+    )
+
+    validate_labelmap(
+        inspection,
+        expected_classes=stored.get("class_count"),
+        labelmap_class_count=(
+            None if labelmap_text is not None else stored.get("labelmap_class_count")
+        ),
+        labelmap_text=labelmap_text,
+    )
+
+    return inspection
+
+
+def _scene_model(config: Any, scene: str) -> Any:
+    """The configured model of a scene."""
+    for model in getattr(config, "models", []) or []:
+        if str(getattr(model, "scene", "")) == scene:
+            return model
+
+    raise DetectionModelNotFound(f"Unknown detection model scene '{scene}'.")
+
+
+def _imported_model_id(path: str) -> str | None:
+    """The id of the imported asset a model file belongs to, if it is one."""
+    try:
+        relative = os.path.relpath(
+            os.path.realpath(path), os.path.realpath(imported_root())
+        )
+    except (OSError, ValueError):
+        return None
+
+    parts = relative.split(os.sep)
+
+    if len(parts) < 2 or parts[0] in (".", ".."):
+        return None
+
+    return parts[0] if MODEL_ID_PATTERN.fullmatch(parts[0]) else None
+
+
+def _adaptation_request(
+    config: Any,
+    model: Any,
+    model_path: str,
+    model_id: str | None,
+) -> AdaptationRequest:
+    """What the adaptation layer needs to export or adopt an artifact."""
+    return AdaptationRequest(
+        model_path=model_path,
+        input_params=ModelInputParams.from_model_config(model),
+        model_type=getattr(model, "model_type", None),
+        device=None,
+        model_id=model_id,
+        auto_optimize=auto_optimize_enabled(config),
+        refresh_probes=True,
+    )
+
+
+def _adaptation_chain() -> AdaptationChain:
+    """A chain for an administrator triggered export or registration.
+
+    An export runs inside the API request, so it gets the budget the detector
+    load path gives an export: an artifact that cannot be exported within that
+    time would never be adopted by a detector anyway.
+    """
+    return AdaptationChain(export_timeout=DETECTOR_EXPORT_TIMEOUT_SECONDS)
+
+
+def _optimization_error(
+    scene: str,
+    status: OptimizationStatus,
+    model_id: str | None = None,
+) -> DetectionModelError:
+    """The error of a request that published no artifact, carrying its status.
+
+    An artifact that was proved not equivalent to the original model is
+    rejected as unprocessable. Every other outcome that published nothing is a
+    conflict with the state of this host, such as a disabled switch or a
+    backend that is not available.
+    """
+    verification = status.verification or {}
+    rejected = (
+        status.state is OptimizationState.failed
+        and verification.get("completed") is True
+        and verification.get("passed") is False
+    )
+    details: dict[str, Any] = {"scene": scene, "optimization": status.to_dict()}
+
+    if model_id is not None:
+        details["model_id"] = model_id
+
+    return DetectionModelError(
+        f"No optimized artifact was published: {status.reason}",
+        status_code=422 if rejected else 409,
+        details=details,
+    )
+
+
+@router.post(
+    "/models/{scene}/artifacts",
+    dependencies=[Depends(require_role(["admin"]))],
+    summary="Register an optimized artifact for a detection model",
+    description="""Validates an optimized artifact with the same rules a model
+    import goes through, proves it equivalent to the original model, and
+    publishes it in the model cache so the next load of the scene reuses it.
+    The artifact path must be inside the model cache directory and must not be
+    an imported original model. Only formats the import validation can read are
+    accepted, and an artifact that fails validation is never published.""",
+)
+def register_model_artifact(
+    request: Request, scene: str, body: DetectionModelArtifactBody
+):
+    try:
+        config = request.app.frigate_config
+        model = _scene_model(config, scene)
+        model_path = getattr(model, "path", None)
+        model_id = _imported_model_id(str(model_path)) if model_path else None
+
+        if not model_path or model_id is None:
+            raise DetectionModelConflict(
+                "Only imported models can have an optimized artifact registered."
+            )
+
+        if not os.path.isfile(str(model_path)):
+            raise DetectionModelNotFound("The model file of this scene does not exist.")
+
+        capability = capability_for(body.backend)
+
+        if capability is None:
+            raise DetectionModelError(f"Unknown backend '{body.backend}'.")
+
+        if not capability.exportable:
+            raise DetectionModelError(
+                f"{capability.label} has no optimized artifact to register."
+            )
+
+        staging = _artifact_staging_dir()
+
+        try:
+            artifact_path = _stage_artifact_source(body, capability, staging)
+            asset_dir, stored = _imported_metadata(model_id, config)
+            _validate_artifact(asset_dir, stored, artifact_path)
+            status = _adaptation_chain().adopt(
+                _adaptation_request(config, model, str(model_path), model_id),
+                capability,
+                artifact_path,
+                origin="path" if body.path is not None else "url",
+            )
+
+            if status.state is not OptimizationState.optimized:
+                raise _optimization_error(scene, status, model_id)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+
+        return JSONResponse(
+            content={
+                "success": True,
+                "scene": scene,
+                "model_id": model_id,
+                "optimization": status.to_dict(),
+            },
+            status_code=200,
+        )
+    except DetectionModelError as err:
+        return _error_response(err)
+    except Exception:
+        logger.exception("Unexpected error registering an optimized artifact")
+        return JSONResponse(
+            content={
+                "success": False,
+                "message": "Unable to register the optimized artifact.",
+            },
+            status_code=500,
+        )
+
+
+@router.delete(
+    "/models/{model_id}/artifacts",
+    dependencies=[Depends(require_role(["admin"]))],
+    summary="Delete the optimized artifacts of an imported detection model",
+    description="""Deletes every optimized artifact that was built from an
+    imported model. A model that a configured scene or a camera still uses
+    cannot have its artifacts deleted, and myVision+ models and ids outside the
+    imported model cache are refused.""",
+)
+def delete_model_artifacts(request: Request, model_id: str):
+    try:
+        config = request.app.frigate_config
+        plus_ids = {
+            model.plus_id
+            for model in getattr(config, "models", []) or []
+            if getattr(model, "plus_id", None)
+        }
+
+        if model_id in plus_ids:
+            raise DetectionModelConflict(
+                "myVision+ models cannot be deleted from the model manager."
+            )
+
+        asset_dir, stored = _imported_metadata(model_id, config)
+        configured_scenes, referenced_cameras = _config_references(config, asset_dir)
+
+        if configured_scenes or referenced_cameras:
+            raise DetectionModelConflict(
+                "Model is in use and its optimized artifacts cannot be deleted. "
+                "Reassign cameras to the default model first.",
+                details={
+                    "configured_scenes": configured_scenes,
+                    "referenced_by": referenced_cameras,
+                },
+            )
+
+        removed = _remove_model_artifacts(
+            model_id, _asset_file_path(asset_dir, stored.get("model_file"))
+        )
+
+        logger.info(
+            "Deleted %d optimized artifacts of detection model %s",
+            len(removed),
+            model_id,
+        )
+        return JSONResponse(
+            content={"success": True, "removed": removed}, status_code=200
+        )
+    except DetectionModelError as err:
+        return _error_response(err)
+    except Exception:
+        logger.exception("Unexpected error deleting optimized artifacts")
+        return JSONResponse(
+            content={
+                "success": False,
+                "message": "Unable to delete the optimized artifacts.",
+            },
+            status_code=500,
+        )
+
+
+@router.post(
+    "/models/{scene}/optimize",
+    dependencies=[Depends(require_role(["admin"]))],
+    summary="Generate an optimized artifact for a detection model",
+    description="""Exports and verifies an optimized artifact for the backend
+    hardware adaptation selects for the scene. The export runs in the API
+    process: it never submits an inference request to a detection queue, never
+    changes a model's persisted state, and is refused while the model is
+    stopped or stopping.""",
+)
+def optimize_detection_model(request: Request, scene: str):
+    lifecycle = getattr(request.app, "model_lifecycle", None)
+
+    if lifecycle is None:
+        return JSONResponse(
+            content={
+                "success": False,
+                "message": "Detection model lifecycle control is unavailable.",
+            },
+            status_code=503,
+        )
+
+    try:
+        state = lifecycle.get_state(scene)
+    except ModelLifecycleError as err:
+        return _lifecycle_error_response(err)
+    except Exception:
+        logger.exception("Unexpected error reading the detection model state")
+        return JSONResponse(
+            content={
+                "success": False,
+                "message": "Unable to change the detection model state.",
+            },
+            status_code=500,
+        )
+
+    if str(getattr(state, "value", state)) in ("stopped", "stopping"):
+        return JSONResponse(
+            content={
+                "success": False,
+                "message": "A stopped detection model is not optimized. Start the "
+                "model first.",
+            },
+            status_code=409,
+        )
+
+    try:
+        config = request.app.frigate_config
+        model = _scene_model(config, scene)
+        model_path = getattr(model, "path", None)
+
+        if not model_path or not os.path.isfile(str(model_path)):
+            raise DetectionModelNotFound("The model file of this scene does not exist.")
+
+        try:
+            specs = list(config.devices_for_model(model))
+        except (AttributeError, KeyError, TypeError) as err:
+            raise DetectionModelError(
+                "The detection hardware of this scene could not be read."
+            ) from err
+
+        if not specs:
+            raise DetectionModelError(
+                "This scene has no detection hardware configured."
+            )
+
+        try:
+            detector_config = build_detector_config(specs[0], model)
+        except DeviceParseError as err:
+            raise DetectionModelError(str(err)) from err
+
+        chain = _adaptation_chain()
+        adaptation_request = _adaptation_request(
+            config, model, str(model_path), _imported_model_id(str(model_path))
+        )
+
+        if not detector_adapts(getattr(detector_config, "type", None)):
+            status = chain.report_unadapted(detector_config)
+        elif device_is_locked(getattr(detector_config, "device", None)):
+            status = chain.report_locked_device(
+                adaptation_request, getattr(detector_config, "device", None)
+            )
+        else:
+            status = chain.generate(adaptation_request)
+
+        if status.state is not OptimizationState.optimized:
+            raise _optimization_error(scene, status)
+
+        return JSONResponse(
+            content={
+                "success": True,
+                "scene": scene,
+                "optimization": status.to_dict(),
+            },
+            status_code=200,
+        )
+    except DetectionModelError as err:
+        return _error_response(err)
+    except Exception:
+        logger.exception("Unexpected error generating an optimized artifact")
+        return JSONResponse(
+            content={
+                "success": False,
+                "message": "Unable to generate the optimized artifact.",
             },
             status_code=500,
         )
@@ -1901,3 +2642,349 @@ def start_detection_model(request: Request, scene: str):
 )
 def stop_detection_model(request: Request, scene: str):
     return _run_lifecycle_action(request, scene, "stop")
+
+
+# training artifacts
+
+
+def _copy_artifact_file(source: str, destination: str, max_bytes: int) -> int:
+    """Copy one artifact file while enforcing the import size cap."""
+    display_name = os.path.basename(destination)
+    total = 0
+
+    try:
+        with open(source, "rb") as reader, open(destination, "wb") as writer:
+            while True:
+                chunk = reader.read(DOWNLOAD_CHUNK_SIZE)
+
+                if not chunk:
+                    break
+
+                total += len(chunk)
+
+                if total > max_bytes:
+                    raise DetectionModelError(
+                        f"File '{display_name}' exceeds the maximum allowed size "
+                        f"of {max_bytes} bytes."
+                    )
+
+                writer.write(chunk)
+    except DetectionModelError:
+        raise
+    except OSError as err:
+        raise DetectionModelError("Unable to copy the training artifact file.") from err
+
+    if total == 0:
+        raise DetectionModelError(f"File '{display_name}' is empty.")
+
+    return total
+
+
+def _artifact_file_names(artifact: Mapping[str, Any]) -> tuple[str, str | None, str]:
+    """Return the validated model, companion and labelmap names of an artifact."""
+    model_file = _validated_upload_name(artifact.get("model_file"), MODEL_EXTENSIONS)
+    labelmap_file = _validated_upload_name(
+        artifact.get("labelmap_file"), LABELMAP_EXTENSIONS
+    )
+    bin_file = artifact.get("bin_file")
+    bin_name = (
+        _validated_upload_name(bin_file, {BIN_EXTENSION})
+        if isinstance(bin_file, str)
+        else None
+    )
+
+    if _model_format_for_name(model_file) == "openvino":
+        if bin_name is None:
+            raise DetectionModelError(
+                "The training artifact is missing the .bin companion of its .xml model."
+            )
+
+        if os.path.splitext(bin_name)[0] != os.path.splitext(model_file)[0]:
+            raise DetectionModelError(
+                "The OpenVINO .xml and .bin files of the artifact must share the "
+                "same name."
+            )
+
+    return model_file, bin_name, labelmap_file
+
+
+def _base_model_license(base_model: Mapping[str, Any]) -> str:
+    """Return the license recorded with the base model of a training job."""
+    model_id = base_model.get("id")
+    asset_dir = _asset_dir_for_id(model_id) if isinstance(model_id, str) else None
+
+    if asset_dir is None:
+        return UNDECLARED_LICENSE
+
+    metadata = _read_imported_metadata(asset_dir)
+    license_id = metadata.get("license") if metadata else None
+
+    return (
+        license_id if isinstance(license_id, str) and license_id else UNDECLARED_LICENSE
+    )
+
+
+def _published_model_id(job_id: str) -> str | None:
+    """Return the id of the asset a training job was already published as."""
+    root = imported_root()
+
+    if not os.path.isdir(root):
+        return None
+
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return None
+
+    for name in names:
+        if not MODEL_ID_PATTERN.fullmatch(name):
+            continue
+
+        asset_dir = safe_join(root, name)
+
+        if asset_dir is None or not os.path.isdir(asset_dir):
+            continue
+
+        metadata = _read_imported_metadata(asset_dir)
+
+        if not isinstance(metadata, dict):
+            continue
+
+        training = metadata.get("training")
+
+        if isinstance(training, dict) and training.get("job_id") == job_id:
+            return name
+
+    return None
+
+
+def publish_training_artifact(
+    job: Mapping[str, Any],
+    evaluation: Mapping[str, Any],
+    *,
+    published_by: str | None = None,
+) -> dict[str, Any]:
+    """Publish the exported artifact of a training job as a model asset.
+
+    The artifact goes through the same inspection, labelmap and post-processing
+    compatibility checks as an uploaded model and is published with the same
+    temporary directory and atomic replace. An artifact that fails a check
+    leaves no file behind in the model cache.
+
+    Args:
+        job: The stored record of the training job
+        evaluation: The evaluation report that accepts the artifact
+        published_by: Name of the administrator who published the artifact
+
+    Returns:
+        The metadata of the published asset.
+
+    Raises:
+        DetectionModelError: If the artifact cannot be published.
+    """
+    # Imported lazily so the training package never imports the API at import time.
+    from frigate.detection_training import storage as training_storage
+
+    job_id = job.get("job_id")
+    artifact = job.get("artifact")
+
+    if not isinstance(job_id, str) or not job_id:
+        raise DetectionModelError("The training job record is incomplete.")
+
+    if job.get("state") != "completed" or not isinstance(artifact, Mapping):
+        raise DetectionModelConflict(
+            f"Training job '{job_id}' has no exported artifact to publish."
+        )
+
+    existing = _published_model_id(job_id)
+
+    if existing is not None:
+        raise DetectionModelConflict(
+            f"Training job '{job_id}' was already published as model '{existing}'."
+        )
+
+    model_file, bin_file, labelmap_file = _artifact_file_names(artifact)
+    model_format = _model_format_for_name(model_file)
+    model_path = training_storage.artifact_file(job_id, model_file)
+    labelmap_path = training_storage.artifact_file(job_id, labelmap_file)
+    bin_path = (
+        training_storage.artifact_file(job_id, bin_file)
+        if bin_file is not None
+        else None
+    )
+
+    for path in (model_path, labelmap_path, bin_path):
+        if path is not None and (not os.path.isfile(path) or os.path.islink(path)):
+            raise DetectionModelError("The training artifact is no longer complete.")
+
+    digest = training_storage.artifact_digest(job_id, model_file)
+
+    if digest != artifact.get("digest"):
+        raise DetectionModelError(
+            "The training artifact changed after it was exported, so it cannot be "
+            "published."
+        )
+
+    if (
+        evaluation.get("job_id") != job_id
+        or evaluation.get("artifact_digest") != digest
+    ):
+        raise DetectionModelConflict(
+            "The evaluation report does not match the artifact of training job "
+            f"'{job_id}'. Run an evaluation of this artifact before publishing it."
+        )
+
+    model_id, temp_dir, final_dir = _create_temp_import_dir()
+
+    try:
+        published_model_path = os.path.join(temp_dir, model_file)
+        size = _copy_artifact_file(
+            model_path, published_model_path, MAX_MODEL_FILE_BYTES
+        )
+        total_size = size
+        bin_sha256 = None
+
+        if bin_file is not None and bin_path is not None:
+            published_bin_path = os.path.join(temp_dir, bin_file)
+            total_size += _copy_artifact_file(
+                bin_path, published_bin_path, MAX_MODEL_FILE_BYTES
+            )
+            bin_sha256 = _sha256_file(published_bin_path)
+
+        if total_size > MAX_TOTAL_IMPORT_BYTES:
+            raise DetectionModelError(
+                "The training artifact files exceed the maximum total size of "
+                f"{MAX_TOTAL_IMPORT_BYTES} bytes."
+            )
+
+        published_labelmap_path = os.path.join(temp_dir, LABELMAP_FILE)
+        _copy_artifact_file(
+            labelmap_path, published_labelmap_path, MAX_LABELMAP_FILE_BYTES
+        )
+        labelmap_text = _read_labelmap(published_labelmap_path)
+
+        inspection = inspect_model(published_model_path, model_format)
+        labelmap_class_count = validate_labelmap(
+            inspection, labelmap_text=labelmap_text
+        )
+
+        base_model = job.get("base_model")
+        base_model = dict(base_model) if isinstance(base_model, Mapping) else {}
+        params = job.get("params")
+
+        metadata_doc = _build_metadata(
+            model_id=model_id,
+            original_filename=model_file,
+            model_file=model_file,
+            bin_file=bin_file,
+            labelmap_file=LABELMAP_FILE,
+            labelmap_original_filename=labelmap_file,
+            size=size,
+            total_size=total_size,
+            sha256=_sha256_file(published_model_path),
+            bin_sha256=bin_sha256,
+            source=TRAINED_SOURCE,
+            url=None,
+            resolved_url=None,
+            labelmap_url=None,
+            license_id=_base_model_license(base_model),
+            inspection=inspection,
+            labelmap_class_count=labelmap_class_count,
+            preset=None,
+        )
+        metadata_doc["training"] = {
+            "job_id": job_id,
+            "base_model": base_model,
+            "dataset_id": job.get("dataset_id"),
+            "version_id": job.get("version_id"),
+            "version_name": job.get("version_name"),
+            "params": dict(params) if isinstance(params, Mapping) else {},
+            "artifact_digest": digest,
+            "evaluation_report_id": evaluation.get("report_id"),
+            "published_at": datetime.now(UTC).isoformat(),
+            "published_by": published_by,
+        }
+        _publish_import(temp_dir, final_dir, metadata_doc)
+    except Exception:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise
+
+    logger.info(
+        "Published the artifact of training job %s as model %s", job_id, model_id
+    )
+    return metadata_doc
+
+
+@router.post(
+    "/models/training-artifacts/{job_id}/publish",
+    dependencies=[Depends(require_role(["admin"]))],
+    summary="Publish the artifact of a detection training job",
+    description="""Publishes the exported artifact of a finished training job as a
+    model asset after the same validation an uploaded model goes through. The
+    request must reference an evaluation report whose artifact digest matches
+    the artifact. Publishing never replaces a running model.""",
+)
+def publish_trained_model(
+    request: Request, job_id: str, body: DetectionModelPublishBody
+):
+    # Imported lazily to keep the model manager importable on its own.
+    from frigate.api.detection_training import get_training_manager
+    from frigate.detection_training.errors import TrainingError
+
+    if not body.report_id:
+        return JSONResponse(
+            content={
+                "success": False,
+                "message": (
+                    "An evaluation report is required before publishing. Run an "
+                    "evaluation of this artifact first."
+                ),
+            },
+            status_code=400,
+        )
+
+    try:
+        manager = get_training_manager(request)
+        job = manager.get(job_id).to_dict()
+
+        if job.get("state") != "completed" or not job.get("artifact"):
+            return JSONResponse(
+                content={
+                    "success": False,
+                    "message": (
+                        f"Training job '{job_id}' has no exported artifact to publish."
+                    ),
+                },
+                status_code=409,
+            )
+
+        try:
+            evaluation = manager.evaluation(job_id, body.report_id)
+        except TrainingError as err:
+            return JSONResponse(
+                content={
+                    "success": False,
+                    "message": (
+                        f"An evaluation report is required before publishing: {err}"
+                    ),
+                },
+                status_code=err.status_code,
+            )
+
+        metadata = publish_training_artifact(
+            job, evaluation, published_by=request.headers.get("remote-user")
+        )
+    except DetectionModelError as err:
+        return _error_response(err)
+    except TrainingError as err:
+        return JSONResponse(
+            content={"success": False, "message": str(err)},
+            status_code=err.status_code,
+        )
+
+    asset_dir = os.path.join(imported_root(), metadata["model_id"])
+    entry = _asset_entry(
+        asset_dir, metadata, request.app.frigate_config, _detector_stats(request)
+    )
+
+    return JSONResponse(content={"success": True, "model": entry}, status_code=201)

@@ -188,6 +188,18 @@ const detect: SectionConfigOverrides = {
           );
         },
       },
+      {
+        key: "detect-governance-tiers",
+        field: "governance.tier",
+        messageKey: "detectionModels.governance.tierHint",
+        severity: "info",
+        position: "after",
+        condition: (ctx) => {
+          const governance = ctx.formData?.governance as
+            { enabled?: boolean } | null | undefined;
+          return governance?.enabled === true;
+        },
+      },
     ],
     fieldOrder: [
       "enabled",
@@ -195,6 +207,7 @@ const detect: SectionConfigOverrides = {
       "width",
       "height",
       "fps",
+      "governance",
       "min_initialized",
       "max_disappeared",
       "annotation_offset",
@@ -213,6 +226,13 @@ const detect: SectionConfigOverrides = {
         "ui:options": {
           enumI18nPrefix: "detectionModels.scenes",
           enumI18nOptional: true,
+        },
+      },
+      governance: {
+        tier: {
+          "ui:options": {
+            enumI18nPrefix: "detectionModels.governance.tiers",
+          },
         },
       },
       annotation_offset: {
@@ -237,6 +257,10 @@ const detect: SectionConfigOverrides = {
       "height",
       "min_initialized",
       "max_disappeared",
+      "governance",
+      "governance.enabled",
+      "governance.tier",
+      "governance.max_fps",
     ],
   },
   camera: {
@@ -247,6 +271,10 @@ const detect: SectionConfigOverrides = {
       "height",
       "min_initialized",
       "max_disappeared",
+      "governance",
+      "governance.enabled",
+      "governance.tier",
+      "governance.max_fps",
     ],
   },
   replay: {

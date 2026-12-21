@@ -79,10 +79,13 @@ class LocalCameraProbeBody(BaseModel):
 class CameraConnectionUpdateBody(BaseModel):
     """Update the upstream source for one camera connection."""
 
-    source: str = Field(
-        ...,
+    source: str | None = Field(
+        default=None,
         title="Source address",
-        description="New upstream source. Credentials may be left masked.",
+        description=(
+            "New upstream source. Credentials may be left masked. A brand "
+            "camera has no editable source address and omits this field."
+        ),
     )
     input_index: int | None = Field(
         default=None,
@@ -98,6 +101,16 @@ class CameraConnectionUpdateBody(BaseModel):
         default=False,
         title="Clear credentials",
         description="Require the new source to contain no credentials.",
+    )
+    account: str | None = Field(
+        default=None,
+        title="Brand account",
+        description="Brand account to bind, for a brand camera.",
+    )
+    device_id: str | None = Field(
+        default=None,
+        title="Brand device",
+        description="Device of the brand account to bind, for a brand camera.",
     )
 
 

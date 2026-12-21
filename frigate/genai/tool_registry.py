@@ -5,10 +5,52 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 
+def _deploy_skill_definition() -> dict[str, Any]:
+    """Return the tool definition of the skill deployment tool.
+
+    Returns:
+        One OpenAI-compatible tool definition with the Frigate `access` field.
+    """
+    return {
+        "type": "function",
+        "access": "write",
+        "function": {
+            "name": "deploy_skill",
+            "description": (
+                "Deploy a user-created skill that declares runtime capabilities: "
+                "install the dependencies it declares into the skill directory, "
+                "smoke test its entry point and register its start command. Use "
+                "action 'cancel' to stop a running deployment. A deployment never "
+                "enables a skill. Requires an administrator."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the user-created skill to deploy.",
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": ["deploy", "cancel"],
+                        "description": (
+                            "'deploy' (default) starts a deployment, 'cancel' stops "
+                            "the running deployment of the skill and rolls it back."
+                        ),
+                        "default": "deploy",
+                    },
+                },
+                "required": ["name"],
+            },
+        },
+    }
+
+
 def get_tool_definitions(
     semantic_search_enabled: bool = False,
     attribute_classifications: list[dict[str, Any]] | None = None,
     embeddings_language: Literal["english", "multi"] = "multi",
+    skill_deployment_enabled: bool = False,
 ) -> list[dict[str, Any]]:
     """
     Get OpenAI-compatible tool definitions for Frigate.
@@ -20,7 +62,8 @@ def get_tool_definitions(
     included. When attribute classification models are configured, an
     `attribute` parameter is exposed for filtering by their labels. When the
     embeddings model only understands English (JinaV1), the `semantic_query`
-    description instructs the model to write the query in English.
+    description instructs the model to write the query in English. When skill
+    deployment is enabled, the deploy_skill write tool is included.
 
     Descriptions here stay mechanical: which tool to reach for, and how the
     filters relate to each other, is stated once in the system prompt so the
@@ -97,7 +140,7 @@ def get_tool_definitions(
         "last car?'. For alerting on future events use start_camera_watch instead."
     )
 
-    return [
+    tools = [
         {
             "type": "function",
             "access": "read",
@@ -919,6 +962,11 @@ def get_tool_definitions(
         },
     ]
 
+    if skill_deployment_enabled:
+        tools.append(_deploy_skill_definition())
+
+    return tools
+
 
 def get_write_tool_names(tools: list[dict[str, Any]]) -> set[str]:
     """Names of the tools whose `access` is "write" (they change state)."""
@@ -951,6 +999,7 @@ def build_tool_specs(
     semantic_search_enabled: bool = False,
     attribute_classifications: list[dict[str, Any]] | None = None,
     embeddings_language: Literal["english", "multi"] = "multi",
+    skill_deployment_enabled: bool = False,
 ) -> list[ToolSpec]:
     """Build the registry entries for the chat tools.
 
@@ -958,6 +1007,7 @@ def build_tool_specs(
         semantic_search_enabled: Whether semantic search is available.
         attribute_classifications: Enabled attribute classification models.
         embeddings_language: Language expected by the embeddings model.
+        skill_deployment_enabled: Whether the skill deployment tool is offered.
 
     Returns:
         One ToolSpec per chat tool, in prompt order.
@@ -972,6 +1022,7 @@ def build_tool_specs(
             semantic_search_enabled=semantic_search_enabled,
             attribute_classifications=attribute_classifications,
             embeddings_language=embeddings_language,
+            skill_deployment_enabled=skill_deployment_enabled,
         )
     ]
 
@@ -989,7 +1040,7 @@ def register_tool_implementation(name: str, handler: ToolHandler) -> None:
     Raises:
         ValueError: If the tool name is not part of the schema.
     """
-    known = {spec.name for spec in build_tool_specs()}
+    known = {spec.name for spec in build_tool_specs(skill_deployment_enabled=True)}
     if name not in known:
         raise ValueError(f"Unknown chat tool: {name}")
 

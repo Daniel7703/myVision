@@ -33,6 +33,8 @@ import type { DetectionModelAsset } from "@/types/detectionModels";
 import type { FrigateConfig } from "@/types/frigateConfig";
 import { resolveCameraName } from "@/hooks/use-camera-friendly-name";
 import { DEFAULT_SCENE, getSceneLabel } from "@/utils/modelUtil";
+import ModelGovernanceCell from "./ModelGovernanceCell";
+import ModelOptimizationCell from "./ModelOptimizationCell";
 import {
   formatBytes,
   formatSpeed,
@@ -106,6 +108,10 @@ function sourceLabel(t: TFunction, source: DetectionModelCatalogRow["source"]) {
       return t("detectionModels.manage.source.imported", {
         ns: "views/settings",
       });
+    case "trained":
+      return t("detectionModels.manage.source.trained", {
+        ns: "views/settings",
+      });
     default:
       return t("detectionModels.manage.source.config", {
         ns: "views/settings",
@@ -169,6 +175,12 @@ export default function ModelCatalogTable({
             <TableHead>{t("detectionModels.manage.catalog.cameras")}</TableHead>
             <TableHead>{t("detectionModels.manage.catalog.source")}</TableHead>
             <TableHead>{t("detectionModels.manage.catalog.status")}</TableHead>
+            <TableHead>
+              {t("detectionModels.manage.optimization.title")}
+            </TableHead>
+            <TableHead>
+              {t("detectionModels.manage.governance.title")}
+            </TableHead>
             <TableHead>{t("detectionModels.manage.catalog.speed")}</TableHead>
             <TableHead className="text-right">
               {t("detectionModels.manage.catalog.actions")}
@@ -224,10 +236,14 @@ export default function ModelCatalogTable({
                         <span>{row.asset.format.toUpperCase()}</span>
                       ) : null}
                       {size ? <span>{size}</span> : null}
-                      {row.asset?.license &&
-                      row.asset.license !== "unspecified" ? (
+                      {row.asset ? (
                         <Badge variant="outline" className="text-xs">
-                          {row.asset.license}
+                          {row.asset.license &&
+                          row.asset.license !== "unspecified"
+                            ? row.asset.license
+                            : t(
+                                "detectionModels.manage.catalog.licenseUndeclared",
+                              )}
                         </Badge>
                       ) : null}
                     </div>
@@ -250,7 +266,39 @@ export default function ModelCatalogTable({
                   )}
                 </TableCell>
                 <TableCell className="align-top">
-                  <Badge variant="outline">{sourceLabel(t, row.source)}</Badge>
+                  <div className="flex max-w-56 flex-col gap-1">
+                    <Badge variant="outline">
+                      {sourceLabel(t, row.source)}
+                    </Badge>
+                    {row.source === "trained" && asset ? (
+                      <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                        <span>
+                          {t(
+                            "detectionModels.manage.catalog.trainedBaseModel",
+                            {
+                              name:
+                                asset.training?.base_model ??
+                                t("detectionModels.manage.unknown"),
+                            },
+                          )}
+                        </span>
+                        <span>
+                          {t("detectionModels.manage.catalog.trainedDataset", {
+                            version:
+                              asset.training?.dataset_version ??
+                              t("detectionModels.manage.unknown"),
+                          })}
+                        </span>
+                        <span className="break-all">
+                          {t("detectionModels.manage.catalog.trainedJob", {
+                            job:
+                              asset.training?.job_id ??
+                              t("detectionModels.manage.unknown"),
+                          })}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
                 </TableCell>
                 <TableCell className="align-top">
                   <Tooltip>
@@ -274,6 +322,16 @@ export default function ModelCatalogTable({
                         : statusHint(t, row.state)}
                     </TooltipContent>
                   </Tooltip>
+                </TableCell>
+                <TableCell className="align-top">
+                  <ModelOptimizationCell optimization={row.optimization} />
+                </TableCell>
+                <TableCell className="align-top">
+                  <ModelGovernanceCell
+                    config={config}
+                    governance={row.governance}
+                    state={row.state}
+                  />
                 </TableCell>
                 <TableCell className="align-top">
                   <Tooltip>

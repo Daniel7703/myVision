@@ -145,6 +145,22 @@
     "annotation_offset": {
       "label": "Annotation offset",
       "description": "Milliseconds to shift detect annotations to better align timeline bounding boxes with recordings; can be positive or negative."
+    },
+    "governance": {
+      "label": "Detection governance",
+      "description": "Frame rate governance for the detection pipeline: named detection fps tiers and a hard cap. Governance is disabled by default and a camera override can only lower the cap or select a different tier.",
+      "enabled": {
+        "label": "Enable detection governance",
+        "description": "Enable detection frame rate governance. While disabled, cameras run at their configured detect fps, no governance frame drops are counted, and the tier and cap are not applied."
+      },
+      "tier": {
+        "label": "Detection fps tier",
+        "description": "Named detection fps tier. The effective detect fps of a camera that selects a tier equals the fps of that tier. Leave empty to keep the configured detect fps."
+      },
+      "max_fps": {
+        "label": "Detection fps hard cap",
+        "description": "Highest detect fps a camera may run at. An effective detect fps above the cap is rejected when the config is validated and is never clamped silently. A camera override can only lower this cap."
+      }
     }
   },
   "face_recognition": {
@@ -157,6 +173,42 @@
     "min_area": {
       "label": "Minimum face area",
       "description": "Minimum area (pixels) of a detected face box required to attempt recognition."
+    }
+  },
+  "frame_privacy": {
+    "label": "Frame privacy",
+    "description": "Privacy transform for this camera's output surfaces. An explicit setting here wins over the global default, and an explicit disable here turns the transform off for this camera. Detection input and recordings stay untouched unless an extension switch is turned on.",
+    "enabled": {
+      "label": "Enabled",
+      "description": "Apply a privacy transform to this camera's output surfaces. Detection input and recordings stay untouched unless an extension switch is turned on."
+    },
+    "kind": {
+      "label": "Transform kind",
+      "description": "Registered transform kind, such as blur, pixelize or silhouette."
+    },
+    "params": {
+      "label": "Transform parameters",
+      "description": "Parameters declared by the selected transform kind. An undeclared parameter or an out of range value is rejected."
+    },
+    "surfaces": {
+      "label": "Output surfaces",
+      "description": "Output surfaces the transform applies to. A mapping lists exactly the surfaces in scope, and a surface it leaves out is left exactly as it is today. When no mapping is set, every output surface is in scope."
+    },
+    "extend_to_recording": {
+      "label": "Extend to recordings",
+      "description": "Also transform newly recorded media. Recordings that already exist are never rewritten."
+    },
+    "extend_to_detection": {
+      "label": "Extend to detection input",
+      "description": "Also transform the frames handed to motion and object detection. This changes what the detector sees."
+    },
+    "max_fps": {
+      "label": "Transform frame rate cap",
+      "description": "Highest transform frame rate for this camera. A continuous surface reuses the most recent transformed frame instead of recomputing, and a single on demand frame is always transformed."
+    },
+    "regions": {
+      "label": "Regions",
+      "description": "Where the transform is applied: the whole frame, or the regions the current frame's detections give."
     }
   },
   "ffmpeg": {
@@ -985,6 +1037,90 @@
     "enabled_in_config": {
       "label": "Original notifications state",
       "description": "Indicates whether notifications were enabled in the original static configuration."
+    }
+  },
+  "notification_routes": {
+    "label": "Notification routes",
+    "description": "Channels that receive each event type for this camera. A rule list for an event type replaces the default rule list for this camera; an empty list selects no channel.",
+    "reviews": {
+      "label": "Reviews",
+      "description": "Channels that receive review notifications for this scope.",
+      "channel": {
+        "label": "Channel",
+        "description": "Name of a channel defined in notification_channels.channels."
+      },
+      "action": {
+        "label": "Action",
+        "description": "Action the channel performs for this event type. A route can select send_text or send_attachment."
+      },
+      "target": {
+        "label": "Target",
+        "description": "Destination inside the channel, such as a chat id. Leave empty to use the destination the channel credentials default to. Only channel kinds that declare target override support accept a target."
+      }
+    },
+    "triggers": {
+      "label": "Triggers",
+      "description": "Channels that receive semantic search trigger notifications for this scope.",
+      "channel": {
+        "label": "Channel",
+        "description": "Name of a channel defined in notification_channels.channels."
+      },
+      "action": {
+        "label": "Action",
+        "description": "Action the channel performs for this event type. A route can select send_text or send_attachment."
+      },
+      "target": {
+        "label": "Target",
+        "description": "Destination inside the channel, such as a chat id. Leave empty to use the destination the channel credentials default to. Only channel kinds that declare target override support accept a target."
+      }
+    },
+    "watchlist_hit": {
+      "label": "Tracked target hits",
+      "description": "Channels that receive tracked target match notifications for this scope.",
+      "channel": {
+        "label": "Channel",
+        "description": "Name of a channel defined in notification_channels.channels."
+      },
+      "action": {
+        "label": "Action",
+        "description": "Action the channel performs for this event type. A route can select send_text or send_attachment."
+      },
+      "target": {
+        "label": "Target",
+        "description": "Destination inside the channel, such as a chat id. Leave empty to use the destination the channel credentials default to. Only channel kinds that declare target override support accept a target."
+      }
+    },
+    "camera_monitoring": {
+      "label": "Camera monitoring",
+      "description": "Channels that receive camera monitoring notifications for this scope.",
+      "channel": {
+        "label": "Channel",
+        "description": "Name of a channel defined in notification_channels.channels."
+      },
+      "action": {
+        "label": "Action",
+        "description": "Action the channel performs for this event type. A route can select send_text or send_attachment."
+      },
+      "target": {
+        "label": "Target",
+        "description": "Destination inside the channel, such as a chat id. Leave empty to use the destination the channel credentials default to. Only channel kinds that declare target override support accept a target."
+      }
+    },
+    "notification_test": {
+      "label": "Test notifications",
+      "description": "Channels that receive test notifications.",
+      "channel": {
+        "label": "Channel",
+        "description": "Name of a channel defined in notification_channels.channels."
+      },
+      "action": {
+        "label": "Action",
+        "description": "Action the channel performs for this event type. A route can select send_text or send_attachment."
+      },
+      "target": {
+        "label": "Target",
+        "description": "Destination inside the channel, such as a chat id. Leave empty to use the destination the channel credentials default to. Only channel kinds that declare target override support accept a target."
+      }
     }
   },
   "onvif": {

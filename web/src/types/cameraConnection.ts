@@ -5,6 +5,7 @@ export type CameraConnectionSourceType =
   | "device"
   | "browser"
   | "phone"
+  | "brand"
   | "custom";
 
 export type CameraConnectionInput = {
@@ -37,12 +38,26 @@ export type CameraConnectionStatus = {
 
 export type CameraConnectionCapabilities = {
   edit_source: boolean;
+  edit_binding?: boolean;
   read_only: boolean;
   credentials: boolean;
   clear_credential: boolean;
   manage_pairing: boolean;
   manage_publish: boolean;
   requires_restart: boolean;
+};
+
+export type CameraConnectionBrand = {
+  provider: string;
+  provider_name: string;
+  account: string;
+  device_id: string;
+  device_name: string;
+  stream_name: string;
+  /** Masked by default, real values only from the raw endpoint. */
+  credentials: Record<string, string>;
+  last_error: string | null;
+  last_error_code: string | null;
 };
 
 export type CameraConnectionDetail = {
@@ -55,13 +70,18 @@ export type CameraConnectionDetail = {
   onvif_host: string | null;
   status: CameraConnectionStatus;
   capabilities: CameraConnectionCapabilities;
+  brand?: CameraConnectionBrand | null;
 };
 
 export type CameraConnectionUpdateRequest = {
-  source: string;
+  /** Required for every source type except brand. */
+  source?: string;
   input_index?: number;
   confirm_probe_failure?: boolean;
   clear_credential?: boolean;
+  /** Brand binding change, the only editable upstream for a brand camera. */
+  account?: string;
+  device_id?: string;
 };
 
 export type CameraConnectionUpdateResponse = {

@@ -6,6 +6,7 @@ import os
 import shutil
 import threading
 from multiprocessing.synchronize import Event as MpEvent
+from typing import Any
 from wsgiref.simple_server import make_server
 
 import cv2
@@ -29,6 +30,8 @@ from frigate.const import (
     PROCESS_PRIORITY_MED,
     REPLAY_CAMERA_PREFIX,
 )
+from frigate.frame_privacy import status as frame_privacy_status
+from frigate.frame_privacy.adapters import SurfaceRequest, transform_yuv
 from frigate.output.birdseye import Birdseye
 from frigate.output.camera import JsmpegCamera
 from frigate.output.preview import PreviewRecorder
@@ -87,11 +90,17 @@ def check_disabled_camera_update(
 
 
 class OutputProcess(FrigateProcess):
-    def __init__(self, config: FrigateConfig, stop_event: MpEvent) -> None:
+    def __init__(
+        self,
+        config: FrigateConfig,
+        stop_event: MpEvent,
+        camera_metrics: Any | None = None,
+    ) -> None:
         super().__init__(
             stop_event, PROCESS_PRIORITY_MED, name="frigate.output", daemon=True
         )
         self.config = config
+        self.camera_metrics = camera_metrics
 
     def is_debug_replay_camera(self, camera: str) -> bool:
         return camera.startswith(REPLAY_CAMERA_PREFIX)
@@ -121,6 +130,11 @@ class OutputProcess(FrigateProcess):
 
     def run(self) -> None:
         self.pre_run_setup(self.config.logger)
+
+        if self.camera_metrics is not None:
+            # the transform reports what it applied through the shared camera
+            # metrics the main process already aggregates
+            frame_privacy_status.install_stats_channel(self.camera_metrics)
 
         # birdseye resizes are small, and OpenCV's per-core thread pool burns
         # ~3x the CPU of running them inline
@@ -297,7 +311,16 @@ class OutputProcess(FrigateProcess):
                 for ws in websockets
             ):
                 # write to the converter for the camera if clients are listening to the specific camera
-                jsmpeg_cameras[camera].write_frame(frame.tobytes())
+                # the transform runs on the raw frame, before the converter
+                # scales and encodes it
+                preview_frame = transform_yuv(
+                    self.config.cameras[camera],
+                    SurfaceRequest("preview", "jsmpeg"),
+                    frame,
+                    current_tracked_objects,
+                    frame_time,
+                )
+                jsmpeg_cameras[camera].write_frame(preview_frame.tobytes())
 
             # send output data to birdseye if websocket is connected or restreaming
             if (

@@ -1,6 +1,6 @@
 import multiprocessing as mp
 import queue
-from multiprocessing.managers import SyncManager, ValueProxy
+from multiprocessing.managers import DictProxy, SyncManager, ValueProxy
 from multiprocessing.sharedctypes import Synchronized
 from multiprocessing.synchronize import Event
 
@@ -12,11 +12,15 @@ class CameraMetrics:
     process_fps: ValueProxy[float]
     skipped_fps: ValueProxy[float]
     dropped_fps: ValueProxy[float]
+    governance_dropped_frames: ValueProxy[int]
     read_start: ValueProxy[float]
     audio_rms: ValueProxy[float]
     audio_dBFS: ValueProxy[float]
 
     frame_queue: queue.Queue
+    # what the frame privacy transform actually applied to every component of
+    # this camera's output surfaces, written by the process that produced it
+    frame_privacy: DictProxy
 
     process_pid: ValueProxy[int]
     capture_process_pid: ValueProxy[int]
@@ -31,11 +35,14 @@ class CameraMetrics:
         self.process_fps = manager.Value("d", 0)
         self.skipped_fps = manager.Value("d", 0)
         self.dropped_fps = manager.Value("d", 0)
+        # governance drops are a monotonic count, so it is wider than an int
+        self.governance_dropped_frames = manager.Value("q", 0)
         self.read_start = manager.Value("d", 0)
         self.audio_rms = manager.Value("d", 0)
         self.audio_dBFS = manager.Value("d", 0)
 
         self.frame_queue = manager.Queue(maxsize=2)
+        self.frame_privacy = manager.dict()
 
         self.process_pid = manager.Value("i", 0)
         self.capture_process_pid = manager.Value("i", 0)

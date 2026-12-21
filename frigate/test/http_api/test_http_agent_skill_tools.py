@@ -123,6 +123,62 @@ class TestAgentSkillTools(BaseTestHttp):
         self.assertEqual(invalid["field"], "name")
         self.assertFalse((self.skills_root / ".." / "escape").exists())
 
+    def test_a_process_skill_cannot_be_created_through_the_tools(self):
+        for arguments, code in (
+            (
+                {
+                    "name": "alpha",
+                    "description": "Use for driveway checks.",
+                    "body": "Look at the latest event image.",
+                    "capabilities": ["frames"],
+                },
+                "unsupported_argument",
+            ),
+            (
+                {
+                    "name": "alpha",
+                    "description": "Use for driveway checks.",
+                    "body": "Steps.\n\ncapabilities:\n  - frames\n",
+                },
+                "capability_declaration",
+            ),
+            (
+                {
+                    "name": "alpha",
+                    "description": "Use for driveway checks.",
+                    "body": "#!/usr/bin/env python3\nprint('hello')\n",
+                },
+                "executable_content",
+            ),
+        ):
+            with self.subTest(code=code):
+                result = asyncio.run(
+                    _execute_create_skill(self._request(), arguments, [])
+                )
+
+                self.assertFalse(result["success"])
+                self.assertEqual(result["code"], code)
+                self.assertFalse(self._skill_file().exists())
+
+        updated = asyncio.run(
+            _execute_update_skill(
+                self._request(),
+                {"name": "alpha", "body": "Body.", "capabilities": ["frames"]},
+                [],
+            )
+        )
+        self.assertFalse(updated["success"])
+        self.assertEqual(updated["code"], "unsupported_argument")
+        self.assertFalse(self._skill_file().exists())
+
+        deleted = asyncio.run(
+            _execute_delete_skill(
+                self._request(), {"name": "alpha", "capabilities": ["frames"]}, []
+            )
+        )
+        self.assertFalse(deleted["success"])
+        self.assertEqual(deleted["code"], "unsupported_argument")
+
     def test_update_and_delete_missing_skills_are_structured_errors(self):
         updated = asyncio.run(
             _execute_update_skill(

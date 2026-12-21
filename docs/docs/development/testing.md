@@ -19,7 +19,12 @@ prints the executed command, exits non-zero on failure, and does not read
 | `scripts/run-regression-tests.sh fast` | `fast-backend` + `fast-frontend` + `sidecar` | all pass |
 | `scripts/run-regression-tests.sh backend-full` | Full `python3 -u -m frigate.test` suite | `OK` |
 | `scripts/run-regression-tests.sh all` | Fast groups, full backend and key E2E | all pass |
+| `scripts/run-regression-tests.sh genai-benchmark` | Offline GenAI behavior benchmark against a configured provider; explicit selection only, never part of `fast` or `all` | non-blocking: `results.json` and `report.html` are written for review and the group never fails or gates the other groups |
 | `python3 scripts/check-openspec.sh` (with OpenSpec CLI in `PATH`) | Strict validation of active changes and main specs | all active changes pass |
+
+`genai-benchmark` is the documented exception to the no-network rule: it is the only group
+that needs a configured GenAI provider and network access, it must be selected explicitly,
+and it is non-blocking. See [GenAI Behavior Benchmark](./genai-behavior-benchmark.md).
 
 Individual shortcuts used while developing:
 

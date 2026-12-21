@@ -590,6 +590,91 @@ A skill name is a single directory name. Names that contain a path separator, `.
 
 The sidecar only sees the skills it can mount. `FRIGATE_HARNESS_SKILLS_DIRS` is a comma separated list and the first root that holds a skill name wins, so put `<config>/chat_skills` first. The skills that ship with Frigate are not inside the sidecar image: mount `skills/` as well if you want the agent to use them.
 
+### Optional manifest fields
+
+The front matter may declare three more fields, and all three are optional: `version`, `parameters`, and `capabilities`. A skill that declares none of them is unchanged, and a field Frigate does not know is ignored, so a skill that carries metadata for another tool stays valid.
+
+The type of a skill follows from `capabilities` alone, and there is no `type` field:
+
+- A skill that declares `capabilities` is a **process skill**. The executable skill runtime carries it and it reaches the agent as an ordinary chat tool, so its body is never loaded as instructions and its name is never sent to the agent as a prompt skill.
+- A skill that declares no `capabilities` stays a **prompt skill**, even when it declares `version` or `parameters`. Its name and description stay in the context, its body is loaded when the agent uses it, and `chat.skills.enabled` keeps choosing it by name.
+
+`version` is a quoted version identifier: one to four numeric components, with an optional pre-release and build suffix, such as `"1"`, `"1.2"`, `"2.0.0"`, or `"1.0.0-rc.1"`. Quote it. An unquoted `1.2` is a YAML number and is refused instead of being guessed at.
+
+`capabilities` is a list of at least one capability name. Every entry has to be non-empty text, and the same name cannot be listed twice.
+
+`parameters` is a list of declarations, and every declaration needs three keys:
+
+- `name`: an identifier that starts with a letter or `_`, continues with letters, digits, `_`, or `-`, and is at most 64 characters. One skill cannot declare the same name twice.
+- `type`: one of `string`, `integer`, `number`, `boolean`, `array`, and `object`.
+- `required`: `true` or `false`. Text such as `"yes"` and numbers are refused.
+
+A declaration may add:
+
+- `description`: text shown next to the field in the settings page.
+- `default`: the value used when none was saved. It has to satisfy the whole declaration, and a required parameter may declare one.
+- `choices`: the values that are allowed. Every choice has to satisfy the declared type and constraints.
+- `minimum` and `maximum`: the range of an `integer` or a `number`. `minimum` cannot be above `maximum`.
+- `min_length` and `max_length`: the length of a `string` or an `array`. `min_length` cannot be above `max_length`.
+- `items`: the type every entry of an `array` has to have.
+
+A constraint a type does not support fails the skill, so `minimum` on a `string` or `items` on an `integer` is refused rather than ignored. Keys Frigate does not know inside a declaration are ignored.
+
+Values an admin saves for a parameter live in a dedicated store inside the user skills root, one file per skill, and never in `config.yml` and never in a skill directory. The shipped `skills/` root is never written.
+
+A prompt skill may declare parameters:
+
+```md title="chat_skills/driveway-check/SKILL.md"
+---
+name: driveway-check
+description: Check whether a vehicle is in the driveway, with a sensitivity an admin chooses.
+version: "1.1.0"
+parameters:
+  - name: threshold
+    type: number
+    required: true
+    description: How sensitive the check is.
+    minimum: 0.1
+    maximum: 0.9
+    default: 0.5
+  - name: mode
+    type: string
+    required: false
+    choices: [fast, slow]
+    default: fast
+---
+
+# Driveway check
+
+1. Read the most recent snapshot of the driveway camera.
+2. Compare what is in it with `threshold`, using `mode` to choose how many frames to look at.
+3. Answer with what was found and which camera was checked.
+```
+
+A process skill declares the capabilities it needs in the same way:
+
+```md title="chat_skills/clip-notes/SKILL.md"
+---
+name: clip-notes
+description: Summarize a clip an admin grants to the skill.
+version: "1.0.0"
+capabilities:
+  - file_inputs
+parameters:
+  - name: detail
+    type: string
+    required: false
+    choices: [brief, full]
+    default: brief
+---
+
+# Clip notes
+
+This skill runs as its own process. The body documents what the skill does for the person who installs it, and is never shown to the agent.
+```
+
+When `version`, `parameters`, or `capabilities` is not valid, the skill fails to load exactly like a skill without a `description`: Frigate skips it, logs a warning that names the directory and the reason, and keeps every other skill. The reason names the field or the parameter and says what is wrong with it. It never repeats the body of `SKILL.md`, a declared value, or anything from the config root. A failed skill is not offered to a run and is not shown as something that can be enabled, and it still owns its name in the root that provides it, so a skill in the other root cannot silently take its place.
+
 ### Creating skills in chat
 
 An admin can ask the agent to save a repeatable procedure as a skill. The agent uses three write tools: `create_skill`, `update_skill`, and `delete_skill`. They write only to `<config>/chat_skills`; the shipped `skills/` directory is read only. Because they are write tools, they are hidden in read only mode and follow the approval setting in full mode. The admin role is checked again when the tool runs, so an always allow rule cannot skip it.
@@ -600,6 +685,8 @@ The agent supplies a name, a description, and the Markdown body. Frigate writes 
 - A description is 1 to 500 characters after trimming.
 - A body is 1 byte to 64 KiB after trimming and must not contain a NUL byte.
 - The generated `SKILL.md` may not exceed 128 KiB.
+
+The write tools only ever produce a prompt skill. They refuse an argument other than the name, the description, and the body, a body that opens with a shebang, a description or a body that declares `capabilities`, and an update of a skill whose front matter already declares `version`, `parameters`, or `capabilities`. A refused request leaves the disk unchanged, so the agent cannot turn a skill into a process skill.
 
 A create is refused when the name already exists in either skills root. An update changes only a user skill and only the fields provided. A delete is idempotent when the user skill is already gone, refuses a shipped skill, and refuses a directory that holds anything besides `SKILL.md`, so extra files are never deleted silently. The tools do not rename a skill; create the new name and delete the old one instead.
 

@@ -2,10 +2,50 @@ import axios from "axios";
 
 import type { ChatModelConfig, ChatRuntimeConfig } from "@/types/frigateConfig";
 
+export type ChatSkillParameterType =
+  "string" | "integer" | "number" | "boolean" | "array" | "object";
+
+export type ChatSkillParameter = {
+  name: string;
+  type: ChatSkillParameterType;
+  required: boolean;
+  description?: string;
+  default?: unknown;
+  choices?: unknown[] | null;
+  minimum?: number | null;
+  maximum?: number | null;
+  min_length?: number | null;
+  max_length?: number | null;
+  items?: string | null;
+};
+
+export type ChatSkillRegistry = {
+  source: string;
+  status: string;
+  status_reason?: string | null;
+  version?: string | null;
+  capabilities?: string[];
+  platform_hints?: string[];
+  dependency_hints?: string[];
+  unlockable_ui_items?: string[];
+};
+
+export type ChatSkillDeployment = {
+  phase?: string | null;
+  result: string;
+  reason: string;
+  start_command?: string | null;
+  deployed_files?: boolean;
+};
+
 export type ChatSkill = {
   name: string;
   description: string;
   source: string;
+  kind?: string;
+  registry?: ChatSkillRegistry;
+  deployment?: ChatSkillDeployment;
+  parameters?: ChatSkillParameter[];
 };
 
 export type ChatSkillProblem = {
@@ -16,6 +56,13 @@ export type ChatSkillProblem = {
 export type ChatSkillsResponse = {
   skills: ChatSkill[];
   problems: ChatSkillProblem[];
+};
+
+export type ChatSkillParametersResponse = {
+  success: boolean;
+  name: string;
+  saved?: string[];
+  message?: string;
 };
 
 export type ChatHarnessStatus = {
@@ -44,6 +91,17 @@ export type ChatHarnessProbeResponse = {
 
 export async function fetchChatSkills(): Promise<ChatSkillsResponse> {
   const response = await axios.get("chat/skills");
+  return response.data;
+}
+
+export async function saveChatSkillParameters(
+  name: string,
+  values: Record<string, unknown>,
+): Promise<ChatSkillParametersResponse> {
+  const response = await axios.patch(
+    `chat/skills/${encodeURIComponent(name)}/parameters`,
+    { values },
+  );
   return response.data;
 }
 

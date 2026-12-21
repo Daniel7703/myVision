@@ -79,6 +79,37 @@ class DetectionModelUrlImportBody(BaseModel):
     )
 
 
+class DetectionModelArtifactBody(BaseModel):
+    """Register an optimized artifact for a configured detection model."""
+
+    backend: str = Field(
+        max_length=64,
+        description="Backend the artifact targets, such as 'openvino:GPU' or 'rknn'.",
+    )
+    path: str | None = Field(
+        default=None,
+        description="Absolute path of an artifact file inside the model cache directory.",
+    )
+    url: str | None = Field(
+        default=None,
+        description="HTTPS URL to download the artifact from.",
+    )
+    filename: str | None = Field(
+        default=None,
+        description="Artifact filename. Derived from the URL if omitted.",
+    )
+    companion_path: str | None = Field(
+        default=None,
+        description="Path of the .bin companion of an OpenVINO IR artifact.",
+    )
+    companion_url: str | None = Field(
+        default=None,
+        description="HTTPS URL of the .bin companion of an OpenVINO IR artifact.",
+    )
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class ValidateDetectionModelBody(BaseModel):
     """Validate an imported model or a pending labelmap against it."""
 
@@ -112,3 +143,17 @@ class ValidateDetectionModelBody(BaseModel):
     )
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+class DetectionModelPublishBody(BaseModel):
+    """Publish the exported artifact of a training job as a model asset."""
+
+    report_id: str | None = Field(
+        default=None,
+        description=(
+            "Identifier of the evaluation report that accepts the artifact. An "
+            "evaluation of this artifact is required before it can be published."
+        ),
+    )
+
+    model_config = ConfigDict(extra="forbid")

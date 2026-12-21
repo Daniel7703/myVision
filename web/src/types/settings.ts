@@ -18,6 +18,7 @@ export const settingsViewGroups = [
     views: [
       "profiles",
       "cameraManagement",
+      "framePrivacy",
       "globalDetect",
       "globalObjects",
       "globalMotion",
@@ -74,6 +75,8 @@ export const settingsViewGroups = [
       "systemGo2rtcStreams",
       "systemDetectorsAndModel",
       "systemDetectionEvaluation",
+      "systemDetectionDatasets",
+      "systemDetectionTraining",
       "systemDatabase",
       "systemMqtt",
       "systemBirdseye",
@@ -94,6 +97,10 @@ export const settingsViewGroups = [
   {
     label: "notifications",
     views: ["notifications"],
+  },
+  {
+    label: "notificationChannels",
+    views: ["notificationChannels"],
   },
   {
     label: "frigateplus",

@@ -41,6 +41,7 @@ from frigate.const import (
 )
 from frigate.events.plate_evidence import prepare_plate_evidence
 from frigate.events.types import EventStateEnum, EventTypeEnum
+from frigate.frame_privacy.adapters import SurfaceRequest
 from frigate.models import Event, ReviewSegment, Timeline
 from frigate.output.birdseye import get_canvas_shape
 from frigate.ptz.autotrack import PtzAutoTracker
@@ -406,7 +407,10 @@ class TrackedObjectProcessor(threading.Thread):
             return {}
 
     def get_current_frame(
-        self, camera: str, draw_options: dict[str, Any] = {}
+        self,
+        camera: str,
+        draw_options: dict[str, Any] = {},
+        privacy: SurfaceRequest | None = None,
     ) -> np.ndarray | None:
         if camera == "birdseye":
             if self.birdseye_yuv_shape is None:
@@ -419,7 +423,7 @@ class TrackedObjectProcessor(threading.Thread):
         if camera_state is None:
             return None
 
-        return camera_state.get_current_frame(draw_options)
+        return camera_state.get_current_frame(draw_options, privacy)
 
     def get_current_frame_time(self, camera: str) -> float:
         """Returns the latest frame time for a given camera."""

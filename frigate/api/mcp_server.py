@@ -31,6 +31,8 @@ from frigate.api.agent_permissions import (
 from frigate.api.agent_tokens import AgentRunClaims, validate_run_token
 from frigate.api.chat import _embeddings_language, _execute_tool_internal
 from frigate.genai.prompts import get_attribute_classifications
+from frigate.genai.skill_deployment import deployment_enabled
+from frigate.genai.skill_tools import process_skill_tool_specs
 from frigate.genai.tool_images import split_tool_image
 from frigate.genai.tool_registry import ToolSpec, build_tool_specs
 
@@ -436,13 +438,18 @@ def create_mcp_app(
 
     def tool_specs() -> list[ToolSpec]:
         config = frigate_app.frigate_config
-        return build_tool_specs(
+        specs = build_tool_specs(
             semantic_search_enabled=bool(
                 getattr(config.semantic_search, "enabled", False)
             ),
             attribute_classifications=get_attribute_classifications(config),
             embeddings_language=_embeddings_language(config),
+            skill_deployment_enabled=deployment_enabled(config),
         )
+
+        # A process skill is an ordinary read-only tool, so the permission mode
+        # and the approval gate treat it like every other read tool.
+        return specs + process_skill_tool_specs(config)
 
     async def call_tool(
         params: dict[str, Any], claims: AgentRunClaims

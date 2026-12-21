@@ -74,6 +74,18 @@ _KINDS = (
     ),
     NoticeKind("shm_too_low", NoticeSeverity.warning, "system", link="/system#storage"),
     NoticeKind(
+        "frame_privacy_degraded",
+        NoticeSeverity.warning,
+        "camera",
+        link="/settings?page=framePrivacy",
+    ),
+    NoticeKind(
+        "frame_privacy_untransformable",
+        NoticeSeverity.warning,
+        "camera",
+        link="/settings?page=framePrivacy",
+    ),
+    NoticeKind(
         "object_processing_behind",
         NoticeSeverity.warning,
         "system",

@@ -16,6 +16,10 @@ from frigate.ffmpeg_presets import (
     parse_preset_input,
     parse_preset_output_record,
 )
+from frigate.frame_privacy.ffmpeg import (
+    record_output_args,
+    resolve_whole_frame_filter,
+)
 from frigate.util.builtin import (
     escape_special_characters,
     generate_color_palette,
@@ -29,6 +33,12 @@ from ..classification import (
     CameraLicensePlateRecognitionConfig,
     CameraSemanticSearchConfig,
 )
+from ..frame_privacy import (
+    FramePrivacyConfig,
+    FramePrivacySettings,
+    default_settings,
+)
+from ..notification_channels import NotificationRoutesConfig
 from .audio import AudioConfig
 from .birdseye import BirdseyeCameraConfig
 from .detect import DetectConfig
@@ -105,6 +115,11 @@ class CameraConfig(FrigateBaseModel):
         title="Face recognition",
         description="Settings for face detection and recognition for this camera. Set enabled to opt in; the global face_recognition master switch must also be enabled.",
     )
+    frame_privacy: FramePrivacyConfig = Field(
+        default_factory=FramePrivacyConfig,
+        title="Frame privacy",
+        description="Privacy transform for this camera's output surfaces. An explicit setting here wins over the global default, and an explicit disable here turns the transform off for this camera. Detection input and recordings stay untouched unless an extension switch is turned on.",
+    )
     ffmpeg: CameraFfmpegConfig = Field(
         title="Streams (FFmpeg)",
         description="Camera stream inputs and FFmpeg options, including binary path, args, hwaccel, and per-role output args.",
@@ -176,6 +191,11 @@ class CameraConfig(FrigateBaseModel):
         title="Notifications",
         description="Settings to enable and control notifications for this camera.",
     )
+    notification_routes: NotificationRoutesConfig = Field(
+        default_factory=NotificationRoutesConfig,
+        title="Notification routes",
+        description="Channels that receive each event type for this camera. A rule list for an event type replaces the default rule list for this camera; an empty list selects no channel.",
+    )
     onvif: OnvifConfig = Field(
         default_factory=OnvifConfig,
         title="ONVIF",
@@ -220,6 +240,30 @@ class CameraConfig(FrigateBaseModel):
     _detect_resolution_source: Literal["config", "probed", "default"] = PrivateAttr(
         default="config"
     )
+
+    # resolved from the camera section and the global default section, with the
+    # source of every value
+    _frame_privacy_settings: FramePrivacySettings = PrivateAttr(
+        default_factory=default_settings
+    )
+
+    def get_frame_privacy(self) -> FramePrivacySettings:
+        """Return the resolved frame privacy settings of this camera."""
+        return self._frame_privacy_settings
+
+    def record_transform(self) -> tuple[str | None, str | None]:
+        """Return the filter newly recorded media has to pass.
+
+        Returns:
+            The whole frame filter, or None together with the readable reason
+            newly recorded media cannot be transformed
+        """
+        settings = self.get_frame_privacy()
+
+        if not settings.records_transformed():
+            return None, None
+
+        return resolve_whole_frame_filter(settings)
 
     def __init__(self, **config):
         # Set zone colors
@@ -315,6 +359,13 @@ class CameraConfig(FrigateBaseModel):
                 or self.ffmpeg.output_args.record
             )
 
+            record_filter, _reason = self.record_transform()
+
+            if record_filter is not None:
+                # newly recorded media has to pass the transform, which a
+                # stream copy cannot do
+                record_args = record_output_args(record_args, record_filter)
+
             ffmpeg_output_args = (
                 record_args
                 + [f"{os.path.join(CACHE_DIR, self.name)}@{CACHE_SEGMENT_FORMAT}.mp4"]
@@ -334,6 +385,11 @@ class CameraConfig(FrigateBaseModel):
                 )
                 or sub_output_args
             )
+
+            sub_filter, _reason = self.record_transform()
+
+            if sub_filter is not None:
+                record_args = record_output_args(record_args, sub_filter)
 
             ffmpeg_output_args = (
                 record_args

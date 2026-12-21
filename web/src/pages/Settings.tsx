@@ -53,6 +53,10 @@ import RegionGridSettingsView from "@/views/settings/RegionGridSettingsView";
 import Go2RtcStreamsSettingsView from "@/views/settings/Go2RtcStreamsSettingsView";
 import DetectionModelsView from "@/views/settings/DetectionModelsView";
 import DetectionEvaluationView from "@/views/settings/DetectionEvaluationView";
+import DetectionDatasetsView from "@/views/settings/DetectionDatasetsView";
+import DetectionTrainingView from "@/views/settings/DetectionTrainingView";
+import NotificationChannelsView from "@/views/settings/NotificationChannelsView";
+import FramePrivacyView from "@/views/settings/FramePrivacyView";
 import {
   SingleSectionPage,
   type SettingsPageProps,
@@ -253,6 +257,7 @@ const SECTION_VIEWS = {
   uiSettings: UiSettingsView,
   profiles: ProfilesView,
   cameraManagement: CameraManagementView,
+  framePrivacy: FramePrivacyView,
   globalDetect: GlobalDetectSettingsPage,
   globalObjects: GlobalObjectsSettingsPage,
   globalMotion: GlobalMotionSettingsPage,
@@ -294,6 +299,8 @@ const SECTION_VIEWS = {
   systemGo2rtcStreams: Go2RtcStreamsSettingsView,
   systemDetectorsAndModel: DetectionModelsView,
   systemDetectionEvaluation: DetectionEvaluationView,
+  systemDetectionDatasets: DetectionDatasetsView,
+  systemDetectionTraining: DetectionTrainingView,
   systemDatabase: SystemDatabaseSettingsPage,
   systemMqtt: SystemMqttSettingsPage,
   systemBirdseye: SystemBirdseyeSettingsPage,
@@ -308,6 +315,7 @@ const SECTION_VIEWS = {
   users: UsersView,
   roles: RolesView,
   notifications: NotificationsSettingsPage,
+  notificationChannels: NotificationChannelsView,
   frigateplus: FrigatePlusSettingsView,
   mediaSync: MediaSyncSettingsView,
   regionGrid: RegionGridSettingsView,

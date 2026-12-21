@@ -44,6 +44,10 @@ from frigate.data_processing.post.task_executor import (
     DaemonTaskExecutor,
 )
 from frigate.data_processing.types import PostProcessDataEnum
+from frigate.frame_privacy.adapters import (
+    transform_encoded_for_model,
+    transform_frame_for_model,
+)
 from frigate.genai import GenAIClient
 from frigate.genai.manager import GenAIClientManager
 from frigate.models import Event, Recordings, ReviewSegment
@@ -537,6 +541,7 @@ class ReviewDescriptionProcessor(PostProcessorApi):
             return
 
         frames = self._load_fast_triage_frames(
+            camera,
             paths,
             review_id,
             camera_config.review.genai.debug_save_thumbnails,
@@ -663,8 +668,55 @@ class ReviewDescriptionProcessor(PostProcessorApi):
         )
         self._release_fast_triage(camera, review_id, token)
 
+    def _model_frame(
+        self, camera: str, component: str, frame: MatLike
+    ) -> MatLike | None:
+        """Return the frame a vision model may see.
+
+        Args:
+            camera: Camera the frame belongs to
+            component: The component that hands the frame to the model
+            frame: The decoded frame, before it is encoded for the model
+
+        Returns:
+            The frame to encode, or None when the frame must not leave this
+            system because it could not be transformed
+        """
+        camera_config = self.config.cameras.get(camera)
+
+        if camera_config is None:
+            logger.warning(
+                "Not sending a frame of unknown camera %s to the model", camera
+            )
+            return None
+
+        return transform_frame_for_model(camera_config, component, frame)
+
+    def _model_image(self, camera: str, component: str, data: bytes) -> bytes | None:
+        """Return the encoded image a vision model may see.
+
+        Args:
+            camera: Camera the image belongs to
+            component: The component that hands the image to the model
+            data: The encoded image
+
+        Returns:
+            The encoded image, or None when the image must not leave this
+            system because it could not be transformed
+        """
+        camera_config = self.config.cameras.get(camera)
+
+        if camera_config is None:
+            logger.warning(
+                "Not sending an image of unknown camera %s to the model", camera
+            )
+            return None
+
+        return transform_encoded_for_model(camera_config, component, data)
+
     def _load_fast_triage_frames(
         self,
+        camera: str,
         paths: list[tuple[str, float]],
         review_id: str,
         save_debug: bool,
@@ -682,9 +734,19 @@ class ReviewDescriptionProcessor(PostProcessorApi):
                 )
                 continue
 
+            model_frame = self._model_frame(camera, "review_fast_triage", thumb_data)
+
+            if model_frame is None:
+                logger.warning(
+                    "Not sending the fast triage preview frame at %s because it "
+                    "could not be transformed",
+                    thumb_path,
+                )
+                continue
+
             ret, jpg = cv2.imencode(
                 ".jpg",
-                _limit_image_height(thumb_data),
+                _limit_image_height(model_frame),
                 [int(cv2.IMWRITE_JPEG_QUALITY), DESCRIPTION_JPEG_QUALITY],
             )
 
@@ -1252,7 +1314,20 @@ class ReviewDescriptionProcessor(PostProcessorApi):
                     image_data = extract_frame_from_recording(rounded_timestamp)
 
                 if image_data:
-                    frames.append((image_data, timestamp))
+                    model_image = self._model_image(
+                        camera, "review_description", image_data
+                    )
+
+                    if model_image is None:
+                        logger.warning(
+                            "Not sending a recording frame for %s at timestamp %s "
+                            "because it could not be transformed",
+                            camera,
+                            timestamp,
+                        )
+                        continue
+
+                    frames.append((model_image, timestamp))
                 else:
                     logger.warning(
                         f"No recording found for {camera} at timestamp {timestamp}"
@@ -1302,9 +1377,19 @@ class ReviewDescriptionProcessor(PostProcessorApi):
                 )
                 continue
 
+            model_frame = self._model_frame(camera, "review_description", thumb_data)
+
+            if model_frame is None:
+                logger.warning(
+                    "Not sending the preview frame at %s because it could not be "
+                    "transformed",
+                    thumb_path,
+                )
+                continue
+
             ret, jpg = cv2.imencode(
                 ".jpg",
-                _limit_image_height(thumb_data),
+                _limit_image_height(model_frame),
                 [int(cv2.IMWRITE_JPEG_QUALITY), DESCRIPTION_JPEG_QUALITY],
             )
             if ret:

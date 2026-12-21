@@ -159,6 +159,7 @@ _WS_GLOBAL_OUTBOUND_TOPICS = frozenset(
         "profile/state",
         "notifications/state",
         "notification_test",
+        "notification_test_result",
     }
 )
 
@@ -178,6 +179,7 @@ _WS_UNRESTRICTED_ONLY_TOPICS = frozenset(
 _WS_ADMIN_ONLY_TOPICS = frozenset(
     {
         "notices",
+        "detection_training_telemetry",
     }
 )
 

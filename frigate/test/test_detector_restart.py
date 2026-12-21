@@ -22,6 +22,7 @@ def _make_detector(
     detector.stop_event = stop_event
     detector.local_stop_event = Mock()
     detector.ready_event = Mock()
+    detector.optimization_status = None
     return detector
 
 
@@ -72,6 +73,7 @@ class TestDetectorRestart(unittest.TestCase):
             stop_event,
             detector.local_stop_event,
             detector.ready_event,
+            status_buffer=None,
         )
         detector_runner.return_value.start.assert_called_once_with()
 

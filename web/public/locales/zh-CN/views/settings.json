@@ -78,6 +78,7 @@
     "triggers": "触发器",
     "roles": "权限组",
     "cameraManagement": "摄像头管理",
+    "framePrivacy": "画面隐私",
     "cameraReview": "核查",
     "globalDetect": "目标检测",
     "general": "常规",
@@ -139,7 +140,10 @@
     "systemGo2rtcStreams": "go2rtc 视频流",
     "maintenance": "维护",
     "systemDetectorsAndModel": "检测器和模型",
-    "systemDetectionEvaluation": "离线检测评估"
+    "systemDetectionEvaluation": "离线检测评估",
+    "notificationChannels": "通知通道",
+    "systemDetectionDatasets": "检测数据集",
+    "systemDetectionTraining": "检测训练"
   },
   "dialog": {
     "unsavedChanges": {
@@ -712,6 +716,14 @@
     "registerDevice": "注册该设备",
     "unregisterDevice": "取消注册该设备",
     "sendTestNotification": "发送测试通知",
+    "testRequestedWithChannels": "已请求发送测试通知。它会发送到浏览器推送和以下渠道：{{channels}}。",
+    "testRequestedNoRoute": "已请求发送测试通知。它只会发送到浏览器推送，因为没有测试路由选择任何渠道。",
+    "testRequestedNoChannels": "已请求发送测试通知。它只会发送到浏览器推送，因为没有配置任何通知渠道。",
+    "testPushSent": "浏览器推送已送达 {{devices}} 台设备。",
+    "testPushFailed": "浏览器推送发送失败：{{error}}",
+    "testPushUnknownError": "无法连接推送服务",
+    "testPushNoDevices": "没有设备注册浏览器推送，因此未发送任何推送。",
+    "testPushNotConfigured": "浏览器推送未配置，因此未发送任何推送。",
     "active": "通知已开启",
     "suspended": "通知已暂停 {{time}}",
     "suspendTime": {
@@ -1133,6 +1145,85 @@
   },
   "cameraWizard": {
     "title": "添加摄像头",
+    "brand": {
+      "title": "添加品牌摄像头",
+      "entry": "使用品牌云账号",
+      "entryDescription": "通过受支持的品牌账号接入摄像头，无需填写视频流地址。",
+      "createSuccess": "品牌摄像头 {{cameraName}} 已创建，请重启 myVision 以应用新的视频流。",
+      "steps": {
+        "provider": "选择品牌",
+        "account": "账号凭据",
+        "device": "发现并选择设备",
+        "name": "命名与确认"
+      },
+      "capabilities": {
+        "discovery": "设备发现",
+        "liveStream": "实时流",
+        "eventClips": "事件片段"
+      },
+      "provider": {
+        "description": "选择要接入的摄像头品牌。",
+        "loading": "正在加载品牌…",
+        "loadError": "无法加载受支持的品牌。",
+        "empty": "尚未注册任何品牌。",
+        "missing": "请先选择品牌。",
+        "capabilities": "能力",
+        "notSupported": "未声明",
+        "notSupportedReason": "该品牌未声明{{capability}}。",
+        "discoveryScope": "发现范围",
+        "scopeAccount": "设备来自账号列表。",
+        "scopeLan": "设备在局域网内发现。",
+        "supportedModels": "支持的型号",
+        "requiredFirmware": "固件要求",
+        "networkRequirements": "必需条件",
+        "capabilityGaps": "能力缺口",
+        "knownLimitations": "已知限制",
+        "streamTtl": "流地址有效期为 {{seconds}} 秒，到期会自动刷新。",
+        "interface": "接口",
+        "endpoints": "接口地址"
+      },
+      "account": {
+        "mode": "账号",
+        "modeNew": "新账号",
+        "modeExisting": "已保存的账号",
+        "saved": "已保存的账号",
+        "selectSaved": "选择账号",
+        "id": "账号标识",
+        "idPlaceholder": "home",
+        "idHint": "用于在配置中标识该账号的名称。",
+        "idRequired": "请填写账号标识。",
+        "credentials": "凭据",
+        "showCredentials": "显示凭据",
+        "hideCredentials": "隐藏凭据",
+        "savedPlaceholder": "已保存",
+        "savedHint": "该值已保存，留空表示保持原值。",
+        "fieldRequired": "请填写{{field}}。",
+        "saveError": "无法保存账号。",
+        "refreshWarning": "账号已保存，但以下摄像头刷新失败：{{cameras}}。"
+      },
+      "device": {
+        "description": "账号 {{account}} 下的设备。",
+        "discovering": "正在发现设备…",
+        "discoveryError": "无法发现该账号下的设备。",
+        "empty": "该账号下未发现任何设备。",
+        "online": "在线",
+        "offline": "离线",
+        "boundTo": "已连接到 {{camera}}。",
+        "unavailable": "该设备无法接入。"
+      },
+      "name": {
+        "label": "摄像头名称",
+        "placeholder": "前门",
+        "finalName": "摄像头将以 {{name}} 创建。",
+        "required": "请填写摄像头名称。",
+        "tooLong": "摄像头名称过长。",
+        "create": "创建摄像头",
+        "createError": "无法创建摄像头。",
+        "summaryProvider": "品牌：{{provider}}",
+        "summaryAccount": "账号：{{account}}",
+        "summaryDevice": "设备：{{device}}"
+      }
+    },
     "description": "请按照以下步骤添加摄像头至 myVision 中。",
     "steps": {
       "nameAndConnection": "名称与连接",
@@ -1642,7 +1733,25 @@
         "device": "服务器设备",
         "browser": "浏览器摄像头",
         "phone": "手机摄像头",
+        "brand": "品牌云摄像头",
         "custom": "自定义摄像头"
+      },
+      "brand": {
+        "provider": "品牌",
+        "account": "账号",
+        "device": "设备",
+        "credentials": "凭据",
+        "lastError": "最近错误",
+        "sharedRefusal": "该视频流与其他摄像头共享（{{cameras}}），无法在此修改绑定。",
+        "discoveryFailed": "无法发现该账号下的设备。",
+        "bindingRequired": "请选择账号和设备。",
+        "loadingAccounts": "正在加载账号…",
+        "selectAccount": "选择账号",
+        "loadingDevices": "正在发现设备…",
+        "selectDevice": "选择设备",
+        "boundTo": "已连接到 {{camera}}",
+        "bindingHint": "视频流地址由品牌解析，只能修改账号和设备。",
+        "restartHint": "新的绑定将在重启 myVision 后生效。"
       },
       "upstream": "上游地址",
       "showCredentials": "显示凭据",
@@ -2629,6 +2738,16 @@
     "scenes": {
       "default": "默认"
     },
+    "governance": {
+      "tierHint": "每个档位都会为使用它的相机设定检测帧率，每个选项都显示该档位对应的帧率。为相机选择“未选择档位”会恢复全局默认；未设置全局档位时，相机沿用已配置的检测帧率。",
+      "tiers": {
+        "eco": "节能（2 帧/秒）",
+        "standard": "标准（5 帧/秒）",
+        "high": "高（8 帧/秒）",
+        "maximum": "最高（10 帧/秒）",
+        "null": "未选择档位"
+      }
+    },
     "hardware": {
       "label": "硬件",
       "placeholder": "选择硬件",
@@ -2675,7 +2794,8 @@
         "upload": "已上传",
         "url": "URL",
         "imported": "已导入",
-        "plus": "myVision+"
+        "plus": "myVision+",
+        "trained": "已训练"
       },
       "status": {
         "running": "运行中",
@@ -2743,7 +2863,50 @@
         "validatedNoDetails": "{{model}} 校验通过。",
         "validateFailed": "无法校验该模型。",
         "emptyTitle": "没有检测模型",
-        "emptyDescription": "向配置添加模型以开始检测目标。"
+        "emptyDescription": "向配置添加模型以开始检测目标。",
+        "licenseUndeclared": "许可未声明",
+        "trainedBaseModel": "基础模型：{{name}}",
+        "trainedDataset": "数据集版本：{{version}}",
+        "trainedJob": "训练任务：{{job}}"
+      },
+      "optimization": {
+        "artifact_format": "产物格式",
+        "candidates": "候选后端",
+        "no_probes": "没有上报任何候选后端。",
+        "probe_available": "可用",
+        "probe_selected": "已选择",
+        "probe_skipped": "已跳过",
+        "reason": "原因",
+        "selected_backend": "已选后端",
+        "source": "来源",
+        "source_auto_export": "自动导出",
+        "source_cache": "复用缓存",
+        "state_failed": "失败",
+        "state_failed_hint": "硬件优化未能完成，因此该模型继续使用原始文件运行。",
+        "state_not_optimized": "未优化",
+        "state_not_optimized_hint": "该模型没有使用硬件优化后的产物，因此使用原始文件运行。",
+        "state_optimized": "已优化",
+        "state_optimized_hint": "该模型使用硬件优化后的产物运行。",
+        "state_optimizing": "优化中",
+        "state_optimizing_hint": "正在准备硬件优化后的产物。在其就绪之前，该模型使用原始文件运行。",
+        "state_unknown": "未知",
+        "state_unknown_hint": "尚无检测器上报该模型的优化状态。",
+        "title": "优化",
+        "verification_failed": "输出校验失败",
+        "verification_incomplete": "输出校验未完成",
+        "verification_passed": "输出校验通过"
+      },
+      "governance": {
+        "title": "治理",
+        "state_enabled": "治理已开启",
+        "state_disabled": "治理已关闭",
+        "state_mixed": "混合",
+        "cameraDetail": "档位：{{tier}} · 上限：{{cap}} · 丢弃：{{dropped}}",
+        "latencyDetail": "p50 {{p50}} · p95 {{p95}} · p99 {{p99}}",
+        "nothingReported": "该模型没有上报治理数据。",
+        "clearedNote": "该模型未运行时，治理数值不可用。",
+        "fpsValue": "{{fps}} 帧/秒",
+        "msValue": "{{value}} 毫秒"
       },
       "default": {
         "title": "默认模型",
@@ -2976,6 +3139,75 @@
       "source": {
         "builtin": "内置",
         "user": "自定义"
+      },
+      "registry": {
+        "title": "注册信息",
+        "readOnly": "仅供参考。注册信息来自技能清单，无法在此处更改。",
+        "status": "状态",
+        "valid": "有效",
+        "unavailable": "不可用",
+        "version": "版本",
+        "capabilities": "能力",
+        "platform": "平台要求",
+        "dependencies": "依赖",
+        "uiItems": "界面项",
+        "none": "无"
+      },
+      "parameters": {
+        "title": "参数",
+        "hint": "已保存的值会在技能的下一次请求中发送给它。留空的字段会保留已保存的值，“清除已保存的值”则会回退到声明的默认值。",
+        "save": "保存参数",
+        "clear": "清除已保存的值",
+        "saved": "参数已保存。",
+        "required": "必填",
+        "optional": "可选",
+        "noValue": "保留已保存的值",
+        "unbounded": "无上限",
+        "default": "默认值：{{value}}",
+        "choices": "可选值：{{values}}",
+        "range": "范围：{{minimum}} 到 {{maximum}}",
+        "length": "长度：{{minimum}} 到 {{maximum}}",
+        "items": "元素类型：{{type}}",
+        "arrayPlaceholder": "JSON 数组，例如 [\"front\", \"back\"]",
+        "objectPlaceholder": "JSON 对象，例如 {\"key\": \"value\"}",
+        "type": {
+          "string": "文本",
+          "integer": "整数",
+          "number": "数字",
+          "boolean": "是或否",
+          "array": "列表",
+          "object": "对象"
+        },
+        "errors": {
+          "choice": "请选择已声明的值之一。",
+          "integer": "请输入整数。",
+          "number": "请输入数字。",
+          "json": "请输入有效的 JSON。",
+          "array": "请输入 JSON 数组，例如 [1, 2]。",
+          "object": "请输入 JSON 对象，例如 {\"key\": \"value\"}。",
+          "saveFailed": "无法保存参数。"
+        }
+      },
+      "deployment": {
+        "title": "部署",
+        "status": "结果",
+        "phase": "阶段",
+        "reason": "原因",
+        "startCommand": "启动命令",
+        "readOnly": "仅供参考。部署会写入状态与启动命令，两者都无法在此处更改。",
+        "deleteHint": "该技能的目录中仍有已部署的文件。除 SKILL.md 之外还包含其他内容的技能目录无法删除，请先手动移除已部署的文件，然后再删除该技能。",
+        "success": "已部署",
+        "failure": "失败",
+        "cancelled": "已取消",
+        "notDeployed": "未部署",
+        "phases": {
+          "plan": "规划",
+          "probe": "探测",
+          "install": "安装",
+          "smoke": "冒烟测试",
+          "register": "注册",
+          "rollback": "回滚"
+        }
       }
     },
     "errors": {
@@ -3002,5 +3234,464 @@
     "auto": "自动（OpenAI，兼容 Token Plan 回退）",
     "openai": "OpenAI 音频转写",
     "dashscope_multimodal": "DashScope 多模态"
+  },
+  "notificationChannels": {
+    "status": {
+      "title": "通道状态",
+      "description": "每个已配置通道的可用性、队列状态与最近一次投递。",
+      "empty": "尚未配置任何通道。请在下方配置中新增通道。",
+      "channel": "通道",
+      "kind": "种类",
+      "availability": "可用性",
+      "queue": "队列",
+      "lastDelivery": "最近投递",
+      "available": "可用",
+      "unavailable": "不可用",
+      "disabled": "已停用",
+      "queueValue": "待处理 {{pending}} / {{queueSize}}",
+      "noDelivery": "暂无投递",
+      "attempts": "尝试次数：{{attempts}} / {{maxAttempts}}",
+      "reason": "原因：{{reason}}"
+    },
+    "state": {
+      "queued": "排队中",
+      "sent": "已发送",
+      "retrying": "重试中",
+      "failed": "失败"
+    },
+    "action": {
+      "send_text": "发送文本",
+      "send_attachment": "发送附件",
+      "reply": "回复",
+      "react": "回应"
+    },
+    "instance": {
+      "label": "通道 {{name}}",
+      "description": "一个全局定义的通道实例。"
+    },
+    "kinds": {
+      "title": "通道种类",
+      "description": "每个已注册通道种类的能力声明。",
+      "actions": "动作",
+      "credentials": "凭据字段",
+      "components": "必需组件",
+      "noComponents": "无需额外组件",
+      "attachmentLimits": "附件限制",
+      "maxSize": "最大 {{size}} MB",
+      "formats": "格式：{{formats}}"
+    }
+  },
+  "framePrivacy": {
+    "title": "画面隐私",
+    "description": "对系统对外输出的画面施加变换。只有被选中的输出面会被变换；检测输入与录像保持原始像素，除非打开扩展开关。",
+    "scope": "配置对象",
+    "globalScope": "全局默认",
+    "globalScopeHint": "全局默认对没有单独配置画面隐私的摄像头生效。选择摄像头可查看并修改它实际生效的设置。",
+    "enabled": "启用变换",
+    "kind": "变换种类",
+    "kinds": {
+      "blur": {
+        "label": "模糊",
+        "description": "对所选像素施加高斯模糊",
+        "params": {
+          "strength": {
+            "label": "强度",
+            "description": "模糊的 sigma 值，单位为像素"
+          }
+        }
+      },
+      "pixelize": {
+        "label": "像素化",
+        "description": "对所选像素施加块状像素化",
+        "params": {
+          "block_size": {
+            "label": "块大小",
+            "description": "单个像素块的边长，单位为像素"
+          }
+        }
+      },
+      "silhouette": {
+        "label": "剪影",
+        "description": "对所选像素施加纯色填充",
+        "params": {
+          "opacity": {
+            "label": "不透明度",
+            "description": "纯色填充的不透明度，1 为完全不透明"
+          }
+        }
+      },
+      "depth_map": {
+        "label": "深度图",
+        "description": "基于深度图的匿名化",
+        "params": {
+          "threshold": {
+            "label": "阈值",
+            "description": "用于选择像素的深度阈值"
+          }
+        }
+      }
+    },
+    "maxFps": "变换帧率上限",
+    "surfaces": "输出面",
+    "extensions": "扩展",
+    "extensionsHint": "两个开关默认关闭。录像扩展只变换开关打开之后新产生的媒体；检测输入扩展会改变运动检测与目标检测看到的画面。",
+    "regionMode": "区域模式",
+    "regionHint": "区域模式只变换同一帧检测结果给出的区域，未被检测到的目标不会被变换。当前帧没有可用区域时，由下面的回退策略决定。",
+    "regionCategories": "区域标签（英文逗号分隔）",
+    "regionCategoriesHint": "只有该摄像头跟踪的标签才能成为区域。该摄像头跟踪：{{categories}}。",
+    "regionCategoriesNone": "该摄像头没有跟踪任何标签，因此永远不会产生检测区域，每一帧都会使用下面的回退策略。",
+    "regionCategoriesUnavailable": "以下标签未被该摄像头跟踪，永远不会成为区域：{{categories}}。没有其他区域的帧都会使用下面的回退策略。",
+    "cameraCategoriesUnavailable": "该摄像头未跟踪的区域标签永远不会成为区域：{{categories}}。",
+    "appliedScope": "作用范围：{{scope}}",
+    "transformScope": {
+      "full_frame": "整帧",
+      "regions": "检测区域",
+      "none": "无"
+    },
+    "regionPadding": "区域外扩（像素）",
+    "noRegionFallback": "当前帧没有区域时的回退",
+    "restartHint": "已保存的设置将在重启后生效，下方各输出面仍显示当前运行状态。",
+    "restart": "立即重启",
+    "cameraEnabled": "已启用：{{kind}}，变换帧率上限 {{maxFps}}",
+    "cameraDisabled": "未启用，所有输出与现状一致",
+    "frames": "已变换 {{transformed}} 帧，复用 {{reused}} 帧，跳过 {{skipped}} 帧，{{fps}} fps",
+    "surface": {
+      "preview": "实时预览",
+      "export": "导出",
+      "share": "分享",
+      "vision_model_input": "送入视觉模型的图像"
+    },
+    "extension": {
+      "recording": "同时变换新产生的录像",
+      "detection_input": "同时变换检测输入"
+    },
+    "state": {
+      "off": "关闭",
+      "pending": "等待第一帧",
+      "applied": "已变换",
+      "degraded": "未变换",
+      "untransformable": "无法变换"
+    },
+    "regions": {
+      "full_frame": "整帧",
+      "detections": "按检测区域"
+    },
+    "fallback": {
+      "full_frame": "变换整帧",
+      "untransformed": "送出未变换画面"
+    },
+    "toast": {
+      "saved": "画面隐私设置已保存",
+      "savedRestart": "画面隐私设置已保存，重启后生效",
+      "failed": "画面隐私设置被拒绝：{{error}}"
+    },
+    "untransformablePaths": {
+      "title": "无法变换的输出路径",
+      "hint": "这些输出路径不会经过变换阶段，因此选择输出面不会改变它们送出的画面。"
+    },
+    "untransformablePath": {
+      "birdseye_latest_frame": "Birdseye 最新帧",
+      "preview_recorder": "预览片段",
+      "event_thumbnail": "追踪目标缩略图",
+      "review_thumbnail": "核查缩略图",
+      "recordings_snapshot": "录像快照"
+    },
+    "component": {
+      "latest_frame": "最新帧",
+      "jsmpeg": "JSMPEG 实时流",
+      "imagestream": "图像流",
+      "grid_snapshot": "网格快照",
+      "go2rtc_restream": "go2rtc 转流",
+      "clip": "导出片段",
+      "thumbnail": "缩略图",
+      "shared_link": "分享链接",
+      "review_fast_triage": "核查快速研判",
+      "object_description": "目标描述",
+      "vlm_watch": "视觉模型监看",
+      "chat": "聊天",
+      "motion_and_objects": "运动与目标"
+    },
+    "reason": {
+      "go2rtcRestream": "转流由 go2rtc 提供，不经过进程内的画面处理。",
+      "sharedLink": "分享只提供录像播放器的链接，播放器从录像提供画面，不经过进程内的画面处理。",
+      "birdseyeLatestFrame": "Birdseye 画面由输出进程用摄像头原始帧合成，从不经过变换阶段。",
+      "previewRecorder": "低帧率预览录像器自行写入静帧并据此编码预览片段，因此它们从不经过变换阶段。",
+      "eventThumbnail": "追踪目标缩略图由为该目标缓存的帧生成并随事件保存，因此从不经过变换阶段。",
+      "reviewThumbnail": "核查缩略图由核查维护进程写入磁盘并从已存媒体提供，因此从不经过变换阶段。",
+      "recordingsSnapshot": "快照从已保存的录像文件中截取，因此该接口从不经过变换阶段。",
+      "modelImageDecodeFailed": "送入模型的图像无法解码。",
+      "modelImageEncodeFailed": "变换后的图像无法编码。",
+      "noRegionUntransformed": "当前帧没有区域，且回退策略为送出未变换画面。",
+      "invalidFrame": "变换返回了无效画面。",
+      "regionShapeUnexpected": "变换返回的区域形状不符合预期（ValueError）。",
+      "depthMapRuntimeMissing": "深度图变换需要本部署未提供的深度模型运行时。",
+      "exportFailedBeforeProduct": "导出在写出产物之前失败。",
+      "imageProductDecodeFailed": "图像产物无法解码。",
+      "imageProductWriteFailed": "变换后的图像无法写入。",
+      "thumbnailTransformFailed": "缩略图变换失败。",
+      "ffmpegNoDetections": "ffmpeg 产物没有逐帧检测结果，且无区域回退策略为送出未变换画面。"
+    }
+  },
+  "detectionDatasets": {
+    "title": "检测数据集",
+    "description": "从摄像头收集画面、标注目标并导出数据集版本，用于微调检测模型。",
+    "adminOnlyTitle": "仅限管理员",
+    "adminOnlyDescription": "只有管理员可以管理检测数据集与标注。",
+    "create": "新建数据集",
+    "namePlaceholder": "数据集名称",
+    "descriptionPlaceholder": "描述（可选）",
+    "createButton": "创建数据集",
+    "created": "数据集已创建",
+    "deleted": "数据集已删除",
+    "deleteTitle": "删除该数据集？",
+    "deleteDescription": "数据集及其图像、标注、版本与导出都会被删除。摄像头的录像与快照不受影响。",
+    "limitsTitle": "当前生效的上限",
+    "datasetMaxBytes": "数据集存储：{{value}} 字节",
+    "fileMaxBytes": "单个文件：{{value}} 字节",
+    "exportMaxBytes": "导出包：{{value}} 字节",
+    "listTitle": "数据集",
+    "empty": "还没有数据集。",
+    "counts": "{{labels}} 个标签，{{images}} 张图像，{{annotations}} 个标注，{{sequences}} 个序列",
+    "open": "打开",
+    "detail": {
+      "back": "返回数据集列表",
+      "loadFailed": "无法加载该数据集。",
+      "summaryTitle": "概览",
+      "summary": "{{labels}} 个标签，{{images}} 张图像，{{sequences}} 个序列",
+      "tabs": {
+        "images": "图像",
+        "labels": "标签",
+        "sequences": "序列",
+        "versions": "版本",
+        "stats": "统计",
+        "exports": "导出"
+      }
+    },
+    "images": {
+      "addTitle": "添加图像",
+      "camera": "摄像头",
+      "frameTime": "帧时间（Unix 秒）",
+      "frameTimeInvalid": "请输入数字格式的帧时间。",
+      "addPausedFrame": "添加暂停核查帧",
+      "selectEvent": "带快照的事件",
+      "addEvent": "添加事件快照",
+      "uploadHint": "或上传图像文件",
+      "added": "图像已添加",
+      "listTitle": "图像",
+      "empty": "还没有图像。",
+      "unknownSource": "来源未知",
+      "size": "{{width}}x{{height}}",
+      "annotationCount_other": "{{count}} 个标注",
+      "annotate": "标注",
+      "deleted": "图像已删除"
+    },
+    "annotation": {
+      "label": "标签",
+      "labelPlaceholder": "选择标签",
+      "drawHint": "在图像上拖动以绘制边界框。选中后可移动或调整大小。",
+      "errorTitle": "标注未能保存",
+      "imageAlt": "数据集图像",
+      "loadingImage": "正在加载图像...",
+      "noLabelSelected": "请先选择标签再绘制边界框。",
+      "created": "标注已保存",
+      "updated": "标注已更新",
+      "deleted": "标注已删除",
+      "candidateStatus": {
+        "ok": "候选可用。",
+        "unavailable": "自动检测不可用，请手动绘制边界框。",
+        "failed": "检测请求失败，请手动绘制边界框。",
+        "timeout": "检测请求超时，请手动绘制边界框。"
+      },
+      "detectNone": "未检测到目标。",
+      "candidatesReturned": "请逐个确认、修正或丢弃候选。",
+      "annotations": "标注",
+      "noAnnotations": "还没有标注。",
+      "unknownLabel": "未知标签",
+      "corrected": "已修正",
+      "source": {
+        "manual": "手动",
+        "auto_detect": "自动检测",
+        "segmentation": "提示分割",
+        "unknown": "来源未知"
+      },
+      "candidates": "未确认的候选",
+      "detect": "检测目标",
+      "positivePoint": "添加正向点",
+      "negativePoint": "添加负向点",
+      "useSelectedBox": "用所选框作为提示",
+      "clearPrompts": "清除提示",
+      "requestSegmentation": "按提示分割",
+      "noCandidates": "暂无候选。可运行检测或添加提示后请求分割。",
+      "unconfirmed": "未确认",
+      "confidence": "置信度 {{value}}%",
+      "confirm": "确认",
+      "adjust": "调整",
+      "adjustHint": "拖动候选框进行调整，然后确认。",
+      "discard": "丢弃"
+    },
+    "labels": {
+      "title": "标签",
+      "namePlaceholder": "标签名称",
+      "add": "添加标签",
+      "empty": "还没有标签。",
+      "save": "保存",
+      "rename": "重命名",
+      "created": "标签已创建",
+      "renamed": "标签已重命名",
+      "deleted": "标签已删除"
+    },
+    "sequences": {
+      "create": "新建序列",
+      "namePlaceholder": "序列名称",
+      "noImages": "请先向数据集添加图像。",
+      "imageEntry": "图像 {{id}}，{{annotations}} 个标注",
+      "createButton": "创建序列",
+      "cameraHint": "摄像头：{{camera}}",
+      "created": "序列已创建",
+      "failed": "无法创建该序列。",
+      "title": "序列",
+      "empty": "还没有序列。",
+      "members_other": "{{count}} 张图像",
+      "event": "事件 {{id}}",
+      "view": "查看",
+      "deleted": "序列已删除",
+      "detailTitle": "序列 {{name}}",
+      "memberInfo": "{{annotations}} 个标注，{{width}}x{{height}}",
+      "unknownSource": "来源未知"
+    },
+    "versions": {
+      "create": "新建版本",
+      "namePlaceholder": "版本名称",
+      "createButton": "创建版本",
+      "created": "版本已创建",
+      "title": "版本",
+      "empty": "还没有版本。",
+      "summary": "{{images}} 张图像，{{annotations}} 个标注，创建于 {{created}}",
+      "view": "查看",
+      "deleted": "版本已删除",
+      "detailTitle": "版本 {{name}}",
+      "imageCount_other": "{{count}} 张图像",
+      "annotationCount_other": "{{count}} 个标注",
+      "image": "图像",
+      "source": "来源",
+      "method": "标注方式",
+      "annotations": "标注",
+      "unknown": "未知"
+    },
+    "stats": {
+      "title": "统计",
+      "ratioInvalid": "请输入数字格式的划分比例。",
+      "images_other": "{{count}} 张图像",
+      "annotatedImages_other": "{{count}} 张已标注图像",
+      "annotations_other": "{{count}} 个标注",
+      "sequences_other": "{{count}} 个序列",
+      "labels": "各标签标注数",
+      "sizeDistribution": "边界框尺寸分布",
+      "small_other": "小 {{count}}",
+      "medium_other": "中 {{count}}",
+      "large_other": "大 {{count}}",
+      "unavailable": "统计信息不可用。",
+      "splitTitle": "训练与验证划分",
+      "scopeCurrent": "当前编辑状态",
+      "compute": "计算划分",
+      "train_other": "训练图像 {{count}} 张",
+      "val_other": "验证图像 {{count}} 张"
+    },
+    "exports": {
+      "create": "新建导出",
+      "version": "版本",
+      "splitRatio": "划分比例（可选）",
+      "createButton": "创建导出",
+      "created": "导出已创建",
+      "deleted": "导出已删除",
+      "title": "导出",
+      "empty": "还没有导出。",
+      "format": "格式",
+      "createdAt": "创建时间",
+      "size": "大小（字节）",
+      "images": "图像",
+      "annotations": "标注",
+      "actions": "操作",
+      "download": "下载"
+    }
+  },
+  "detectionTraining": {
+    "title": "检测训练",
+    "description": "在数据集版本上微调检测模型，跟踪训练过程，并通过模型管理器发布导出的产物。",
+    "adminOnlyTitle": "仅限管理员",
+    "adminOnlyDescription": "只有管理员可以提交与管理检测训练任务。",
+    "limitsTitle": "当前生效的上限",
+    "maxConcurrentJobs": "并发任务数：{{value}}",
+    "maxWallClock": "墙钟时长上限：{{value}} 秒",
+    "workspaceMaxBytes": "工作区：{{value}} 字节",
+    "artifactMaxBytes": "产物：{{value}} 字节",
+    "jobsTitle": "任务",
+    "noJobs": "还没有训练任务。",
+    "openJob": "打开",
+    "submit": {
+      "title": "提交任务",
+      "dataset": "数据集",
+      "version": "数据集版本",
+      "baseModel": "基础模型",
+      "param": {
+        "epochs": "训练轮次",
+        "batch_size": "批大小",
+        "input_size": "输入尺寸",
+        "learning_rate": "学习率",
+        "device": "设备"
+      },
+      "rangeError": "{{name}} 必须在 {{min}} 到 {{max}} 之间。提交值：{{value}}。",
+      "strideError": "{{name}} 必须是 {{stride}} 的整数倍。提交值：{{value}}。",
+      "submit": "提交任务",
+      "submitted": "任务已提交"
+    },
+    "job": {
+      "title": "任务 {{id}}",
+      "state": {
+        "queued": "排队中",
+        "running": "运行中",
+        "completed": "已完成",
+        "failed": "已失败",
+        "cancelled": "已取消"
+      },
+      "blocked": "预检未通过",
+      "unknown": "未知",
+      "dataset": "数据集 {{dataset}}，版本 {{version}}",
+      "baseModel": "基础模型：{{name}}",
+      "params": "轮次 {{epochs}}，批大小 {{batch}}，输入 {{size}}，学习率 {{rate}}",
+      "endReason": "结束原因：{{reason}}",
+      "queueReason": "排队原因：{{reason}}",
+      "cancelled": "由 {{by}} 于 {{at}} 取消",
+      "cancel": "取消任务",
+      "cancelledToast": "任务已取消",
+      "retrain": "再次训练",
+      "retrained": "新任务已排队",
+      "preflightTitle": "预检项",
+      "telemetryTitle": "进度与指标",
+      "progress": "第 {{epoch}} / {{total}} 轮，损失 {{loss}}",
+      "noTelemetry": "尚未收到遥测数据。",
+      "eventCount_other": "{{count}} 条事件",
+      "artifactTitle": "导出的产物",
+      "artifactFormat": "{{format}} 模型 {{file}}",
+      "artifactDigest": "摘要 {{digest}}",
+      "artifactSize": "{{size}} 字节，导出于 {{exported}}",
+      "deleteArtifact": "删除产物",
+      "artifactDeleted": "产物已删除",
+      "artifactDeletedAt": "产物已于 {{at}} 删除。",
+      "evaluationTitle": "验收评估",
+      "confidence": "置信度阈值",
+      "iou": "IoU 阈值",
+      "thresholdInvalid": "{{name}} 必须在 0 到 1 之间。提交值：{{value}}。",
+      "runEvaluation": "运行评估",
+      "evaluated": "评估报告已生成",
+      "noEvaluations": "还没有评估报告。",
+      "selectReport": "评估报告",
+      "reportMetrics": "精确率 {{precision}}，召回率 {{recall}}，F1 {{f1}}，mAP@50 {{map50}}，mAP@50:95 {{map5095}}",
+      "reportDigest": "产物摘要 {{digest}}",
+      "reportRequired": "发布前请选择评估报告。",
+      "publish": "发布为模型",
+      "published": "产物已发布",
+      "publishedHint": "已发布为模型 {{model}}。请在模型管理页面把它分配给摄像头。"
+    }
   }
 }

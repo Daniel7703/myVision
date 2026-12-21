@@ -4,6 +4,7 @@ import unittest
 from threading import Thread
 from unittest.mock import MagicMock, patch
 
+from frigate.config.frame_privacy import FramePrivacySettings
 from frigate.data_processing.post.object_descriptions import (
     ObjectDescriptionProcessor,
 )
@@ -22,6 +23,7 @@ class TestObjectDescriptionExecutor(unittest.TestCase):
         camera.objects.genai.required_zones = []
         camera.objects.genai.use_snapshot = False
         camera.objects.genai.debug_save_thumbnails = False
+        camera.get_frame_privacy.return_value = FramePrivacySettings()
 
         self.config = MagicMock()
         self.config.cameras = {"front": camera}
@@ -79,7 +81,7 @@ class TestObjectDescriptionExecutor(unittest.TestCase):
 
     @patch(
         "frigate.data_processing.post.object_descriptions.Event.get",
-        return_value=MagicMock(id=EVENT_ID),
+        return_value=MagicMock(id=EVENT_ID, camera="front"),
     )
     @patch(
         "frigate.data_processing.post.object_descriptions.create_thumbnail",
@@ -108,7 +110,7 @@ class TestObjectDescriptionExecutor(unittest.TestCase):
 
     @patch(
         "frigate.data_processing.post.object_descriptions.Event.get",
-        return_value=MagicMock(id=EVENT_ID),
+        return_value=MagicMock(id=EVENT_ID, camera="front"),
     )
     @patch(
         "frigate.data_processing.post.object_descriptions.create_thumbnail",
@@ -137,7 +139,7 @@ class TestObjectDescriptionExecutor(unittest.TestCase):
 
     @patch(
         "frigate.data_processing.post.object_descriptions.Event.get",
-        return_value=MagicMock(id=EVENT_ID),
+        return_value=MagicMock(id=EVENT_ID, camera="front"),
     )
     @patch(
         "frigate.data_processing.post.object_descriptions.create_thumbnail",

@@ -18,7 +18,16 @@ import type {
   DetectionModelConfig,
   FrigateConfig,
 } from "@/types/frigateConfig";
-import type { DetectorRuntimeState, FrigateStats } from "@/types/stats";
+import type {
+  DetectorRuntimeState,
+  FrigateStats,
+  ModelOptimization,
+  ModelOptimizationLoadLevel,
+  ModelOptimizationProbe,
+  ModelOptimizationSource,
+  ModelOptimizationState,
+  ModelOptimizationVerification,
+} from "@/types/stats";
 import { runnerNames } from "@/utils/health";
 import { DEFAULT_SCENE, getModelForCamera } from "@/utils/modelUtil";
 import { isReplayCamera } from "@/utils/cameraUtil";
@@ -55,6 +64,58 @@ export type DetectionModelCatalogRow = {
   state: DetectorRuntimeState;
   reporting: boolean;
   inferenceSpeed?: number;
+  optimization: ModelOptimizationSummary;
+  governance: ModelGovernanceSummary;
+};
+
+/** The optimization status one catalog row shows, merged across detectors. */
+export type ModelOptimizationSummary = {
+  state: ModelOptimizationState;
+  backend: string | null;
+  backend_label: string | null;
+  artifact_format: string | null;
+  source: ModelOptimizationSource | null;
+  reason: string;
+  load_level: ModelOptimizationLoadLevel | null;
+  device: string | null;
+  probes: ModelOptimizationProbe[];
+  verification: ModelOptimizationVerification | null;
+  updated_at: string | null;
+};
+
+/** Whether the cameras bound to a model row run with detection governance. */
+export type ModelGovernanceState = "enabled" | "disabled" | "mixed" | "unknown";
+
+/** Governance values of one camera bound to a model row. */
+export type CameraGovernanceSummary = {
+  camera: string;
+  /** null while the stats payload does not report this camera */
+  enabled: boolean | null;
+  tier: string | null;
+  maxFps: number | null;
+  droppedFrames: number | null;
+};
+
+/** Inference latency percentiles of one detector process of a model row. */
+export type DetectorLatencySummary = {
+  name: string;
+  p50: number | null;
+  p95: number | null;
+  p99: number | null;
+};
+
+/** The governance state one catalog row shows. */
+export type ModelGovernanceSummary = {
+  state: ModelGovernanceState;
+  cameras: CameraGovernanceSummary[];
+  detectors: DetectorLatencySummary[];
+};
+
+/** Governance of a row that runs no detector, such as an imported asset. */
+const UNKNOWN_GOVERNANCE: ModelGovernanceSummary = {
+  state: "unknown",
+  cameras: [],
+  detectors: [],
 };
 
 export function getRuntimeModels(
@@ -251,6 +312,146 @@ export function getModelDetectorStats(
   return { names: modelNames, state, reporting, inferenceSpeed };
 }
 
+/** States a detector can report; anything else counts as nothing reported. */
+const REPORTED_OPTIMIZATION_STATES: ModelOptimizationState[] = [
+  "not_optimized",
+  "optimizing",
+  "optimized",
+  "failed",
+];
+
+/** Order the row state is decided in when several detectors report. */
+const OPTIMIZATION_STATE_PRIORITY: ModelOptimizationState[] = [
+  "optimizing",
+  "failed",
+  "optimized",
+  "not_optimized",
+];
+
+function optimizationStateOf(
+  status: ModelOptimization | undefined,
+): ModelOptimizationState {
+  if (!status) {
+    return "unknown";
+  }
+
+  return REPORTED_OPTIMIZATION_STATES.includes(status.state)
+    ? status.state
+    : "unknown";
+}
+
+function toOptimizationSummary(
+  status: ModelOptimization | undefined,
+  state: ModelOptimizationState,
+): ModelOptimizationSummary {
+  const probes = status?.probes;
+
+  return {
+    state,
+    backend: status?.backend ?? null,
+    backend_label: status?.backend_label ?? null,
+    artifact_format: status?.artifact_format ?? null,
+    source: status?.source ?? null,
+    reason: status?.reason ?? "",
+    load_level: status?.load_level ?? null,
+    device: status?.device ?? null,
+    probes: Array.isArray(probes) ? probes : [],
+    verification: status?.verification ?? null,
+    updated_at: status?.updated_at ?? null,
+  };
+}
+
+/**
+ * Merge the optimization statuses reported for one model row.
+ *
+ * Statuses are the per-detector reports in detector order. A missing status
+ * and an explicit `unknown` state both count as nothing reported, so a model
+ * without any report is never shown as not optimized. When several detectors
+ * run one model the row takes the most relevant state, and the details come
+ * from the first detector that reported that state.
+ */
+export function aggregateModelOptimization(
+  statuses: (ModelOptimization | undefined)[],
+): ModelOptimizationSummary {
+  const states = statuses.map(optimizationStateOf);
+  const state =
+    OPTIMIZATION_STATE_PRIORITY.find((candidate) =>
+      states.includes(candidate),
+    ) ?? "unknown";
+  const representative = statuses.find(
+    (status) => optimizationStateOf(status) === state,
+  );
+
+  return toOptimizationSummary(representative, state);
+}
+
+/**
+ * Governance state of one model row, read from the stats payload.
+ *
+ * A model that is not running keeps no governance values, so every tier, cap,
+ * drop count, and percentile is null instead of the value from before the
+ * model stopped. Null is never shown as zero.
+ */
+export function buildModelGovernance(
+  cameras: string[],
+  detectorNames: string[],
+  state: DetectorRuntimeState,
+  stats: FrigateStats | undefined,
+): ModelGovernanceSummary {
+  const reporting = state === "running";
+
+  const cameraSummaries: CameraGovernanceSummary[] = cameras.map((camera) => {
+    const governance = stats?.cameras?.[camera]?.governance;
+
+    return {
+      camera,
+      enabled: governance ? governance.enabled : null,
+      tier: reporting ? (governance?.tier ?? null) : null,
+      maxFps: reporting ? (governance?.max_fps ?? null) : null,
+      droppedFrames: reporting ? (governance?.dropped_frames ?? null) : null,
+    };
+  });
+
+  const detectorSummaries: DetectorLatencySummary[] = detectorNames.map(
+    (name) => {
+      const percentiles = reporting
+        ? stats?.detectors?.[name]?.inference_percentiles
+        : undefined;
+
+      return {
+        name,
+        p50: percentiles?.p50 ?? null,
+        p95: percentiles?.p95 ?? null,
+        p99: percentiles?.p99 ?? null,
+      };
+    },
+  );
+
+  const flags = cameraSummaries.map((camera) => camera.enabled);
+  let governanceState: ModelGovernanceState = "unknown";
+
+  if (flags.length > 0 && flags.every((flag) => flag === true)) {
+    governanceState = "enabled";
+  } else if (flags.length > 0 && flags.every((flag) => flag === false)) {
+    governanceState = "disabled";
+  } else if (flags.includes(true) && flags.includes(false)) {
+    governanceState = "mixed";
+  }
+
+  return {
+    state: governanceState,
+    cameras: cameraSummaries,
+    detectors: detectorSummaries,
+  };
+}
+
+/** Whether an asset was trained in this deployment instead of imported. */
+export function isTrainedAsset(
+  asset: DetectionModelAsset | undefined,
+): boolean {
+  return asset?.origin === "trained" || asset?.source === "trained";
+}
+
 export function buildCatalogRows(
   config: FrigateConfig | undefined,
   assets: DetectionModelAsset[] | undefined,
@@ -268,6 +469,7 @@ export function buildCatalogRows(
     }
 
     const detectorStats = getModelDetectorStats(config, model, stats);
+    const cameras = camerasForModel(config, model);
 
     rows.push({
       key: `model:${model.scene}:${index}`,
@@ -276,15 +478,28 @@ export function buildCatalogRows(
       asset,
       source: model.plus
         ? "plus"
-        : asset?.source === "upload" || asset?.source === "url"
-          ? asset.source
-          : "config",
+        : isTrainedAsset(asset)
+          ? "trained"
+          : asset?.source === "upload" || asset?.source === "url"
+            ? asset.source
+            : "config",
       configured: true,
-      cameras: camerasForModel(config, model),
+      cameras,
       devices: model.devices ?? [],
       state: detectorStats.state,
       reporting: detectorStats.reporting,
       inferenceSpeed: detectorStats.inferenceSpeed,
+      optimization: aggregateModelOptimization(
+        detectorStats.names.map(
+          (name) => stats?.detectors?.[name]?.optimization,
+        ),
+      ),
+      governance: buildModelGovernance(
+        cameras,
+        detectorStats.names,
+        detectorStats.state,
+        stats,
+      ),
     });
   });
 
@@ -297,12 +512,14 @@ export function buildCatalogRows(
       key: `asset:${asset.model_id}`,
       scene: "",
       asset,
-      source: "imported",
+      source: isTrainedAsset(asset) ? "trained" : "imported",
       configured: false,
       cameras: getAssetReferencedCameras(asset),
       devices: [],
       state: "unknown",
       reporting: false,
+      optimization: aggregateModelOptimization([asset.optimization]),
+      governance: UNKNOWN_GOVERNANCE,
     });
   });
 

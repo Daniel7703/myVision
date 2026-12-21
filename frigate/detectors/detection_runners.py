@@ -772,7 +772,19 @@ def _record_runner(
 def get_optimized_runner(
     model_path: str, device: str | None, model_type: str, **kwargs
 ) -> BaseModelRunner:
-    """Get an optimized runner for the hardware."""
+    """Get an optimized runner for the hardware.
+
+    Passing an ``adaptation`` request lets the shared hardware adaptation layer
+    choose the backend, reuse or export a verified optimized artifact and report
+    what it did. Without it the existing selection runs unchanged.
+    """
+    adaptation = kwargs.pop("adaptation", None)
+
+    if adaptation is not None:
+        from frigate.detectors.adaptation.chain import load_adapted_runner
+
+        return load_adapted_runner(model_path, device, model_type, adaptation, **kwargs)
+
     device = device or "AUTO"
 
     if device != "CPU" and is_rknn_compatible(model_path):

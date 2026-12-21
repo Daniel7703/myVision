@@ -32,6 +32,8 @@ const sidebars: SidebarsConfig = {
     Configuration: [
       "configuration/config",
       "configuration/config_overrides",
+      "configuration/frame_privacy",
+      "configuration/detection_finetune",
       {
         type: "category",
         label: "Detectors",
@@ -73,6 +75,7 @@ const sidebars: SidebarsConfig = {
               "configuration/genai/genai_config",
               "configuration/genai/genai_review",
               "configuration/genai/genai_objects",
+              "configuration/genai/executable_skills",
             ],
           },
         ],
@@ -124,6 +127,7 @@ const sidebars: SidebarsConfig = {
           "configuration/chat_attachments",
           "configuration/authentication",
           "configuration/notifications",
+          "configuration/notification_channels",
           "configuration/profiles",
           "configuration/go2rtc",
           "configuration/ffmpeg_presets",
@@ -204,6 +208,8 @@ const sidebars: SidebarsConfig = {
     Development: [
       "development/contributing",
       "development/testing",
+      "development/genai-behavior-benchmark",
+      "development/genai-benchmark-results",
       "development/contributing-boards",
     ],
   },

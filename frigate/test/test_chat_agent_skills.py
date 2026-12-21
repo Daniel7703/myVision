@@ -27,6 +27,7 @@ from frigate.genai.agent_skills import (
     SKILL_FILENAME,
     SKIP_DIRS,
     SkillError,
+    SkillParameterError,
     SkillRoot,
     builtin_skills_dir,
     default_roots,
@@ -35,6 +36,8 @@ from frigate.genai.agent_skills import (
     parse_front_matter,
     skill_dir,
     user_skills_dir,
+    validate_parameter_value,
+    validate_parameter_values,
 )
 
 VALID = """---
@@ -68,6 +71,13 @@ def _write(root: Path, name: str, text: str) -> Path:
 def _skill(root: Path, name: str, description: str = "What it does.") -> Path:
     """Write a valid skill directory and return it."""
     return _write(root, name, VALID.format(name=name, description=description))
+
+
+def _manifest(
+    root: Path, name: str, front_matter: str, body: str = "# Body\n\nSteps go here.\n"
+) -> Path:
+    """Write a skill directory with the given front matter and return it."""
+    return _write(root, name, f"---\n{front_matter}\n---\n\n{body}")
 
 
 class TestFrontMatter(unittest.TestCase):
@@ -423,6 +433,29 @@ class TestSkillsOfARun(unittest.TestCase):
 
         self.assertEqual(self._names(self._config()), ["one", "two"])
 
+    def test_a_process_skill_is_not_offered_to_the_harness(self) -> None:
+        _manifest(
+            self.root,
+            "executable",
+            "name: executable\ndescription: What it does.\ncapabilities:\n  - frames\n",
+        )
+
+        self.assertEqual(self._names(self._config()), ["one", "two"])
+
+    def test_a_prompt_skill_with_parameters_is_still_offered(self) -> None:
+        _manifest(
+            self.root,
+            "typed",
+            "name: typed\n"
+            "description: What it does.\n"
+            "parameters:\n"
+            "  - name: threshold\n"
+            "    type: number\n"
+            "    required: false\n",
+        )
+
+        self.assertEqual(self._names(self._config()), ["one", "two", "typed"])
+
     def test_the_run_request_carries_the_names(self) -> None:
         payload = chat_harness._run_payload(
             run_id="run-1",
@@ -538,6 +571,511 @@ class TestDocumentedExample(unittest.TestCase):
         self.assertEqual(
             sorted(found.names()), sorted(name for name, _ in self._examples())
         )
+
+
+class TestOptionalManifestFields(unittest.TestCase):
+    """The optional `version`, `parameters` and `capabilities` fields."""
+
+    def setUp(self) -> None:
+        self._tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tempdir.cleanup)
+        self.root = Path(self._tempdir.name)
+
+    def test_a_skill_with_only_name_and_description_stays_valid(self) -> None:
+        directory = _skill(self.root, "plain")
+
+        skill = load_skill(directory, root=self.root, source="user")
+
+        self.assertIsNone(skill.version)
+        self.assertEqual(skill.parameters, ())
+        self.assertEqual(skill.capabilities, ())
+        self.assertEqual(skill.kind, "prompt")
+
+    def test_unknown_fields_do_not_fail_a_skill(self) -> None:
+        directory = _manifest(
+            self.root,
+            "extra",
+            "name: extra\n"
+            "description: What it does.\n"
+            "author: someone\n"
+            "type: process\n"
+            "tags: [one, two]\n",
+        )
+
+        skill = load_skill(directory, root=self.root, source="user")
+
+        self.assertEqual(skill.name, "extra")
+        self.assertEqual(skill.kind, "prompt")
+        self.assertEqual(skill.capabilities, ())
+
+    def test_the_declared_fields_are_parsed(self) -> None:
+        directory = _manifest(
+            self.root,
+            "typed",
+            "name: typed\n"
+            "description: What it does.\n"
+            'version: "1.2.0"\n'
+            "capabilities:\n"
+            "  - frames\n"
+            "  - annotation\n",
+        )
+
+        skill = load_skill(directory, root=self.root, source="user")
+
+        self.assertEqual(skill.version, "1.2.0")
+        self.assertEqual(skill.capabilities, ("frames", "annotation"))
+        self.assertEqual(skill.kind, "process")
+
+    def test_a_skill_without_capabilities_stays_a_prompt_skill(self) -> None:
+        directory = _manifest(
+            self.root,
+            "typed",
+            "name: typed\n"
+            "description: What it does.\n"
+            'version: "2"\n'
+            "parameters:\n"
+            "  - name: threshold\n"
+            "    type: number\n"
+            "    required: false\n",
+        )
+
+        skill = load_skill(directory, root=self.root, source="user")
+
+        self.assertEqual(skill.kind, "prompt")
+        self.assertEqual(skill.version, "2")
+        self.assertEqual(
+            [parameter.name for parameter in skill.parameters], ["threshold"]
+        )
+
+    def test_a_declaration_of_every_field_is_kept(self) -> None:
+        directory = _manifest(
+            self.root,
+            "typed",
+            "name: typed\n"
+            "description: What it does.\n"
+            "parameters:\n"
+            "  - name: threshold\n"
+            "    type: number\n"
+            "    required: true\n"
+            "    description: How sensitive it is.\n"
+            "    minimum: 0.1\n"
+            "    maximum: 0.9\n"
+            "  - name: mode\n"
+            "    type: string\n"
+            "    required: false\n"
+            "    default: fast\n"
+            "    choices: [fast, slow]\n"
+            "  - name: labels\n"
+            "    type: array\n"
+            "    required: false\n"
+            "    items: string\n"
+            "    max_length: 5\n"
+            "    unknown_key: ignored\n",
+        )
+
+        skill = load_skill(directory, root=self.root, source="user")
+        threshold, mode, labels = skill.parameters
+
+        self.assertEqual(threshold.type, "number")
+        self.assertTrue(threshold.required)
+        self.assertEqual(threshold.description, "How sensitive it is.")
+        self.assertEqual(threshold.minimum, 0.1)
+        self.assertEqual(threshold.maximum, 0.9)
+        self.assertFalse(mode.required)
+        self.assertEqual(mode.default, "fast")
+        self.assertEqual(mode.choices, ("fast", "slow"))
+        self.assertEqual(labels.items, "string")
+        self.assertEqual(labels.max_length, 5)
+        self.assertEqual(
+            labels.as_dict(),
+            {
+                "name": "labels",
+                "type": "array",
+                "required": False,
+                "description": "",
+                "default": None,
+                "choices": None,
+                "minimum": None,
+                "maximum": None,
+                "min_length": None,
+                "max_length": 5,
+                "items": "string",
+            },
+        )
+
+
+class TestParameterDeclarations(unittest.TestCase):
+    """The declarations of the `parameters` field."""
+
+    def setUp(self) -> None:
+        self._tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tempdir.cleanup)
+        self.root = Path(self._tempdir.name)
+
+    def _load(self, parameters: str) -> None:
+        directory = _manifest(
+            self.root,
+            "typed",
+            f"name: typed\ndescription: What it does.\nparameters:\n{parameters}",
+        )
+        load_skill(directory, root=self.root, source="user")
+
+    def _assert_rejected(self, parameters: str, expected: str) -> None:
+        with self.assertRaises(SkillError) as caught:
+            self._load(parameters)
+
+        self.assertIn(expected, str(caught.exception))
+
+    def test_a_declaration_without_a_name_is_rejected(self) -> None:
+        for declaration in (
+            "  - type: string\n    required: true\n",
+            '  - name: "   "\n    type: string\n    required: true\n',
+            "  - name: 7\n    type: string\n    required: true\n",
+            "  - name: two words\n    type: string\n    required: true\n",
+            "  - name: 1st\n    type: string\n    required: true\n",
+            f"  - name: {'a' * 65}\n    type: string\n    required: true\n",
+        ):
+            with self.subTest(declaration=declaration):
+                self._assert_rejected(declaration, "name")
+
+    def test_a_declaration_without_a_type_is_rejected(self) -> None:
+        self._assert_rejected("  - name: mode\n    required: true\n", "type")
+
+    def test_an_unknown_type_is_rejected(self) -> None:
+        for declared in ("datetime", "text", "String", "7"):
+            with self.subTest(declared=declared):
+                self._assert_rejected(
+                    f"  - name: mode\n    type: {declared}\n    required: true\n",
+                    "type",
+                )
+
+    def test_a_declaration_without_a_required_flag_is_rejected(self) -> None:
+        for declaration in (
+            "  - name: mode\n    type: string\n",
+            "  - name: mode\n    type: string\n    required: 1\n",
+            '  - name: mode\n    type: string\n    required: "yes"\n',
+        ):
+            with self.subTest(declaration=declaration):
+                self._assert_rejected(declaration, "required")
+
+    def test_a_duplicate_name_is_rejected(self) -> None:
+        self._assert_rejected(
+            "  - name: mode\n    type: string\n    required: true\n"
+            "  - name: mode\n    type: integer\n    required: false\n",
+            "declared more than once",
+        )
+
+    def test_a_field_that_is_not_a_list_of_declarations_is_rejected(self) -> None:
+        for parameters in ("  threshold: 1\n", "  - threshold\n", "  - 7\n"):
+            with self.subTest(parameters=parameters):
+                self._assert_rejected(parameters, "parameters")
+
+    def test_a_default_that_breaks_the_declaration_is_rejected(self) -> None:
+        for declaration in (
+            "  - name: mode\n    type: string\n    required: false\n    default: 7\n",
+            "  - name: mode\n    type: string\n    required: false\n"
+            "    choices: [fast, slow]\n    default: medium\n",
+            "  - name: count\n    type: integer\n    required: false\n"
+            "    minimum: 1\n    default: 0\n",
+            "  - name: count\n    type: integer\n    required: false\n    default: true\n",
+            "  - name: labels\n    type: array\n    required: false\n"
+            "    items: string\n    default: [1]\n",
+        ):
+            with self.subTest(declaration=declaration):
+                self._assert_rejected(declaration, "default")
+
+    def test_a_constraint_the_type_does_not_support_is_rejected(self) -> None:
+        for declaration in (
+            "  - name: mode\n    type: string\n    required: false\n    minimum: 1\n",
+            "  - name: mode\n    type: string\n    required: false\n    items: string\n",
+            "  - name: count\n    type: integer\n    required: false\n    max_length: 3\n",
+            "  - name: labels\n    type: array\n    required: false\n    items: datetime\n",
+            "  - name: mode\n    type: string\n    required: false\n    min_length: -1\n",
+            "  - name: count\n    type: integer\n    required: false\n"
+            "    minimum: 5\n    maximum: 1\n",
+            "  - name: mode\n    type: string\n    required: false\n    choices: []\n",
+            "  - name: mode\n    type: string\n    required: false\n    choices: fast\n",
+            "  - name: mode\n    type: string\n    required: false\n    choices: [1]\n",
+            "  - name: mode\n    type: string\n    required: false\n    description: 7\n",
+        ):
+            with self.subTest(declaration=declaration):
+                with self.assertRaises(SkillError):
+                    self._load(declaration)
+
+
+class TestVersionAndCapabilityDeclarations(unittest.TestCase):
+    """The `version` and `capabilities` fields."""
+
+    def setUp(self) -> None:
+        self._tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tempdir.cleanup)
+        self.root = Path(self._tempdir.name)
+
+    def _load(self, front_matter: str) -> None:
+        directory = _manifest(self.root, "typed", front_matter)
+        load_skill(directory, root=self.root, source="user")
+
+    def test_a_version_identifier_is_accepted(self) -> None:
+        for version in ("1", "1.2", "2.0.0", "1.0.0-rc.1", "1.0.0+build.5"):
+            with self.subTest(version=version):
+                directory = _manifest(
+                    self.root,
+                    "typed",
+                    f'name: typed\ndescription: What it does.\nversion: "{version}"\n',
+                )
+
+                skill = load_skill(directory, root=self.root, source="user")
+
+                self.assertEqual(skill.version, version)
+
+    def test_an_invalid_version_is_rejected(self) -> None:
+        for declaration in (
+            "version: 1.2\n",
+            "version: 1\n",
+            "version: true\n",
+            'version: "v1"\n',
+            'version: "1.2.3.4.5"\n',
+            'version: "1..2"\n',
+            'version: ""\n',
+            "version:\n",
+        ):
+            with self.subTest(declaration=declaration):
+                with self.assertRaises(SkillError) as caught:
+                    self._load(
+                        f"name: typed\ndescription: What it does.\n{declaration}"
+                    )
+
+                self.assertIn("version", str(caught.exception))
+
+    def test_a_capability_list_is_accepted(self) -> None:
+        directory = _manifest(
+            self.root,
+            "typed",
+            "name: typed\n"
+            "description: What it does.\n"
+            "capabilities: [frames, annotation]\n",
+        )
+
+        skill = load_skill(directory, root=self.root, source="user")
+
+        self.assertEqual(skill.capabilities, ("frames", "annotation"))
+
+    def test_an_invalid_capability_list_is_rejected(self) -> None:
+        for declaration in (
+            "capabilities: []\n",
+            "capabilities: frames\n",
+            "capabilities: [1]\n",
+            'capabilities: ["  "]\n',
+            "capabilities: [frames, frames]\n",
+            "capabilities:\n",
+            "capabilities: {frames: true}\n",
+        ):
+            with self.subTest(declaration=declaration):
+                with self.assertRaises(SkillError) as caught:
+                    self._load(
+                        f"name: typed\ndescription: What it does.\n{declaration}"
+                    )
+
+                self.assertIn("capabilities", str(caught.exception))
+
+
+class TestInvalidMetadataIsAFailedSkill(unittest.TestCase):
+    """An invalid optional field fails one skill and nothing else."""
+
+    def setUp(self) -> None:
+        self._tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tempdir.cleanup)
+        self.root = Path(self._tempdir.name)
+        self.roots = (SkillRoot(self.root, "user"),)
+
+    def _assert_one_problem(self, front_matter: str, expected: str) -> None:
+        _skill(self.root, "good")
+        _manifest(
+            self.root,
+            "bad",
+            front_matter,
+            body="# Body\n\nA sentence that must not leak.\n",
+        )
+
+        found = discover_skills(self.roots)
+
+        self.assertEqual(found.names(), ["good"])
+        self.assertEqual(len(found.problems), 1)
+        self.assertEqual(found.problems[0].path, self.root / "bad")
+        self.assertIn(expected, found.problems[0].reason)
+        self.assertNotIn("must not leak", found.problems[0].reason)
+        self.assertNotIn(str(self.root), found.problems[0].reason)
+
+    def test_an_invalid_version_fails_only_that_skill(self) -> None:
+        self._assert_one_problem(
+            "name: bad\ndescription: What it does.\nversion: 1.2\n", "version"
+        )
+
+    def test_an_invalid_capability_list_fails_only_that_skill(self) -> None:
+        self._assert_one_problem(
+            "name: bad\ndescription: What it does.\ncapabilities: []\n",
+            "capabilities",
+        )
+
+    def test_an_invalid_parameter_declaration_fails_only_that_skill(self) -> None:
+        self._assert_one_problem(
+            "name: bad\n"
+            "description: What it does.\n"
+            "parameters:\n"
+            "  - name: mode\n"
+            "    required: true\n",
+            "type",
+        )
+
+    def test_a_failed_skill_is_not_enablable(self) -> None:
+        _skill(self.root, "good")
+        _manifest(
+            self.root,
+            "bad",
+            "name: bad\ndescription: What it does.\ncapabilities: frames\n",
+        )
+
+        found = discover_skills(self.roots, enabled=["bad", "good"])
+
+        self.assertEqual(found.names(), ["good"])
+        self.assertEqual(len(found.problems), 1)
+
+
+class TestParameterValues(unittest.TestCase):
+    """The values a request carries for the declared parameters."""
+
+    def setUp(self) -> None:
+        self._tempdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tempdir.cleanup)
+        self.root = Path(self._tempdir.name)
+        directory = _manifest(
+            self.root,
+            "typed",
+            "name: typed\n"
+            "description: What it does.\n"
+            "parameters:\n"
+            "  - name: threshold\n"
+            "    type: number\n"
+            "    required: true\n"
+            "    minimum: 0.1\n"
+            "    maximum: 0.9\n"
+            "  - name: mode\n"
+            "    type: string\n"
+            "    required: false\n"
+            "    default: fast\n"
+            "    choices: [fast, slow]\n"
+            "  - name: count\n"
+            "    type: integer\n"
+            "    required: false\n"
+            "  - name: labels\n"
+            "    type: array\n"
+            "    required: false\n"
+            "    items: string\n"
+            "    max_length: 2\n"
+            "  - name: enabled\n"
+            "    type: boolean\n"
+            "    required: false\n"
+            "  - name: options\n"
+            "    type: object\n"
+            "    required: false\n",
+        )
+        self.skill = load_skill(directory, root=self.root, source="user")
+        self.by_name = {
+            parameter.name: parameter for parameter in self.skill.parameters
+        }
+
+    def test_a_value_that_matches_the_declaration_is_kept(self) -> None:
+        for name, value in (
+            ("threshold", 0.5),
+            ("threshold", 0.9),
+            ("mode", "slow"),
+            ("count", 0),
+            ("labels", ["one", "two"]),
+            ("labels", []),
+            ("enabled", False),
+            ("options", {"depth": 1}),
+        ):
+            with self.subTest(name=name, value=value):
+                self.assertEqual(
+                    validate_parameter_value(self.by_name[name], value), value
+                )
+
+    def test_a_value_of_the_wrong_type_is_rejected(self) -> None:
+        for name, value in (
+            ("threshold", "0.5"),
+            ("threshold", True),
+            ("threshold", float("nan")),
+            ("threshold", float("inf")),
+            ("mode", 7),
+            ("count", 1.5),
+            ("count", True),
+            ("labels", "one"),
+            ("labels", [1]),
+            ("enabled", 1),
+            ("options", []),
+        ):
+            with self.subTest(name=name, value=value):
+                with self.assertRaises(SkillParameterError) as caught:
+                    validate_parameter_value(self.by_name[name], value)
+
+                self.assertEqual(caught.exception.parameter, name)
+
+    def test_a_value_outside_a_constraint_is_rejected(self) -> None:
+        for name, value in (
+            ("threshold", 0.05),
+            ("threshold", 0.95),
+            ("mode", "medium"),
+            ("labels", ["one", "two", "three"]),
+        ):
+            with self.subTest(name=name, value=value):
+                with self.assertRaises(SkillParameterError):
+                    validate_parameter_value(self.by_name[name], value)
+
+    def test_a_rejection_never_repeats_the_value(self) -> None:
+        with self.assertRaises(SkillParameterError) as caught:
+            validate_parameter_value(self.by_name["mode"], "a-secret-looking-value")
+
+        self.assertNotIn("a-secret-looking-value", str(caught.exception))
+
+    def test_the_saved_values_are_resolved(self) -> None:
+        self.assertEqual(
+            validate_parameter_values(
+                self.skill, {"threshold": 0.4, "mode": "slow", "count": 3}
+            ),
+            {"threshold": 0.4, "mode": "slow", "count": 3},
+        )
+
+    def test_a_declared_default_is_used_when_nothing_was_saved(self) -> None:
+        self.assertEqual(
+            validate_parameter_values(self.skill, {"threshold": 0.4}),
+            {"threshold": 0.4, "mode": "fast"},
+        )
+
+    def test_an_optional_parameter_without_a_default_is_left_out(self) -> None:
+        self.assertEqual(
+            validate_parameter_values(self.skill, {"threshold": 0.4, "count": None}),
+            {"threshold": 0.4, "mode": "fast"},
+        )
+
+    def test_a_missing_required_value_is_rejected(self) -> None:
+        for values in ({}, {"threshold": None}):
+            with self.subTest(values=values):
+                with self.assertRaises(SkillParameterError) as caught:
+                    validate_parameter_values(self.skill, values)
+
+                self.assertEqual(caught.exception.parameter, "threshold")
+
+    def test_a_value_that_is_not_declared_is_rejected(self) -> None:
+        with self.assertRaises(SkillParameterError) as caught:
+            validate_parameter_values(
+                self.skill, {"threshold": 0.4, "unknown": "value"}
+            )
+
+        self.assertEqual(caught.exception.parameter, "unknown")
+
+    def test_an_invalid_saved_value_is_rejected(self) -> None:
+        with self.assertRaises(SkillParameterError):
+            validate_parameter_values(self.skill, {"threshold": 5})
 
 
 if __name__ == "__main__":

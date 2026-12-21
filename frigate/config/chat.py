@@ -1,6 +1,7 @@
 """Chat configuration, including the optional agent harness."""
 
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import Field, model_validator
 
@@ -15,6 +16,8 @@ __all__ = [
     "ChatHarnessConfig",
     "ChatModelConfig",
     "ChatRuntimeConfig",
+    "ChatSkillDeploymentConfig",
+    "ChatSkillRuntimeConfig",
     "ChatSkillsConfig",
 ]
 
@@ -176,6 +179,80 @@ class ChatHarnessConfig(FrigateBaseModel):
         return self
 
 
+class ChatSkillRuntimeConfig(FrigateBaseModel):
+    """The executable skill runtime that carries process skills."""
+
+    enabled: bool = Field(
+        default=False,
+        title="Enable the executable skill runtime",
+        description="Start the skills that declare runtime capabilities as their own process and expose them to the agent as read-only chat tools. When off, no process skill is started and every skill stays a prompt skill.",
+    )
+
+
+class ChatSkillDeploymentConfig(FrigateBaseModel):
+    """How the skill deployment tool installs and smoke tests a skill."""
+
+    enabled: bool = Field(
+        default=False,
+        title="Enable skill deployment",
+        description="Offer the deploy_skill tool to administrators. When off, the deployment entry is not exposed and a direct call is refused.",
+    )
+    allowed_sources: list[str] = Field(
+        default_factory=list,
+        title="Allowed dependency sources",
+        description="Index URLs a skill may install its declared dependencies from, for example https://pypi.org/simple. Empty refuses every dependency installation.",
+    )
+    install_timeout_seconds: float = Field(
+        default=300.0,
+        gt=0.0,
+        le=3600.0,
+        title="Install timeout",
+        description="Seconds the isolated dependency installation of one attempt may take before it fails.",
+    )
+    smoke_timeout_seconds: float = Field(
+        default=30.0,
+        gt=0.0,
+        le=600.0,
+        title="Smoke test timeout",
+        description="Seconds the entry point of a skill has to become ready during its smoke test.",
+    )
+    retries: int = Field(
+        default=1,
+        ge=0,
+        le=5,
+        title="Deployment retries",
+        description="How often a recoverable phase failure is retried before the deployment is rolled back.",
+    )
+    max_phase_events: int = Field(
+        default=64,
+        ge=1,
+        le=512,
+        title="Phase event limit",
+        description="How many phase events one deployment may emit. Later events are dropped with a readable notice.",
+    )
+
+    @model_validator(mode="after")
+    def validate_sources(self) -> Self:
+        """Reject an allowed source that is not a plain index URL."""
+        for source in self.allowed_sources:
+            parts = urlsplit(source.strip())
+
+            if (
+                parts.scheme not in ("http", "https")
+                or not parts.netloc
+                or parts.username is not None
+                or parts.password is not None
+                or ".." in parts.path.split("/")
+            ):
+                raise ValueError(
+                    "chat.skills.deployment.allowed_sources must only contain http "
+                    "or https index URLs without credentials and without '..' "
+                    "path segments"
+                )
+
+        return self
+
+
 class ChatSkillsConfig(FrigateBaseModel):
     """Which of the installed agent skills a run may use."""
 
@@ -183,6 +260,16 @@ class ChatSkillsConfig(FrigateBaseModel):
         default_factory=list,
         title="Enabled skills",
         description="Names of the skills a run may use. Empty allows every installed skill. A skill is a directory with a SKILL.md file, from the config directory's chat_skills folder or from the skills that ship with myVision.",
+    )
+    runtime: ChatSkillRuntimeConfig = Field(
+        default_factory=ChatSkillRuntimeConfig,
+        title="Executable skill runtime",
+        description="Settings of the runtime that carries the skills which declare runtime capabilities.",
+    )
+    deployment: ChatSkillDeploymentConfig = Field(
+        default_factory=ChatSkillDeploymentConfig,
+        title="Skill deployment",
+        description="Settings of the tool that deploys a skill: allowed dependency sources, timeouts, retries and the phase event limit.",
     )
 
 

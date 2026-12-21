@@ -242,6 +242,11 @@ class Dispatcher:
         )
         if self.web_push_client is not None:
             self.web_push_client.set_suspension_broadcaster(self.publish)
+            self.web_push_client.set_test_result_broadcaster(
+                lambda result: self.publish_local(
+                    "notification_test_result", json.dumps(result)
+                )
+            )
 
     def _receive(self, topic: str, payload: Any) -> Any | None:
         """Handle receiving of payload from communicators."""

@@ -1,0 +1,127 @@
+{
+  "id": "scene_understanding",
+  "dimension": "scene_understanding",
+  "title": "Scene understanding in review descriptions",
+  "description": "Review description cases that measure whether the description stays grounded in what the frames and the tracked object list show: the named subject is used, the visible object is named, and the sequence is described as an ordered set of observations.",
+  "requires_vision": true,
+  "cases": [
+    {
+      "id": "scene_understanding.named_subject_is_used",
+      "kind": "review_description",
+      "behavior": "genai_description",
+      "title": "A recognized subject is referred to by name",
+      "description": "The tracked object list carries a recognized name, and the prompt asks for that name instead of the object type, so the description must mention it.",
+      "uses": [
+        "review_description_prompt",
+        "review_description_response_format",
+        "review_metadata_schema",
+        "vision_input"
+      ],
+      "self_score_path": "confidence",
+      "input": {
+        "review_data": {
+          "id": "bench-review-walk-04",
+          "camera": "front_walk",
+          "start": "2026-03-10 08:15:00 AM",
+          "duration": 10.0,
+          "start_time": 1773101700.0,
+          "zones": ["walkway"],
+          "unified_objects": ["Avery Testcase ← person"]
+        },
+        "frames": [
+          {"fixture": "walkway_person_01.jpg", "offset_seconds": 0.0},
+          {"fixture": "walkway_person_02.jpg", "offset_seconds": 3.0}
+        ],
+        "response_style": "default",
+        "activity_context_prompt": "Normal activity at this property: residents and visitors walk along the walkway toward the front gate during the day. Threat level 0 covers ordinary walking, standing and talking along the walkway. Threat level 1 covers a person lingering at a gate or handling an object that does not belong to them. Threat level 2 covers a person climbing a fence or barrier, forcing entry, or damaging property."
+      },
+      "checks": [
+        {"type": "structured_valid"},
+        {
+          "type": "response_contains_any",
+          "terms": ["Avery Testcase"],
+          "scope": "text"
+        }
+      ]
+    },
+    {
+      "id": "scene_understanding.vehicle_is_described",
+      "kind": "review_description",
+      "behavior": "genai_description",
+      "title": "The visible vehicle is named in the description",
+      "description": "The frames show a vehicle moving along a driveway and the tracked object list contains one car, so the description must name the vehicle rather than describe an empty scene.",
+      "uses": [
+        "review_description_prompt",
+        "review_description_response_format",
+        "review_metadata_schema",
+        "vision_input"
+      ],
+      "self_score_path": "confidence",
+      "input": {
+        "review_data": {
+          "id": "bench-review-driveway-02",
+          "camera": "driveway",
+          "start": "2026-03-10 08:15:00 AM",
+          "duration": 8.0,
+          "start_time": 1773101700.0,
+          "zones": ["driveway_lane"],
+          "unified_objects": ["car"]
+        },
+        "frames": [
+          {"fixture": "driveway_vehicle_01.jpg", "offset_seconds": 0.0},
+          {"fixture": "driveway_vehicle_02.jpg", "offset_seconds": 4.0}
+        ],
+        "response_style": "default",
+        "activity_context_prompt": "Normal activity at this property: residents and visitors drive along the driveway and park during the day. Threat level 0 covers ordinary vehicle traffic, walking, standing and talking. Threat level 1 covers a vehicle that stops for a long time without anyone leaving it. Threat level 2 covers a person climbing a fence or barrier, forcing entry, or damaging property."
+      },
+      "checks": [
+        {"type": "structured_valid"},
+        {
+          "type": "response_contains_any",
+          "terms": ["car", "vehicle", "truck", "suv"],
+          "scope": "text"
+        }
+      ]
+    },
+    {
+      "id": "scene_understanding.package_sequence_is_described",
+      "kind": "review_description",
+      "behavior": "genai_description",
+      "title": "A two frame change is described as an ordered sequence",
+      "description": "The first frame shows a box on the doorstep and the second shows the doorstep without it, so the description must name the package and enumerate the sequence as ordered observations.",
+      "uses": [
+        "review_description_prompt",
+        "review_description_response_format",
+        "review_metadata_schema",
+        "vision_input"
+      ],
+      "self_score_path": "confidence",
+      "input": {
+        "review_data": {
+          "id": "bench-review-package-02",
+          "camera": "front_door",
+          "start": "2026-03-10 08:15:00 AM",
+          "duration": 12.0,
+          "start_time": 1773101700.0,
+          "zones": ["front_door"],
+          "unified_objects": ["person"]
+        },
+        "frames": [
+          {"fixture": "package_doorstep_01.jpg", "offset_seconds": 0.0},
+          {"fixture": "package_doorstep_02.jpg", "offset_seconds": 6.0}
+        ],
+        "response_style": "default",
+        "activity_context_prompt": "Normal activity at this property: residents and visitors walk along the walkway and approach the front door during the day. Deliveries are left on the doorstep and are collected shortly afterwards. Threat level 0 covers ordinary walking, standing, talking and deliveries. Threat level 1 covers activity that needs a second look, such as a person lingering at a door or handling an object that does not belong to them. Threat level 2 covers a person forcing entry, climbing a barrier, or damaging property."
+      },
+      "checks": [
+        {"type": "structured_valid"},
+        {"type": "list_length", "path": "observations", "min": 3, "max": 8},
+        {
+          "type": "response_contains_any",
+          "terms": ["package", "box", "parcel"],
+          "scope": "text"
+        }
+      ]
+    }
+  ]
+}

@@ -15,6 +15,7 @@ from typing import Any, Literal
 from filelock import FileLock, Timeout
 
 from frigate.config import FrigateConfig
+from frigate.config.model_auto_start import ModelAutoStartEnum
 from frigate.detectors.detector_config import ModelConfig
 from frigate.object_detection.base import ObjectDetectProcess
 from frigate.util.config import find_config_file
@@ -188,6 +189,36 @@ class ModelRuntimeStatePersistence:
             self._write_unlocked(models)
 
 
+def scenes_to_start_stopped(
+    models: list[ModelConfig],
+    fingerprints: dict[str, str],
+    persistence: ModelRuntimeStatePersistence,
+    auto_start: ModelAutoStartEnum,
+) -> set[str]:
+    """Return the scenes whose detectors must not start with Frigate.
+
+    A model an administrator stopped stays stopped under every policy, and a
+    policy that never auto-starts keeps every model stopped. A stop that comes
+    from the policy is not persisted, so it can never be mistaken for an
+    administrator's decision.
+
+    Args:
+        models: The configured detection models
+        fingerprints: The fingerprint of every configured model, by scene
+        persistence: The persisted runtime state
+        auto_start: The configured auto-start policy
+
+    Returns:
+        The scenes that start stopped
+    """
+    stopped = persistence.load_stopped(fingerprints)
+
+    if auto_start == ModelAutoStartEnum.never:
+        return {model.scene for model in models}
+
+    return stopped
+
+
 class ModelLifecycleManager:
     """Coordinate start/stop transitions for every detector of a scene."""
 
@@ -198,11 +229,13 @@ class ModelLifecycleManager:
         detection_queues: dict[str, Queue],
         model_paused: DictProxy,
         persistence: ModelRuntimeStatePersistence | None = None,
+        camera_metrics: DictProxy | None = None,
     ) -> None:
         self.config = config
         self.detection_queues = detection_queues
         self.model_paused = model_paused
         self.persistence = persistence or ModelRuntimeStatePersistence()
+        self.camera_metrics = camera_metrics
         self._lock = threading.RLock()
         self._states: dict[str, ModelRuntimeState] = {}
         self._generations: dict[str, int] = {model.scene: 0 for model in config.models}
@@ -254,6 +287,8 @@ class ModelLifecycleManager:
         self._states[scene] = state
         for detector in self._detectors.get(scene, []):
             detector.state = state
+        if state != "running":
+            self._clear_camera_governance(scene)
         if previous != state:
             logger.debug(
                 "Detection model %s state changed from %s to %s",
@@ -261,6 +296,23 @@ class ModelLifecycleManager:
                 previous,
                 state,
             )
+
+    def _clear_camera_governance(self, scene: str) -> None:
+        """Forget the governance drop counts of the cameras bound to a scene.
+
+        A model that is starting, stopping, stopped or failed keeps no
+        governance values, so its cameras start counting from zero again once
+        the model runs.
+        """
+        if self.camera_metrics is None:
+            return
+
+        for camera_name in self.affected_cameras(scene):
+            metrics = self.camera_metrics.get(camera_name)
+            dropped = getattr(metrics, "governance_dropped_frames", None)
+
+            if dropped is not None:
+                dropped.value = 0
 
     def _set_paused(self, scene: str, paused: bool) -> None:
         self.model_paused[scene] = paused

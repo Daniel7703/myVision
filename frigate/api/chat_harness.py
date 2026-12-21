@@ -242,25 +242,30 @@ def resolve_harness_settings(
 
 
 def resolve_enabled_skills(config: Any) -> list[str]:
-    """Return the names of the skills a run may use.
+    """Return the names of the prompt skills a run may use.
 
     Frigate owns the skill format, so the roots are scanned here for every run:
     a skill that was added or removed is seen by the next run, and the names
     that reach the harness are the ones that passed validation.
 
+    A process skill is carried by the executable skill runtime and reaches the
+    agent as an ordinary chat tool instead, so its name is never sent to the
+    harness and its body never enters the context of a run.
+
     Args:
         config: The Frigate config, or None when it is not available.
 
     Returns:
-        The skill names, a user skill shadowing a shipped skill of the same
-        name.
+        The prompt skill names, a user skill shadowing a shipped skill of the
+        same name.
     """
     chat = getattr(config, "chat", None)
     skills = getattr(chat, "skills", None)
     enabled = getattr(skills, "enabled", None)
     wanted = [str(name) for name in enabled] if enabled else None
+    found = discover_skills(default_roots(), enabled=wanted)
 
-    return discover_skills(default_roots(), enabled=wanted).names()
+    return [skill.name for skill in found.skills if skill.kind == "prompt"]
 
 
 class RunRegistry:

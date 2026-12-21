@@ -16,6 +16,7 @@ from starlette_context.plugins import Plugin
 from frigate.api import (
     analytics,
     auth,
+    brand_camera,
     camera,
     camera_connection,
     camera_tuning,
@@ -24,11 +25,14 @@ from frigate.api import (
     chat_settings,
     classification,
     debug_replay,
+    detection_datasets,
     detection_evaluation,
     detection_models,
+    detection_training,
     event,
     export,
     flow,
+    frame_privacy,
     hardware,
     local_camera,
     local_video,
@@ -36,6 +40,7 @@ from frigate.api import (
     motion_search,
     notices,
     notification,
+    notification_channels,
     phone_camera,
     preview,
     record,
@@ -44,6 +49,7 @@ from frigate.api import (
 )
 from frigate.api import app as main_app
 from frigate.api.auth import get_jwt_secret, limiter, require_admin_by_default
+from frigate.api.detection_training import build_training_manager
 from frigate.comms.dispatcher import Dispatcher
 from frigate.comms.event_metadata_updater import (
     EventMetadataPublisher,
@@ -54,7 +60,13 @@ from frigate.config.holder import ConfigHolder
 from frigate.config.profile_manager import ProfileManager
 from frigate.debug_replay import DebugReplayManager, debug_replay_auto_stop_watchdog
 from frigate.embeddings import EmbeddingsContext
+from frigate.frame_privacy.status import install_stats_channel_from_tracking
 from frigate.genai import GenAIClientManager
+from frigate.genai.skill_tools import (
+    ProcessSkillTools,
+    reconcile_process_skill_tools,
+    stop_process_skill_tools,
+)
 from frigate.notices.registry import NoticeRegistry
 from frigate.object_detection.lifecycle import ModelLifecycleManager
 from frigate.ptz.onvif import OnvifController
@@ -104,7 +116,25 @@ def create_fastapi_app(
                 replay_manager, lambda: app.frigate_config, config_publisher
             )
         )
-        yield
+
+        try:
+            await reconcile_process_skill_tools(app)
+        except Exception:
+            # A skill layer failure must never keep the API from serving.
+            logger.exception("The executable skill runtime could not start its skills")
+
+        try:
+            # Creating the manager marks the jobs a restart interrupted as
+            # failed and cleans up their workspaces.
+            app.state.detection_training_manager = build_training_manager(app)
+        except Exception:
+            # Training must never keep the API from serving.
+            logger.exception("The detection training manager could not be started")
+
+        try:
+            yield
+        finally:
+            await stop_process_skill_tools(app)
 
     logger.info("Starting FastAPI app")
     app = FastAPI(
@@ -172,12 +202,17 @@ def create_fastapi_app(
     app.include_router(tracked_targets.router)
     app.include_router(main_app.router)
     app.include_router(detection_models.router)
+    app.include_router(detection_datasets.router)
+    app.include_router(detection_training.router)
     app.include_router(detection_evaluation.router)
     app.include_router(preview.router)
     app.include_router(notification.router)
+    app.include_router(notification_channels.router)
     app.include_router(phone_camera.router)
+    app.include_router(brand_camera.router)
     app.include_router(export.router)
     app.include_router(flow.router)
+    app.include_router(frame_privacy.router)
     app.include_router(hardware.router)
     app.include_router(notices.router)
     app.include_router(event.router)
@@ -196,6 +231,11 @@ def create_fastapi_app(
     app.camera_error_image = None
     app.onvif = onvif
     app.stats_emitter = stats_emitter
+    # every producer of this process, the single frame endpoints, the export
+    # jobs and the vision model input threads, reports what the frame privacy
+    # transform actually applied through the shared camera metrics the status
+    # endpoint reads
+    install_stats_channel_from_tracking(getattr(stats_emitter, "stats_tracking", None))
     app.notice_registry = notice_registry
     app.event_metadata_updater = event_metadata_updater
     app.config_publisher = config_publisher
@@ -204,6 +244,7 @@ def create_fastapi_app(
     app.profile_manager = profile_manager
     app.config_holder = config_holder
     app.model_lifecycle = model_lifecycle
+    app.process_skill_tools = ProcessSkillTools()
 
     if frigate_config.auth.enabled:
         secret = get_jwt_secret()

@@ -11,10 +11,12 @@ from typing import TYPE_CHECKING, Any
 import requests
 from requests.exceptions import RequestException
 
-from frigate.config import FrigateConfig
+from frigate.config import CameraConfig, FrigateConfig
 from frigate.const import CACHE_DIR, CLIPS_DIR, RECORD_DIR
 from frigate.data_processing.types import DataProcessorMetrics
+from frigate.detectors.adaptation.status import read_status, unknown_optimization
 from frigate.object_detection.base import ObjectDetectProcess
+from frigate.object_detection.latency import read_percentiles
 from frigate.stats.hardware import HardwareStats, get_hardware_temperatures
 from frigate.types import StatsTrackingTypes
 from frigate.util.services import (
@@ -155,6 +157,21 @@ def get_detector_stats(
             "state": state,
         }
 
+        # the detector process is the only writer of this status, so it is
+        # aggregated read-only here
+        optimization = read_status(getattr(detector, "optimization_status", None))
+        detector_stat["optimization"] = (
+            optimization.to_dict()
+            if optimization is not None
+            else unknown_optimization()
+        )
+
+        # percentiles are published by the detector process and are marked
+        # unavailable while it holds no sample or is not running
+        detector_stat["inference_percentiles"] = read_percentiles(
+            getattr(detector, "latency_values", None) if running else None
+        )
+
         temps = get_hardware_temperatures(detector_type)
 
         if current_index < len(temps) and temps[current_index] is not None:
@@ -163,6 +180,62 @@ def get_detector_stats(
         detector_stats[name] = detector_stat
 
     return detector_stats
+
+
+def _running_scenes(detectors: dict[str, ObjectDetectProcess]) -> dict[str, bool]:
+    """Whether every detector process of a scene is running, keyed by scene."""
+    running: dict[str, bool] = {}
+
+    for detector in detectors.values():
+        model = getattr(getattr(detector, "detector_config", None), "model", None)
+        scene = getattr(model, "scene", None)
+
+        if scene is None:
+            continue
+
+        state = getattr(detector, "state", "running")
+        running[scene] = running.get(scene, True) and state == "running"
+
+    return running
+
+
+def _camera_scene(config: FrigateConfig, camera_name: str) -> str | None:
+    """The scene of the model a camera runs on, or None if it is unresolvable."""
+    try:
+        return config.model_for_camera(camera_name).scene
+    except (KeyError, ValueError):
+        logger.debug("Unable to resolve the detection model of camera %s", camera_name)
+        return None
+
+
+def camera_governance_stats(
+    camera_config: CameraConfig, dropped_frames: int | None, model_running: bool
+) -> dict[str, Any]:
+    """The governance state of one camera as it appears in the stats payload.
+
+    Args:
+        camera_config: The camera to report on
+        dropped_frames: Frames governance dropped, or None while that count is
+            unavailable
+        model_running: Whether every detector process of the camera's model is
+            running
+
+    Returns:
+        The governance fields of the camera
+    """
+    governance = camera_config.detect.governance
+    # a model that is not running keeps no governance values, so the tier and
+    # the cap are unavailable along with the drop count
+    values_available = model_running and governance.enabled
+
+    return {
+        "enabled": governance.enabled,
+        "tier": (
+            governance.tier.value if values_available and governance.tier else None
+        ),
+        "max_fps": governance.max_fps if values_available else None,
+        "dropped_frames": dropped_frames,
+    }
 
 
 def embeddings_stats(
@@ -284,6 +357,7 @@ def stats_snapshot(
 
     total_camera_fps = total_process_fps = total_skipped_fps = total_dropped_fps = 0
     total_detection_fps = 0
+    scene_running = _running_scenes(stats_tracking["detectors"])
 
     stats["cameras"] = {}
     for name, camera_stats in list(camera_metrics.items()):
@@ -329,6 +403,16 @@ def stats_snapshot(
             "stalls_last_hour": stalls,
         }
 
+        # a model that is not running keeps no governance values, so its
+        # cameras report the tier, the cap and the drop count as unavailable
+        # instead of stale ones
+        scene = _camera_scene(config, name)
+        model_running = scene is None or scene_running.get(scene, True)
+        dropped = getattr(camera_stats, "governance_dropped_frames", None)
+        dropped_frames = (
+            int(dropped.value) if model_running and dropped is not None else None
+        )
+
         stats["cameras"][name] = {
             "camera_fps": round(camera_stats.camera_fps.value, 2),
             "process_fps": round(camera_stats.process_fps.value, 2),
@@ -351,6 +435,9 @@ def stats_snapshot(
             "ffmpeg_pid": ffmpeg_pid,
             "audio_rms": round(camera_stats.audio_rms.value, 4),
             "audio_dBFS": round(camera_stats.audio_dBFS.value, 4),
+            "governance": camera_governance_stats(
+                camera_config, dropped_frames, model_running
+            ),
             **connection_quality,
         }
 

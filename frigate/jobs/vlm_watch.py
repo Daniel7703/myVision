@@ -16,6 +16,7 @@ from frigate.comms.detections_updater import DetectionSubscriber, DetectionTypeE
 from frigate.comms.inter_process import InterProcessRequestor
 from frigate.config import FrigateConfig
 from frigate.const import UPDATE_JOB_STATE
+from frigate.frame_privacy.adapters import transform_frame_for_model
 from frigate.jobs.job import Job
 from frigate.types import JobStatusTypesEnum
 
@@ -145,13 +146,37 @@ class VLMWatchRunner(threading.Thread):
             self.job.last_reasoning = "Camera frame unavailable"
             return 10
 
+        camera_config = self.config.cameras.get(self.job.camera)
+
+        if camera_config is None:
+            logger.warning(
+                "VLM watch job %s: camera %s is no longer configured",
+                self.job.id,
+                self.job.camera,
+            )
+            self.job.last_reasoning = "Camera no longer configured"
+            return 10
+
+        model_frame = transform_frame_for_model(camera_config, "vlm_watch", frame)
+
+        if model_frame is None:
+            logger.warning(
+                "VLM watch job %s: frame of camera %s could not be transformed",
+                self.job.id,
+                self.job.camera,
+            )
+            self.job.last_reasoning = "Frame could not be transformed"
+            return 10
+
         # Downscale frame to 480p max height
-        h, w = frame.shape[:2]
+        h, w = model_frame.shape[:2]
         if h > 480:
             scale = 480.0 / h
             frame = cv2.resize(
-                frame, (int(w * scale), 480), interpolation=cv2.INTER_AREA
+                model_frame, (int(w * scale), 480), interpolation=cv2.INTER_AREA
             )
+        else:
+            frame = model_frame
 
         _, enc = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
         b64 = base64.b64encode(enc.tobytes()).decode()

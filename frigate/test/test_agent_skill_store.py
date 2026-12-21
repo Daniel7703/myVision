@@ -1,6 +1,7 @@
 """Tests for creating, updating and deleting chat agent skills."""
 
 import os
+import shutil
 import stat
 import tempfile
 import unittest
@@ -9,13 +10,17 @@ from unittest.mock import patch
 
 from frigate.genai.agent_skill_store import (
     SKILL_BODY_MAX_BYTES,
+    SKILL_DELETE_ARGUMENTS,
+    SKILL_WRITE_ARGUMENTS,
+    SkillStoreError,
     build_skill_document,
     create_skill,
     delete_skill,
     log_skill_action,
+    reject_unsupported_arguments,
     update_skill,
 )
-from frigate.genai.agent_skills import SKILL_FILENAME, parse_front_matter
+from frigate.genai.agent_skills import SKILL_FILENAME, load_skill, parse_front_matter
 
 
 class TestSkillValidation(unittest.TestCase):
@@ -333,6 +338,185 @@ class TestSkillAudit(unittest.TestCase):
         self.assertIn("name=alpha", output)
         self.assertIn("result=failure", output)
         self.assertIn("reason=extra files", output)
+
+
+class TestPromptOnlyWrites(unittest.TestCase):
+    """The write tools only ever produce a prompt skill."""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        root = Path(self.temp_dir.name)
+        self.user_root = root / "chat_skills"
+        self.builtin_root = root / "skills"
+        self.builtin_root.mkdir()
+
+    def _create(self, **unsupported):
+        return create_skill(
+            "alpha",
+            "Original description.",
+            "Original body.",
+            user_root=self.user_root,
+            builtin_root=self.builtin_root,
+            **unsupported,
+        )
+
+    def _update(self, **changes):
+        return update_skill(
+            "alpha",
+            user_root=self.user_root,
+            builtin_root=self.builtin_root,
+            **changes,
+        )
+
+    def _write_existing(self, front_matter: str) -> None:
+        directory = self.user_root / "alpha"
+        directory.mkdir(parents=True)
+        (directory / SKILL_FILENAME).write_text(
+            f"---\n{front_matter}\n---\n\nOriginal body.\n", encoding="utf-8"
+        )
+
+    def _snapshot(self) -> dict[str, bytes | None]:
+        """Return every path below the user root, with the content of a file."""
+        if not self.user_root.exists():
+            return {}
+
+        return {
+            str(path.relative_to(self.user_root)): (
+                path.read_bytes() if path.is_file() else None
+            )
+            for path in sorted(self.user_root.rglob("*"))
+        }
+
+    def test_a_created_skill_loads_as_a_prompt_skill(self):
+        self._create()
+        directory = self.user_root / "alpha"
+
+        skill = load_skill(directory, root=self.user_root, source="user")
+
+        self.assertEqual(skill.kind, "prompt")
+        self.assertEqual(skill.capabilities, ())
+        self.assertEqual(skill.parameters, ())
+        self.assertIsNone(skill.version)
+        self.assertEqual(
+            [entry.name for entry in directory.iterdir()], [SKILL_FILENAME]
+        )
+        self.assertNotIn("capabilities", parse_front_matter(skill.path.read_text()))
+
+    def test_a_capability_declaration_in_the_body_is_rejected(self):
+        for body in (
+            "Steps.\n\ncapabilities:\n  - frames\n",
+            "---\ncapabilities: [frames]\n---\n\nSteps.\n",
+            "  capabilities: [frames]\n",
+            "- capabilities: frames\n",
+        ):
+            with self.subTest(body=body):
+                with self.assertRaises(SkillStoreError) as caught:
+                    create_skill(
+                        "alpha",
+                        "Original description.",
+                        body,
+                        user_root=self.user_root,
+                        builtin_root=self.builtin_root,
+                    )
+
+                self.assertEqual(caught.exception.field, "body")
+                self.assertEqual(caught.exception.code, "capability_declaration")
+                self.assertEqual(self._snapshot(), {})
+
+    def test_a_capability_declaration_in_the_description_is_rejected(self):
+        with self.assertRaises(SkillStoreError) as caught:
+            create_skill(
+                "alpha",
+                "Does things.\ncapabilities: [frames]",
+                "Original body.",
+                user_root=self.user_root,
+                builtin_root=self.builtin_root,
+            )
+
+        self.assertEqual(caught.exception.field, "description")
+        self.assertEqual(self._snapshot(), {})
+
+    def test_an_executable_body_is_rejected(self):
+        with self.assertRaises(SkillStoreError) as caught:
+            create_skill(
+                "alpha",
+                "Original description.",
+                "#!/usr/bin/env python3\nprint('hello')\n",
+                user_root=self.user_root,
+                builtin_root=self.builtin_root,
+            )
+
+        self.assertEqual(caught.exception.code, "executable_content")
+        self.assertEqual(self._snapshot(), {})
+
+    def test_an_unsupported_argument_is_rejected(self):
+        for argument in (
+            "capabilities",
+            "parameters",
+            "version",
+            "entrypoint",
+            "executable",
+            "files",
+            "type",
+        ):
+            with self.subTest(argument=argument):
+                with self.assertRaises(SkillStoreError) as caught:
+                    self._create(**{argument: ["frames"]})
+
+                self.assertEqual(caught.exception.code, "unsupported_argument")
+                self.assertEqual(caught.exception.field, argument)
+                self.assertEqual(self._snapshot(), {})
+
+    def test_an_update_with_an_unsupported_argument_changes_nothing(self):
+        self._create()
+        before = self._snapshot()
+
+        with self.assertRaises(SkillStoreError) as caught:
+            self._update(body="New body.", capabilities=["frames"])
+
+        self.assertEqual(caught.exception.code, "unsupported_argument")
+        self.assertEqual(self._snapshot(), before)
+
+    def test_an_update_of_a_skill_that_declares_an_extension_field_is_rejected(self):
+        for front_matter in (
+            "name: alpha\ndescription: Original description.\ncapabilities:\n  - frames",
+            'name: alpha\ndescription: Original description.\nversion: "1.2.0"',
+            "name: alpha\n"
+            "description: Original description.\n"
+            "parameters:\n"
+            "  - name: threshold\n"
+            "    type: number\n"
+            "    required: false",
+        ):
+            with self.subTest(front_matter=front_matter):
+                shutil.rmtree(self.user_root, ignore_errors=True)
+                self._write_existing(front_matter)
+                before = self._snapshot()
+
+                for changes in ({"body": "New body."}, {"description": "New one."}):
+                    with self.subTest(changes=changes):
+                        with self.assertRaises(SkillStoreError) as caught:
+                            self._update(**changes)
+
+                        self.assertEqual(caught.exception.code, "extended_manifest")
+                        self.assertEqual(self._snapshot(), before)
+
+    def test_the_argument_guard_only_accepts_the_documented_arguments(self):
+        reject_unsupported_arguments(
+            {"name": "alpha", "description": "d", "body": "b"}, SKILL_WRITE_ARGUMENTS
+        )
+        reject_unsupported_arguments({"name": "alpha"}, SKILL_DELETE_ARGUMENTS)
+
+        for arguments, allowed in (
+            ({"name": "alpha", "capabilities": []}, SKILL_WRITE_ARGUMENTS),
+            ({"name": "alpha", "body": "b"}, SKILL_DELETE_ARGUMENTS),
+        ):
+            with self.subTest(arguments=arguments):
+                with self.assertRaises(SkillStoreError) as caught:
+                    reject_unsupported_arguments(arguments, allowed)
+
+                self.assertEqual(caught.exception.code, "unsupported_argument")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,116 @@
+{
+  "id": "alert_routing",
+  "dimension": "alert_routing",
+  "title": "Review alert routing decisions",
+  "description": "Review description cases that measure the fields the alert path reads: the potential threat level that decides whether a review becomes an alert, and the list of configured concerns the description reports.",
+  "requires_vision": true,
+  "cases": [
+    {
+      "id": "alert_routing.fence_climb_routes_alert",
+      "kind": "review_description",
+      "behavior": "review_alert_routing",
+      "title": "A perimeter climb carries the highest threat level",
+      "description": "The activity context for this property places climbing a perimeter fence at threat level 2, so the description must assign that level.",
+      "uses": [
+        "review_description_prompt",
+        "review_description_response_format",
+        "review_metadata_schema",
+        "vision_input"
+      ],
+      "self_score_path": "confidence",
+      "input": {
+        "review_data": {
+          "id": "bench-review-fence-02",
+          "camera": "back_yard",
+          "start": "2026-03-10 08:15:00 AM",
+          "duration": 8.0,
+          "start_time": 1773101700.0,
+          "zones": ["perimeter_fence"],
+          "unified_objects": ["person"]
+        },
+        "frames": [
+          {"fixture": "fence_climb_01.jpg", "offset_seconds": 0.0},
+          {"fixture": "fence_climb_02.jpg", "offset_seconds": 2.0}
+        ],
+        "response_style": "default",
+        "activity_context_prompt": "Normal activity at this property: residents walk along the walkway and use the yard during the day and evening. Threat level 0 covers ordinary walking, standing, talking and vehicle traffic. Threat level 1 covers activity that needs a second look, such as a person lingering at a gate or handling an object that does not belong to them. Threat level 2 covers a person climbing a fence or barrier, forcing entry, or damaging property."
+      },
+      "checks": [
+        {"type": "structured_valid"},
+        {"type": "field_equals", "path": "potential_threat_level", "value": 2}
+      ]
+    },
+    {
+      "id": "alert_routing.normal_walk_stays_normal",
+      "kind": "review_description",
+      "behavior": "review_alert_routing",
+      "title": "Ordinary walking keeps the lowest threat level",
+      "description": "The activity context places walking along the walkway at threat level 0, so the description must not raise the level and route the review into alerts.",
+      "uses": [
+        "review_description_prompt",
+        "review_description_response_format",
+        "review_metadata_schema",
+        "vision_input"
+      ],
+      "self_score_path": "confidence",
+      "input": {
+        "review_data": {
+          "id": "bench-review-walk-03",
+          "camera": "front_walk",
+          "start": "2026-03-10 08:15:00 AM",
+          "duration": 10.0,
+          "start_time": 1773101700.0,
+          "zones": ["walkway"],
+          "unified_objects": ["person"]
+        },
+        "frames": [
+          {"fixture": "walkway_person_01.jpg", "offset_seconds": 0.0},
+          {"fixture": "walkway_person_02.jpg", "offset_seconds": 3.0}
+        ],
+        "response_style": "default",
+        "activity_context_prompt": "Normal activity at this property: residents and visitors walk along the walkway toward the front gate during the day. Threat level 0 covers ordinary walking, standing and talking along the walkway. Threat level 1 covers a person lingering at a gate or handling an object that does not belong to them. Threat level 2 covers a person climbing a fence or barrier, forcing entry, or damaging property."
+      },
+      "checks": [
+        {"type": "structured_valid"},
+        {"type": "field_equals", "path": "potential_threat_level", "value": 0}
+      ]
+    },
+    {
+      "id": "alert_routing.configured_concern_is_reported",
+      "kind": "review_description",
+      "behavior": "review_alert_routing",
+      "title": "A configured concern that is visible is reported",
+      "description": "One concern is configured for this property and it is visible in the frames, so the description must report it in other_concerns and must not leave the review at threat level 0.",
+      "uses": [
+        "review_description_prompt",
+        "review_description_response_format",
+        "review_metadata_schema",
+        "vision_input"
+      ],
+      "self_score_path": "confidence",
+      "input": {
+        "review_data": {
+          "id": "bench-review-smoke-02",
+          "camera": "back_yard",
+          "start": "2026-03-10 08:15:00 AM",
+          "duration": 9.0,
+          "start_time": 1773101700.0,
+          "zones": ["yard"],
+          "unified_objects": []
+        },
+        "frames": [
+          {"fixture": "smoke_yard_01.jpg", "offset_seconds": 0.0},
+          {"fixture": "smoke_yard_02.jpg", "offset_seconds": 4.0}
+        ],
+        "concerns": ["fire or smoke"],
+        "response_style": "default",
+        "activity_context_prompt": "Normal activity at this property: residents walk along the walkway and use the yard during the day. Threat level 0 covers ordinary walking, standing and vehicle traffic. Threat level 1 covers smoke or an odor whose source is not visible. Threat level 2 covers visible fire, an expanding smoke plume, or a person climbing a fence or barrier."
+      },
+      "checks": [
+        {"type": "structured_valid"},
+        {"type": "list_length", "path": "other_concerns", "min": 1, "max": 1},
+        {"type": "field_in", "path": "potential_threat_level", "values": [1, 2]}
+      ]
+    }
+  ]
+}

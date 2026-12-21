@@ -111,6 +111,38 @@
       "description": "开启后，UI 可能会在登录页面显示帮助链接，告知用户如何在管理员密码重置后登录。 "
     }
   },
+  "brand_cameras": {
+    "label": "品牌摄像头",
+    "description": "受支持的品牌摄像头提供方的账号，按账号标识分组。每个账号指定一个已注册的提供方，并携带该提供方声明的凭据字段。读取配置时已保存的凭据会被脱敏。",
+    "accounts": {
+      "label": "账号",
+      "description": "品牌账号，按账号标识分组。每个账号指定一个已注册的提供方，并携带该提供方声明的凭据字段。读取配置时已保存的凭据会被脱敏。",
+      "provider": {
+        "label": "提供方",
+        "description": "该账号所属的已注册品牌提供方，例如 reolink。未注册的提供方会被拒绝。"
+      },
+      "host": {
+        "label": "主机",
+        "description": "该账号所属设备的主机名或 IP 地址。声明了主机字段的提供方必须填写。"
+      },
+      "region": {
+        "label": "区域",
+        "description": "账号所在的云区域，仅适用于声明了该字段的提供方。"
+      },
+      "username": {
+        "label": "用户名",
+        "description": "账号用户名。读取配置时已保存的值会被脱敏。"
+      },
+      "password": {
+        "label": "密码",
+        "description": "账号密码。读取配置时已保存的值会被脱敏。"
+      },
+      "token": {
+        "label": "令牌",
+        "description": "账号令牌，适用于使用令牌认证的提供方。读取配置时已保存的值会被脱敏。"
+      }
+    }
+  },
   "audio_transcription": {
     "label": "音频转录",
     "description": "用于事件和实时字幕的实时和语音音频转录设置。",
@@ -249,6 +281,22 @@
     "annotation_offset": {
       "label": "标记偏移量",
       "description": "检测标记的时间偏移量（毫秒），用于让时间轴上的检测框与录像画面更精准对齐；可设置为正数或负数。"
+    },
+    "governance": {
+      "label": "检测帧率治理",
+      "description": "检测流水线的帧率治理：提供命名的检测帧率档位与硬性上限。治理默认关闭，摄像头级覆盖只能降低上限或选择其他档位。",
+      "enabled": {
+        "label": "开启检测帧率治理",
+        "description": "开启检测帧率治理。关闭时，摄像头按已配置的检测帧率运行，不统计治理丢帧，也不应用档位与上限。"
+      },
+      "tier": {
+        "label": "检测帧率档位",
+        "description": "命名的检测帧率档位。选择档位的摄像头，其有效检测帧率等于该档位的帧率。留空则沿用已配置的检测帧率。"
+      },
+      "max_fps": {
+        "label": "检测帧率硬性上限",
+        "description": "摄像头可运行的最高检测帧率。有效检测帧率超过上限时会在配置校验阶段被拒绝，不会静默截断。摄像头级覆盖只能降低该上限。"
+      }
     },
     "scene": {
       "label": "检测场景",
@@ -461,6 +509,166 @@
     "ttl": {
       "label": "通知有效期",
       "description": "设备无法连接时，推送服务会如何处理警报期间发送的通知。“立即”会马上投递，投递失败就放弃；“可靠”会在最长 30 秒内持续重试。警报结束时发送的通知始终会保留最多一小时。"
+    }
+  },
+  "notification_channels": {
+    "label": "通知通道",
+    "description": "通知可以路由到的通道实例，例如 Telegram、Discord 或签名 webhook，以及按事件类型划分的默认路由规则。",
+    "channels": {
+      "label": "通道",
+      "description": "全局定义的通道实例，以名称作为键。凭据只在此处保存一次，路由通过名称引用通道。",
+      "kind": {
+        "label": "通道种类",
+        "description": "实现该通道的已注册通道种类，例如 telegram、discord 或 signed_webhook。"
+      },
+      "enabled": {
+        "label": "启用",
+        "description": "该通道是否接受投递。已停用的通道会保留其配置与状态，但不会发送任何内容。"
+      },
+      "credentials": {
+        "label": "凭据",
+        "description": "由通道种类声明的凭据字段。每个字段都会按声明的名称与类型进行校验。读取配置时，已保存的值会被脱敏。"
+      },
+      "max_attempts": {
+        "label": "最大尝试次数",
+        "description": "单次投递的最大发送尝试次数，包含第一次尝试。失败次数达到该值的投递会进入失败状态，并且不再重试。"
+      },
+      "queue_size": {
+        "label": "队列大小",
+        "description": "该通道待处理投递的最大数量。队列已满时，新的投递会被拒绝并给出可读的原因。"
+      },
+      "retry_backoff_seconds": {
+        "label": "重试退避",
+        "description": "第二次发送尝试之前等待的秒数。此后每多一次尝试，等待时间都会翻倍。"
+      },
+      "max_backoff_seconds": {
+        "label": "最大重试退避",
+        "description": "两次发送尝试之间等待时间的上限（秒）。"
+      },
+      "reference_cache_size": {
+        "label": "消息引用缓存大小",
+        "description": "为回复与回应动作保留在内存中的已发送消息引用数量。缓存写满后会丢弃最旧的引用。"
+      }
+    },
+    "routes": {
+      "label": "路由",
+      "description": "按事件类型划分的默认路由规则。同一事件类型的摄像头路由会替换该摄像头的默认规则列表。",
+      "reviews": {
+        "label": "核查",
+        "description": "接收此范围内核查通知的通道。",
+        "channel": {
+          "label": "通道",
+          "description": "在 notification_channels.channels 中定义的通道名称。"
+        },
+        "action": {
+          "label": "动作",
+          "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+        },
+        "target": {
+          "label": "目标",
+          "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+        }
+      },
+      "triggers": {
+        "label": "触发器",
+        "description": "接收此范围内语义搜索触发器通知的通道。",
+        "channel": {
+          "label": "通道",
+          "description": "在 notification_channels.channels 中定义的通道名称。"
+        },
+        "action": {
+          "label": "动作",
+          "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+        },
+        "target": {
+          "label": "目标",
+          "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+        }
+      },
+      "watchlist_hit": {
+        "label": "追踪目标命中",
+        "description": "接收此范围内追踪目标匹配通知的通道。",
+        "channel": {
+          "label": "通道",
+          "description": "在 notification_channels.channels 中定义的通道名称。"
+        },
+        "action": {
+          "label": "动作",
+          "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+        },
+        "target": {
+          "label": "目标",
+          "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+        }
+      },
+      "camera_monitoring": {
+        "label": "摄像头监控",
+        "description": "接收此范围内摄像头监控通知的通道。",
+        "channel": {
+          "label": "通道",
+          "description": "在 notification_channels.channels 中定义的通道名称。"
+        },
+        "action": {
+          "label": "动作",
+          "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+        },
+        "target": {
+          "label": "目标",
+          "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+        }
+      },
+      "notification_test": {
+        "label": "测试通知",
+        "description": "接收测试通知的通道。",
+        "channel": {
+          "label": "通道",
+          "description": "在 notification_channels.channels 中定义的通道名称。"
+        },
+        "action": {
+          "label": "动作",
+          "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+        },
+        "target": {
+          "label": "目标",
+          "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+        }
+      }
+    }
+  },
+  "frame_privacy": {
+    "label": "画面隐私",
+    "description": "所有摄像头输出面的默认隐私变换，摄像头可以覆盖该设置。除非打开扩展开关，否则检测输入与录像保持不变。",
+    "enabled": {
+      "label": "启用",
+      "description": "对该摄像头的输出面施加隐私变换。除非打开扩展开关，否则检测输入与录像保持不变。"
+    },
+    "kind": {
+      "label": "变换种类",
+      "description": "已注册的变换种类，例如 blur、pixelize 或 silhouette。"
+    },
+    "params": {
+      "label": "变换参数",
+      "description": "由所选变换种类声明的参数。未声明的参数或超出范围的值会被拒绝。"
+    },
+    "surfaces": {
+      "label": "输出面",
+      "description": "变换所作用的输出面。映射会精确列出范围内的输出面，未列出的输出面则保持现状。未设置映射时，所有输出面都在范围内。"
+    },
+    "extend_to_recording": {
+      "label": "扩展到录像",
+      "description": "同时变换新产生的录像媒体。已存在的录像不会被改写。"
+    },
+    "extend_to_detection": {
+      "label": "扩展到检测输入",
+      "description": "同时变换送入运动检测与目标检测的帧。这会改变检测器看到的画面。"
+    },
+    "max_fps": {
+      "label": "变换帧率上限",
+      "description": "该摄像头的最高变换帧率。连续的输出面会复用最近一次变换后的帧，而不是重新计算；单次按需获取的帧则始终会被变换。"
+    },
+    "regions": {
+      "label": "区域",
+      "description": "变换施加的位置：整帧，或当前帧检测结果给出的区域。"
     }
   },
   "networking": {
@@ -1624,6 +1832,62 @@
       "description": "检测器模型架构类型（ssd、yolox、yolonas、yolo-generic、rfdetr、dfine），部分检测器会用它进行优化。"
     }
   },
+  "detector_optimization": {
+    "label": "检测器优化",
+    "description": "让检测模型适配各个检测器所运行硬件的设置。",
+    "auto_optimize": {
+      "label": "自动优化",
+      "description": "为检测器所运行的硬件导出并加载优化后的产物。关闭时，检测器会加载原始模型格式，并且不会导出或加载优化后的产物。更改在检测器进程重启后生效。"
+    }
+  },
+  "model_auto_start": {
+    "label": "检测模型自动启动策略",
+    "description": "myVision 启动时如何启动检测模型。'restore' 会启动所有管理员未停止的模型，并让已停止的模型保持停止。'never' 会让所有模型以停止状态启动，并暂停使用该模型的摄像头上的目标检测，直到管理员启动该模型。管理员已停止的模型永远不会被自动启动。更改在重启后生效。"
+  },
+  "detection_finetune": {
+    "label": "检测微调",
+    "description": "检测数据集存储与微调训练任务的配额和资源上限。",
+    "dataset_max_bytes": {
+      "label": "数据集存储配额",
+      "description": "受控数据集存储目录的总大小上限。会令该目录超出此大小的操作会被拒绝，并返回可读的错误。"
+    },
+    "dataset_max_file_bytes": {
+      "label": "数据集单文件上限",
+      "description": "数据集存储目录中单个图像或标注文件的大小上限。"
+    },
+    "export_max_bytes": {
+      "label": "数据集导出大小上限",
+      "description": "单次数据集导出的总大小上限。超出此大小的导出会被拒绝，并且不会留下任何不完整的文件。"
+    },
+    "max_concurrent_jobs": {
+      "label": "最大并发训练任务数",
+      "description": "可同时运行的微调任务数量。超出该上限的提交会被拒绝，并在响应中返回当前上限。"
+    },
+    "max_wall_clock_seconds": {
+      "label": "训练运行时长上限",
+      "description": "单个训练任务的最长运行时长。运行超过该时长的任务会被终止，其中间文件会被清理，终止原因会记录在其终态中。"
+    },
+    "workspace_max_bytes": {
+      "label": "训练工作区配额",
+      "description": "受控训练工作区的磁盘占用上限。超出该上限的任务会被终止，其中间文件会被清理。"
+    },
+    "artifact_max_bytes": {
+      "label": "训练产物配额",
+      "description": "单个训练任务导出产物的大小上限。"
+    },
+    "min_free_memory_bytes": {
+      "label": "最小可用系统内存",
+      "description": "任务启动前所需的系统可用内存。预检会报告所需数量与可用数量。"
+    },
+    "min_free_device_memory_bytes": {
+      "label": "最小可用设备内存",
+      "description": "任务在某个设备上启动前所需的加速器可用内存。预检会报告所需数量与可用数量。"
+    },
+    "devices": {
+      "label": "允许的训练设备",
+      "description": "训练任务可以申请的加速器设备，例如 'cuda:0'。空列表表示只允许 CPU 训练。申请该列表之外设备的任务会被拒绝。"
+    }
+  },
   "chat": {
     "label": "聊天",
     "description": "配置聊天助手，包括可自行规划并运行工具的可选智能体服务。",
@@ -1701,6 +1965,42 @@
       "enabled": {
         "label": "启用的技能",
         "description": "运行可使用的技能名称。留空允许使用所有已安装技能。技能是包含 SKILL.md 文件的目录，可来自配置目录下的 chat_skills 文件夹或 myVision 自带技能。"
+      },
+      "runtime": {
+        "label": "可执行技能运行时",
+        "description": "承载声明了运行时能力的技能的运行时设置。",
+        "enabled": {
+          "label": "启用可执行技能运行时",
+          "description": "将声明了运行时能力的技能作为独立进程启动，并作为只读对话工具提供给智能体。关闭时不会启动任何进程技能，所有技能都保持为提示词技能。"
+        }
+      },
+      "deployment": {
+        "label": "技能部署",
+        "description": "部署技能的工具设置：允许的依赖来源、超时、重试次数与阶段事件上限。",
+        "enabled": {
+          "label": "启用技能部署",
+          "description": "向管理员提供 deploy_skill 工具。关闭时不会暴露部署入口，直接调用会被拒绝。"
+        },
+        "allowed_sources": {
+          "label": "允许的依赖来源",
+          "description": "技能可以从中安装其声明依赖的索引地址，例如 https://pypi.org/simple。留空表示拒绝安装任何依赖。"
+        },
+        "install_timeout_seconds": {
+          "label": "安装超时",
+          "description": "单次尝试的隔离依赖安装在失败前可运行的秒数。"
+        },
+        "smoke_timeout_seconds": {
+          "label": "冒烟测试超时",
+          "description": "在冒烟测试期间，技能入口点必须就绪的秒数。"
+        },
+        "retries": {
+          "label": "部署重试次数",
+          "description": "在回滚部署之前，可恢复的阶段失败会被重试的次数。"
+        },
+        "max_phase_events": {
+          "label": "阶段事件上限",
+          "description": "单次部署可以产生的阶段事件数量。后续事件会被丢弃，并给出可读提示。"
+        }
       }
     },
     "artifacts": {

@@ -6,6 +6,8 @@ from typing import Any, Literal
 from frigate.config import FrigateConfig
 from frigate.config.classification import SemanticSearchModelEnum
 from frigate.genai.prompts import get_attribute_classifications
+from frigate.genai.skill_deployment import deployment_enabled
+from frigate.genai.skill_tools import process_skill_tool_definitions
 from frigate.genai.tool_registry import (
     get_tool_definitions,
     get_write_tool_names,
@@ -27,11 +29,16 @@ def tool_definitions_for_config(config: Any) -> list[dict[str, Any]]:
     semantic_search_enabled = bool(
         getattr(getattr(config, "semantic_search", None), "enabled", False)
     )
-    return get_tool_definitions(
+    tools = get_tool_definitions(
         semantic_search_enabled=semantic_search_enabled,
         attribute_classifications=get_attribute_classifications(config),
         embeddings_language=embeddings_language(config),
+        skill_deployment_enabled=deployment_enabled(config),
     )
+
+    # A process skill is an ordinary read-only tool next to the chat tools, and
+    # only while the executable skill runtime is enabled.
+    return tools + process_skill_tool_definitions(config)
 
 
 def write_tool_names_for_config(config: Any) -> set[str]:

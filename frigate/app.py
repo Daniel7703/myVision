@@ -64,6 +64,7 @@ from frigate.embeddings import EmbeddingProcess, EmbeddingsContext
 from frigate.events.audio import AudioProcessor
 from frigate.events.cleanup import EventCleanup
 from frigate.events.maintainer import EventProcessor
+from frigate.frame_privacy import status as frame_privacy_status
 from frigate.jobs.export import reap_stale_exports
 from frigate.jobs.motion_search import stop_all_motion_search_jobs
 from frigate.log import _stop_logging
@@ -92,12 +93,14 @@ from frigate.models import (
 )
 from frigate.notices import install_registry
 from frigate.notices.registry import NoticeRegistry
+from frigate.notification_channels.manager import NotificationChannelManager
 from frigate.object_detection.base import ObjectDetectProcess
 from frigate.object_detection.lifecycle import (
     STOP_TIMEOUT_SECONDS,
     ModelLifecycleManager,
     ModelRuntimeStatePersistence,
     model_fingerprint,
+    scenes_to_start_stopped,
 )
 from frigate.object_detection.util import create_detection_input_shm
 from frigate.output.output import OutputProcess
@@ -205,6 +208,10 @@ class FrigateApp:
         for camera_name in self.config.cameras.keys():
             self.camera_metrics[camera_name] = CameraMetrics(self.metrics_manager)
             self.ptz_metrics[camera_name] = PTZMetrics()
+
+        # the frame privacy transform reports what it actually applied through
+        # these metrics, so no separate status channel is needed
+        frame_privacy_status.install_stats_channel(self.camera_metrics)
 
     def init_queues(self) -> None:
         # Queue for cameras to push tracked objects to
@@ -365,7 +372,10 @@ class FrigateApp:
     def init_embeddings_manager(self) -> None:
         # always start the embeddings process
         embedding_process = EmbeddingProcess(
-            self.config, self.embeddings_metrics, self.stop_event
+            self.config,
+            self.embeddings_metrics,
+            self.stop_event,
+            camera_metrics=self.camera_metrics,
         )
         self.embedding_process = embedding_process
         embedding_process.start()
@@ -463,6 +473,9 @@ class FrigateApp:
         comms.append(WatchlistClient(self.config, self.stop_event))
         comms.append(WebSocketClient(self.config))
         comms.append(self.inter_process_communicator)
+        # the channel manager only reads the existing notification topics and
+        # stays inert while no channel is configured
+        comms.append(NotificationChannelManager(self.config, self.stop_event))
 
         self.dispatcher = Dispatcher(
             self.config,
@@ -505,7 +518,12 @@ class FrigateApp:
         fingerprints = {
             model.scene: model_fingerprint(model) for model in self.config.models
         }
-        stopped_scenes = persistence.load_stopped(fingerprints)
+        stopped_scenes = scenes_to_start_stopped(
+            self.config.models,
+            fingerprints,
+            persistence,
+            self.config.model_auto_start,
+        )
 
         model_cameras: dict[str, list[str]] = {
             model.scene: [] for model in self.config.models
@@ -560,6 +578,7 @@ class FrigateApp:
             self.detection_queues,
             self.model_paused,
             persistence,
+            camera_metrics=self.camera_metrics,
         )
 
     def start_ptz_autotracker(self) -> None:
@@ -592,7 +611,9 @@ class FrigateApp:
         self.flow_count_writer.start()
 
     def start_video_output_processor(self) -> None:
-        output_processor = OutputProcess(self.config, self.stop_event)
+        output_processor = OutputProcess(
+            self.config, self.stop_event, self.camera_metrics
+        )
         self.output_processor = output_processor
         output_processor.start()
         logger.info(f"Output process started: {output_processor.pid}")
@@ -690,7 +711,10 @@ class FrigateApp:
                 "embedding_process",
                 "embeddings",
                 lambda: EmbeddingProcess(
-                    self.config, self.embeddings_metrics, self.stop_event
+                    self.config,
+                    self.embeddings_metrics,
+                    self.stop_event,
+                    camera_metrics=self.camera_metrics,
                 ),
             ),
             (
@@ -706,7 +730,9 @@ class FrigateApp:
             (
                 "output_processor",
                 "output",
-                lambda: OutputProcess(self.config, self.stop_event),
+                lambda: OutputProcess(
+                    self.config, self.stop_event, self.camera_metrics
+                ),
             ),
             (
                 "audio_process",

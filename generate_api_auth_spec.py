@@ -50,6 +50,7 @@ from ruamel.yaml.scalarstring import LiteralScalarString
 from frigate.api import (
     analytics,
     auth,
+    brand_camera,
     camera,
     camera_connection,
     chat,
@@ -162,6 +163,7 @@ ROUTERS = [
     preview.router,
     notification.router,
     phone_camera.router,
+    brand_camera.router,
     export.router,
     flow.router,
     hardware.router,

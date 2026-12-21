@@ -353,5 +353,72 @@
       "toggleTheme": "切换浅色或深色模式"
     },
     "hint": "按 {{key}} 或 / 打开，按回车运行"
+  },
+  "chatAgent": {
+    "skills": {
+      "parameters": {
+        "type": {
+          "integer": "chatAgent.skills.parameters.type.integer",
+          "number": "chatAgent.skills.parameters.type.number",
+          "boolean": "chatAgent.skills.parameters.type.boolean",
+          "array": "chatAgent.skills.parameters.type.array",
+          "object": "chatAgent.skills.parameters.type.object",
+          "string": "chatAgent.skills.parameters.type.string"
+        },
+        "unbounded": "chatAgent.skills.parameters.unbounded",
+        "default": "chatAgent.skills.parameters.default",
+        "choices": "chatAgent.skills.parameters.choices",
+        "range": "chatAgent.skills.parameters.range",
+        "length": "chatAgent.skills.parameters.length",
+        "items": "chatAgent.skills.parameters.items",
+        "errors": {
+          "choice": "chatAgent.skills.parameters.errors.choice",
+          "integer": "chatAgent.skills.parameters.errors.integer",
+          "number": "chatAgent.skills.parameters.errors.number",
+          "json": "chatAgent.skills.parameters.errors.json",
+          "array": "chatAgent.skills.parameters.errors.array",
+          "object": "chatAgent.skills.parameters.errors.object"
+        }
+      }
+    }
+  },
+  "detectionModels": {
+    "manage": {
+      "optimization": {
+        "state_optimizing": "detectionModels.manage.optimization.state_optimizing",
+        "state_failed": "detectionModels.manage.optimization.state_failed",
+        "state_optimized": "detectionModels.manage.optimization.state_optimized",
+        "state_not_optimized": "detectionModels.manage.optimization.state_not_optimized",
+        "state_unknown": "detectionModels.manage.optimization.state_unknown",
+        "state_optimizing_hint": "detectionModels.manage.optimization.state_optimizing_hint",
+        "state_failed_hint": "detectionModels.manage.optimization.state_failed_hint",
+        "state_optimized_hint": "detectionModels.manage.optimization.state_optimized_hint",
+        "state_not_optimized_hint": "detectionModels.manage.optimization.state_not_optimized_hint",
+        "state_unknown_hint": "detectionModels.manage.optimization.state_unknown_hint",
+        "source_auto_export": "detectionModels.manage.optimization.source_auto_export",
+        "source_cache": "detectionModels.manage.optimization.source_cache",
+        "probe_selected": "detectionModels.manage.optimization.probe_selected",
+        "probe_available": "detectionModels.manage.optimization.probe_available",
+        "probe_skipped": "detectionModels.manage.optimization.probe_skipped",
+        "verification_incomplete": "detectionModels.manage.optimization.verification_incomplete",
+        "verification_passed": "detectionModels.manage.optimization.verification_passed",
+        "verification_failed": "detectionModels.manage.optimization.verification_failed"
+      }
+    }
+  },
+  "cameraWizard": {
+    "brand": {
+      "steps": {
+        "provider": "cameraWizard.brand.steps.provider",
+        "account": "cameraWizard.brand.steps.account",
+        "device": "cameraWizard.brand.steps.device",
+        "name": "cameraWizard.brand.steps.name"
+      },
+      "capabilities": {
+        "discovery": "cameraWizard.brand.capabilities.discovery",
+        "liveStream": "cameraWizard.brand.capabilities.liveStream",
+        "eventClips": "cameraWizard.brand.capabilities.eventClips"
+      }
+    }
   }
 }

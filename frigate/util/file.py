@@ -462,30 +462,23 @@ class FileLock:
         self._cleanup_stale_lock()
 
         try:
-            self._fd = os.open(self.lock_path, os.O_CREAT | os.O_RDWR)
-
             start_time = time.monotonic()
-            while time.monotonic() - start_time < timeout:
-                try:
-                    fcntl.flock(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+            while True:
+                fd = self._lock_current_file()
+
+                if fd is not None:
+                    self._fd = fd
                     self._acquired = True
                     logger.debug(f"Acquired lock: {self.lock_path}")
                     return True
-                except OSError:
-                    # Lock is held by another process
-                    if time.monotonic() - start_time >= timeout:
-                        logger.warning(f"Timeout waiting for lock: {self.lock_path}")
-                        os.close(self._fd)
-                        self._fd = None
-                        return False
 
-                    time.sleep(self.poll_interval)
+                # Lock is held by another process
+                if time.monotonic() - start_time >= timeout:
+                    logger.warning(f"Timeout waiting for lock: {self.lock_path}")
+                    return False
 
-            # Timeout reached
-            if self._fd is not None:
-                os.close(self._fd)
-                self._fd = None
-            return False
+                time.sleep(self.poll_interval)
 
         except Exception as e:
             logger.error(f"Error acquiring lock: {e}")
@@ -496,6 +489,50 @@ class FileLock:
                     pass
                 self._fd = None
             return False
+
+    def _lock_current_file(self) -> int | None:
+        """
+        Open the lock file and take the lock, or return None when it is held.
+
+        release() removes the lock file, so a descriptor can end up on an inode
+        that is no longer at lock_path and excludes nobody. The lock only counts
+        when the file it was taken on is still the one at lock_path, which is
+        what keeps two processes from holding the same lock at the same time.
+
+        Returns:
+            The locked file descriptor, or None when the lock is not available
+        """
+        fd = os.open(self.lock_path, os.O_CREAT | os.O_RDWR)
+
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            return None
+
+        try:
+            on_disk = os.stat(self.lock_path)
+            locked = os.fstat(fd)
+        except OSError:
+            os.close(fd)
+            return None
+
+        if (on_disk.st_dev, on_disk.st_ino) != (locked.st_dev, locked.st_ino):
+            os.close(fd)
+            return None
+
+        return fd
+
+    def _remove_locked_file(self, fd: int) -> None:
+        """Remove the lock file, but only when it is still the one that was locked."""
+        try:
+            on_disk = os.stat(self.lock_path)
+            locked = os.fstat(fd)
+        except FileNotFoundError:
+            return
+
+        if (on_disk.st_dev, on_disk.st_ino) == (locked.st_dev, locked.st_ino):
+            self.lock_path.unlink()
 
     def release(self) -> None:
         """
@@ -510,6 +547,10 @@ class FileLock:
             # Close file descriptor and release fcntl lock
             if self._fd is not None:
                 try:
+                    # the file is removed while the lock is still held, so a
+                    # process that opens it next cannot end up on the inode
+                    # this lock was taken on
+                    self._remove_locked_file(self._fd)
                     fcntl.flock(self._fd, fcntl.LOCK_UN)
                     os.close(self._fd)
                 except Exception as e:
@@ -517,10 +558,7 @@ class FileLock:
                 finally:
                     self._fd = None
 
-            # Remove lock file
-            if self.lock_path.exists():
-                self.lock_path.unlink()
-                logger.debug(f"Released lock: {self.lock_path}")
+            logger.debug(f"Released lock: {self.lock_path}")
 
         except FileNotFoundError:
             # Lock file already removed, that's fine
