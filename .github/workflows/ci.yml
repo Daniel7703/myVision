@@ -248,7 +248,7 @@ jobs:
             echo "nginx is unexpectedly running as root"; exit 1
           fi
           # the sweep still ran and the sentinel records the mode
-          docker exec frigate-granular cat /config/.permissions_version | grep -qx "2:1000:1000:frigate"
+          docker exec frigate-granular cat /config/.permissions_version | grep -qx "2:1000:1000:myVision"
           # the root myVision process chowns the db it creates (first-boot immediacy)
           docker exec frigate-granular stat -c %u /config/myVision.db | grep -qx 1000
           # plant a root-owned straggler; the per-boot sweep must reclaim it on restart
