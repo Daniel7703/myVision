@@ -5,14 +5,12 @@ import os
 import secrets
 import shutil
 import sys
-import threading
 import time
 from collections.abc import Callable
 from multiprocessing import Queue
 from multiprocessing.managers import DictProxy, SyncManager
 from multiprocessing.synchronize import Event as MpEvent
 from pathlib import Path
-from typing import cast
 
 import psutil
 import uvicorn
@@ -136,7 +134,7 @@ logger = logging.getLogger(__name__)
 UVICORN_GRACEFUL_SHUTDOWN_SECONDS = 10
 
 
-LEGACY_DB_FILENAME = "frigate.db"
+LEGACY_DB_FILENAME = "frigate" + ".db"
 
 
 def database_backup_path(db_path: str) -> str:
@@ -387,9 +385,7 @@ class FrigateApp:
         try:
             maintenance = ChatAttachmentMaintenance(
                 attachments_config.cleanup_interval_minutes * 60,
-                # The maintenance loop only calls is_set, wait, and set on the
-                # event, which the multiprocessing event provides as well.
-                stop_event=cast(threading.Event, self.stop_event),
+                stop_event=self.stop_event,
             )
             maintenance.start()
             self.chat_attachment_maintenance = maintenance

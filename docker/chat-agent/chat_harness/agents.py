@@ -7,13 +7,13 @@ state stay exactly as the run left them.
 """
 
 import asyncio
+import httpx
 import logging
 import os
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-import httpx
 from openjiuwen.core.foundation.llm.model import Model
 from openjiuwen.core.foundation.llm.schema.message import UserMessage
 from openjiuwen.core.foundation.tool import McpServerConfig
@@ -308,7 +308,9 @@ class ExtraUserMessageRail(AgentRail):
             logger.exception("Could not take extra user messages for the current run")
             return []
         if response.status_code != 200:
-            logger.warning("The extra user messages answered %s", response.status_code)
+            logger.warning(
+                "The extra user messages answered %s", response.status_code
+            )
             return []
         try:
             payload = response.json()
@@ -335,7 +337,9 @@ class AgentInstance:
     # wide callback framework, so they are remembered here instead of read back
     # from the agent.
     skill_rails: list[Any] = field(default_factory=list)
-    extra_messages: ExtraUserMessageRail = field(default_factory=ExtraUserMessageRail)
+    extra_messages: ExtraUserMessageRail = field(
+        default_factory=ExtraUserMessageRail
+    )
 
     def set_system_prompt(self, text: str) -> None:
         """Apply the instructions of one run to the shared prompt builder.

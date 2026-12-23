@@ -2,10 +2,9 @@
 
 A channel kind declares everything the channel layer needs to know about it in
 one place: the actions it supports, the credential fields it reads, the runtime
-components it requires, how it reports failures, the attachment limits it
-accepts, the creation template it fills in and whether it can receive commands.
-Config validation, capability gating, availability checks and the admin API all
-read these declarations, so a kind is described exactly once.
+components it requires, how it reports failures and the attachment limits it
+accepts. Config validation, capability gating, availability checks and the
+admin API all read these declarations, so a kind is described exactly once.
 """
 
 from __future__ import annotations
@@ -13,7 +12,7 @@ from __future__ import annotations
 import importlib.util
 import logging
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
@@ -50,8 +49,6 @@ class CredentialField:
         required: Whether the channel is unusable without the field.
         sensitive: Whether the value is a secret.
         description: Readable description shown to admins.
-        default: Value the creation template fills in, None when the field has
-            no default. A default is never a secret.
     """
 
     name: str
@@ -59,7 +56,6 @@ class CredentialField:
     required: bool
     sensitive: bool
     description: str = ""
-    default: Any = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -68,7 +64,6 @@ class CredentialField:
             "required": self.required,
             "sensitive": self.sensitive,
             "description": self.description,
-            "default": self.default,
         }
 
 
@@ -203,10 +198,6 @@ class ChannelKind:
         attachment_limits: Attachment size and format limits.
         supports_target_override: Whether a request may name a destination
             other than the one the credentials default to.
-        delivery_defaults: Creation template for the delivery parameters of a
-            channel instance, keyed by configuration field name.
-        supports_inbound: Whether the kind can receive commands from a sender
-            and drive the chat agent with them.
     """
 
     name: str
@@ -217,8 +208,6 @@ class ChannelKind:
     failure_semantics: FailureSemantics
     attachment_limits: AttachmentLimits
     supports_target_override: bool = False
-    delivery_defaults: Mapping[str, Any] = field(default_factory=dict)
-    supports_inbound: bool = False
 
     def credential_field(self, name: str) -> CredentialField | None:
         return next(
@@ -238,8 +227,6 @@ class ChannelKind:
             "failure_semantics": self.failure_semantics.as_dict(),
             "attachment_limits": self.attachment_limits.as_dict(),
             "supports_target_override": self.supports_target_override,
-            "delivery_defaults": dict(self.delivery_defaults),
-            "supports_inbound": self.supports_inbound,
         }
 
 
@@ -333,9 +320,7 @@ def credential_problems(
         if kind.credential_field(name) is not None:
             continue
 
-        declared = ", ".join(
-            credential_field.name for credential_field in kind.credential_fields
-        )
+        declared = ", ".join(field.name for field in kind.credential_fields)
         problems.append(
             ChannelConfigProblem(
                 location=(*location, name),
@@ -347,23 +332,21 @@ def credential_problems(
             )
         )
 
-    for credential_field in kind.credential_fields:
-        if credential_field.name not in credentials:
+    for field in kind.credential_fields:
+        if field.name not in credentials:
             continue
 
-        if matches_credential_type(
-            credentials[credential_field.name], credential_field.type
-        ):
+        if matches_credential_type(credentials[field.name], field.type):
             continue
 
         problems.append(
             ChannelConfigProblem(
-                location=(*location, credential_field.name),
+                location=(*location, field.name),
                 message=(
-                    f"channel '{channel_name}' credential '{credential_field.name}' "
-                    f"must be a {credential_field.type.value}"
+                    f"channel '{channel_name}' credential '{field.name}' must be a "
+                    f"{field.type.value}"
                 ),
-                summary={"channel": channel_name, "credential": credential_field.name},
+                summary={"channel": channel_name, "credential": field.name},
             )
         )
 

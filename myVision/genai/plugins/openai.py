@@ -5,7 +5,7 @@ import json
 import logging
 import time
 from collections.abc import AsyncGenerator
-from typing import Any, cast
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -100,7 +100,7 @@ def _sanitize_transcription_detail(value: Any, api_key: str | None) -> str:
     if api_key:
         value = value.replace(str(api_key), "[redacted]")
     value = " ".join(value.split())
-    return cast(str, value[:200])
+    return value[:200]
 
 
 def _extract_response_error_detail(response: Any, api_key: str | None) -> str:
@@ -452,7 +452,7 @@ class OpenAIClient(GenAIClient):
         api_key = self.genai_config.api_key
         for attempt in range(1, _TRANSCRIPTION_MAX_ATTEMPTS + 1):
             try:
-                return cast(str | None, operation())
+                return operation()
             except Exception as exc:
                 status_code, category, detail = _classify_transcription_exception(
                     exc, api_key

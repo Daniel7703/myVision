@@ -2,8 +2,9 @@
 
 import unittest
 
-from chat_harness import agents
 from openjiuwen.core.foundation.llm.schema.message import UserMessage
+
+from chat_harness import agents
 
 
 class FakeResponse:
@@ -81,9 +82,7 @@ class TestExtraUserMessageRail(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(context.messages), 1)
         message = context.messages[0]
         self.assertIsInstance(message, UserMessage)
-        self.assertEqual(
-            message.content, frame_payload()["result"]["messages"][0]["content"]
-        )
+        self.assertEqual(message.content, frame_payload()["result"]["messages"][0]["content"])
         self.assertEqual(len(client.calls), 1)
         url, kwargs = client.calls[0]
         self.assertEqual(url, "http://127.0.0.1:5003/mcp")
@@ -155,9 +154,7 @@ class TestExtraUserMessageRail(unittest.IsolatedAsyncioTestCase):
             RuntimeError("network down"),
         ):
             client = FakeClient(response)
-            rail = agents.ExtraUserMessageRail(
-                client_factory=lambda client=client: client
-            )
+            rail = agents.ExtraUserMessageRail(client_factory=lambda client=client: client)
             rail.configure("http://mcp/mcp", "token")
             await rail.after_tool_call(type("Ctx", (), {"context": context})())
         self.assertEqual(context.messages, [])

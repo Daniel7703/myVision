@@ -10,8 +10,10 @@ from myVision.api.chat import (
     _execute_get_video_attachment_frames,
     chat_completion,
 )
-from myVision.api.defs.request.chat_body import ChatCompletionRequest
-from myVision.api.defs.request.chat_body import ChatMessage as RequestChatMessage
+from myVision.api.defs.request.chat_body import (
+    ChatCompletionRequest,
+    ChatMessage as RequestChatMessage,
+)
 from myVision.chat_attachments.expansion import (
     AttachmentExpansionError,
     expand_attachments_for_model,
@@ -46,7 +48,9 @@ class TestModelSupportsVision(unittest.TestCase):
         client = SimpleNamespace(
             genai_config=SimpleNamespace(model="vision-model"),
             supports_vision=False,
-            list_model_capabilities=lambda: {"vision-model": {"supports_vision": True}},
+            list_model_capabilities=lambda: {
+                "vision-model": {"supports_vision": True}
+            },
         )
         self.assertTrue(model_supports_vision(client))
 
@@ -54,7 +58,9 @@ class TestModelSupportsVision(unittest.TestCase):
         client = SimpleNamespace(
             genai_config=SimpleNamespace(model="text-only"),
             supports_vision=True,
-            list_model_capabilities=lambda: {"text-only": {"supports_vision": False}},
+            list_model_capabilities=lambda: {
+                "text-only": {"supports_vision": False}
+            },
         )
         self.assertFalse(model_supports_vision(client))
 
@@ -62,7 +68,9 @@ class TestModelSupportsVision(unittest.TestCase):
         client = SimpleNamespace(
             genai_config=SimpleNamespace(model="text-only"),
             supports_vision=False,
-            list_model_capabilities=lambda: {"text-only": {"supports_vision": False}},
+            list_model_capabilities=lambda: {
+                "text-only": {"supports_vision": False}
+            },
         )
         self.assertTrue(model_supports_vision(client, "different-model"))
 
@@ -208,7 +216,9 @@ class TestAttachmentExpansion(AttachmentDatabaseTestCase):
         for content in cases:
             with self.subTest(content=content):
                 with self.assertRaises(AttachmentExpansionError):
-                    expand_attachments_for_model([{"role": "user", "content": content}])
+                    expand_attachments_for_model(
+                        [{"role": "user", "content": content}]
+                    )
 
     def test_missing_file_and_unsupported_kind_raise(self) -> None:
         missing = self.make_attachment("img-missing")
@@ -358,7 +368,9 @@ class TestVideoAttachmentFramesTool(AttachmentDatabaseTestCase):
         for arguments in invalid_arguments:
             with self.subTest(arguments=arguments):
                 result = asyncio.run(
-                    _execute_get_video_attachment_frames(_tool_request(), arguments, [])
+                    _execute_get_video_attachment_frames(
+                        _tool_request(), arguments, []
+                    )
                 )
                 self.assertIn("error", result)
 
@@ -446,13 +458,23 @@ class TestVideoAttachmentFramesTool(AttachmentDatabaseTestCase):
             result["_image_urls"][0]["url"],
             "data:image/jpeg;base64," + base64.b64encode(b"frame-1").decode(),
         )
-        self.assertEqual(result["_image_urls"][0]["text"], "Video frame 1/2 at 0.50s")
-        self.assertEqual(result["_image_urls"][1]["text"], "Video frame 2/2 at 1.50s")
+        self.assertEqual(
+            result["_image_urls"][0]["text"], "Video frame 1/2 at 0.50s"
+        )
+        self.assertEqual(
+            result["_image_urls"][1]["text"], "Video frame 2/2 at 1.50s"
+        )
 
         cleaned, message = split_tool_image(result)
         self.assertNotIn("_image_urls", cleaned)
         self.assertEqual(
-            len([part for part in message["content"] if part["type"] == "image_url"]),
+            len(
+                [
+                    part
+                    for part in message["content"]
+                    if part["type"] == "image_url"
+                ]
+            ),
             2,
         )
 
@@ -502,7 +524,9 @@ class TestVideoAttachmentFramesTool(AttachmentDatabaseTestCase):
             ],
             cached=False,
         )
-        with patch("myVision.api.chat.extract_video_frames", return_value=extraction):
+        with patch(
+            "myVision.api.chat.extract_video_frames", return_value=extraction
+        ):
             result = asyncio.run(
                 _execute_get_video_attachment_frames(
                     _tool_request(), {"attachment_id": "video-1"}, []
@@ -514,7 +538,9 @@ class TestVideoAttachmentFramesTool(AttachmentDatabaseTestCase):
 class TestChatCompletionVisionGuard(AttachmentDatabaseTestCase):
     def _request(self, client: SimpleNamespace):  # type: ignore[name-defined]
         return SimpleNamespace(
-            app=SimpleNamespace(genai_manager=SimpleNamespace(chat_client=client)),
+            app=SimpleNamespace(
+                genai_manager=SimpleNamespace(chat_client=client)
+            ),
             headers={"remote-user": "owner"},
         )
 

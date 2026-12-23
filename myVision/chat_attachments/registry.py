@@ -229,11 +229,11 @@ def _create_attachment_from_upload(
                 "analysis_file": Path(analysis_path).name,
             }
         else:
-            video_info = validate_video_file(temp_path, ffprobe_path=ffprobe_path)
+            info = validate_video_file(temp_path, ffprobe_path=ffprobe_path)
             source_path, size_bytes = _move_into_place(
                 temp_path,
                 attachment_id,
-                f"source.{video_info.extension}",
+                f"source.{info.extension}",
                 root,
             )
             temp_path = None
@@ -244,11 +244,11 @@ def _create_attachment_from_upload(
                 root=root,
             )
             kind = "video"
-            media_type = video_info.media_type
+            media_type = info.media_type
             preview = {
-                "duration": video_info.duration,
-                "width": video_info.width,
-                "height": video_info.height,
+                "duration": info.duration,
+                "width": info.width,
+                "height": info.height,
                 "thumbnail_file": Path(thumb_path).name,
             }
 

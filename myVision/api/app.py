@@ -51,7 +51,6 @@ from myVision.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateTopic,
 )
-from myVision.config.frame_privacy import apply_effective_frame_privacy
 from myVision.config.notification_channels import (
     redact_channel_credentials_yaml,
     redact_notification_channels,
@@ -454,10 +453,6 @@ def config(request: Request):
     config: dict[str, dict[str, Any]] = config_obj.model_dump(
         mode="json", warnings="none", exclude_none=True
     )
-
-    # the raw sections are not what the resolver produces, so the settings form
-    # reads the effective values instead
-    apply_effective_frame_privacy(config, config_obj)
 
     is_admin = request.headers.get("remote-role") == "admin"
 

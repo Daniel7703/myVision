@@ -68,10 +68,6 @@ from myVision.genai.skill_tools import (
     stop_process_skill_tools,
 )
 from myVision.notices.registry import NoticeRegistry
-from myVision.notification_channels.inbound import (
-    clear_agent_runtime,
-    record_agent_runtime,
-)
 from myVision.object_detection.lifecycle import ModelLifecycleManager
 from myVision.ptz.onvif import OnvifController
 from myVision.stats.emitter import StatsEmitter
@@ -115,10 +111,6 @@ def create_fastapi_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         logger.info("FastAPI started")
-        # an inbound channel receiver starts with the channel layer, which runs
-        # before this app exists, so it reads the loop it drives the chat agent
-        # on from here
-        record_agent_runtime(app, asyncio.get_running_loop())
         asyncio.create_task(
             debug_replay_auto_stop_watchdog(
                 replay_manager, lambda: app.frigate_config, config_publisher
@@ -142,7 +134,6 @@ def create_fastapi_app(
         try:
             yield
         finally:
-            clear_agent_runtime()
             await stop_process_skill_tools(app)
 
     logger.info("Starting FastAPI app")

@@ -30,7 +30,6 @@ import type {
 } from "@/types/configForm";
 import type { SectionConfig } from "../components/config-form/sections/BaseSection";
 import { sectionConfigs } from "../components/config-form/sectionConfigs";
-import { buildFramePrivacyWritePlan } from "@/utils/framePrivacy";
 
 /**
  * Recursively strip any key whose value is the redaction sentinel from a
@@ -203,36 +202,19 @@ export function parseProfileFromSectionPath(sectionPath: string): {
 // - For objects, recurses per-key; deleted keys (present in `base` but absent
 //   in `current`) are represented as `""`.
 // - For arrays, returns the full array when it differs.
-// - An empty array against an absent stored value and absent default reads as
-//   "nothing set", unless the key is listed in
-//   `context.explicitEmptyArrayKeys`.
-
-export type BuildOverridesContext = {
-  /** Name of the object member being compared, unset at the root. */
-  key?: string;
-  /**
-   * Keys whose empty array is a real value instead of "nothing set".
-   */
-  explicitEmptyArrayKeys?: ReadonlySet<string>;
-};
 
 export function buildOverrides(
   current: unknown,
   base: unknown,
   defaults: unknown,
-  context?: BuildOverridesContext,
 ): unknown | undefined {
   if (current === null || current === undefined || current === "") {
     return undefined;
   }
 
   if (Array.isArray(current)) {
-    const isExplicitEmpty =
-      context?.key !== undefined &&
-      context.explicitEmptyArrayKeys?.has(context.key) === true;
     if (
       current.length === 0 &&
-      !isExplicitEmpty &&
       (base === undefined || base === null) &&
       (defaults === undefined || defaults === null)
     ) {
@@ -289,7 +271,6 @@ export function buildOverrides(
         value,
         baseObj ? baseObj[key] : undefined,
         defaultsObj ? defaultsObj[key] : undefined,
-        { ...context, key },
       );
       if (overrideValue !== undefined) {
         result[key] = overrideValue as JsonValue;
@@ -577,11 +558,6 @@ export interface SectionSavePayload {
   needsRestart: boolean;
   pendingDataKey: string;
   replacePaths?: string[];
-  /**
-   * True when the section has to be removed instead of written, so the caller
-   * sends an empty string at `basePath`.
-   */
-  deleteSection?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -660,109 +636,6 @@ function extractSectionSchema(
 // produce a `SectionSavePayload` that can be sent directly to
 // `PUT config/set`.  Returns `null` when there are no effective overrides.
 
-/**
- * Resolve the update topic for a save request. Profile definitions never
- * hot reload and sections that opt out (`sendUpdateTopic: false`) have no
- * runtime update, so both cases return undefined.
- */
-function resolveUpdateTopic(
-  sectionPath: string,
-  level: "global" | "camera",
-  cameraName: string | undefined,
-  isProfile: boolean,
-  sectionConfig: SectionConfig,
-): string | undefined {
-  if (isProfile || sectionConfig.sendUpdateTopic === false) return undefined;
-
-  if (level === "camera" && cameraName) {
-    const topic = cameraUpdateTopicMap[sectionPath];
-    return topic ? `config/cameras/${cameraName}/${topic}` : undefined;
-  }
-
-  if (globalCameraDefaultSections.has(sectionPath)) {
-    const topic = cameraUpdateTopicMap[sectionPath];
-    return topic ? `config/cameras/*/${topic}` : `config/${sectionPath}`;
-  }
-
-  return `config/${sectionPath}`;
-}
-
-/**
- * Build the save payload for frame_privacy. The fields to write are computed
- * against the global effective value instead of the stored camera value, so a
- * camera save carries only the fields that differ from the global defaults and
- * replaces the whole section. A save without any differing field deletes the
- * camera section.
- */
-function prepareFramePrivacySavePayload(opts: {
-  pendingDataKey: string;
-  pendingData: unknown;
-  level: "global" | "camera";
-  cameraName: string | undefined;
-  sectionPath: string;
-  config: FrigateConfig;
-  sectionConfig: SectionConfig;
-}): SectionSavePayload | null {
-  const {
-    pendingDataKey,
-    pendingData,
-    level,
-    cameraName,
-    sectionPath,
-    config,
-    sectionConfig,
-  } = opts;
-
-  const basePath =
-    level === "camera" && cameraName
-      ? `cameras.${cameraName}.${sectionPath}`
-      : sectionPath;
-  const plan = buildFramePrivacyWritePlan(
-    pendingData,
-    get(config, "frame_privacy"),
-  );
-  const updateTopic = resolveUpdateTopic(
-    sectionPath,
-    level,
-    cameraName,
-    false,
-    sectionConfig,
-  );
-
-  if (plan.kind === "delete") {
-    if (level !== "camera") {
-      // The global section already holds the effective values
-      return null;
-    }
-
-    return {
-      basePath,
-      sanitizedOverrides: {},
-      updateTopic,
-      // The transform pipeline is built at startup, so every save restarts
-      needsRestart: true,
-      pendingDataKey,
-      deleteSection: true,
-    };
-  }
-
-  return {
-    basePath,
-    sanitizedOverrides: plan.fields,
-    updateTopic,
-    // The transform pipeline is built at startup, so every save restarts
-    needsRestart: true,
-    pendingDataKey,
-    // The camera section is rebuilt from the submitted fields only
-    replacePaths: level === "camera" ? [basePath] : [],
-  };
-}
-
-// An unset `notifications.channels` means "every enabled channel", so an empty
-// list ("this camera sends to no channel") is an explicit choice that the
-// override diff has to keep instead of dropping it as "nothing set".
-const EXPLICIT_EMPTY_ARRAY_KEYS: ReadonlySet<string> = new Set(["channels"]);
-
 export function prepareSectionSavePayload(opts: {
   pendingDataKey: string;
   pendingData: unknown;
@@ -794,19 +667,6 @@ export function prepareSectionSavePayload(opts: {
 
   // Resolve section config using the actual section name (not the profile path)
   const sectionConfig = getSectionConfig(schemaSection, level);
-
-  // frame_privacy is saved as a diff against the global effective value
-  if (schemaSection === "frame_privacy" && !profileInfo.isProfile) {
-    return prepareFramePrivacySavePayload({
-      pendingDataKey,
-      pendingData,
-      level,
-      cameraName,
-      sectionPath,
-      config,
-      sectionConfig,
-    });
-  }
 
   // Resolve section schema using the actual section name
   const sectionSchema = extractSectionSchema(fullSchema, schemaSection, level);
@@ -909,12 +769,7 @@ export function prepareSectionSavePayload(opts: {
   // Build overrides
   const orderedMaps = sectionConfig.orderedMaps ?? [];
   const overrides = applyOrderedMaps(
-    buildOverrides(pendingData, rawData, effectiveDefaults, {
-      explicitEmptyArrayKeys:
-        schemaSection === "notifications"
-          ? EXPLICIT_EMPTY_ARRAY_KEYS
-          : undefined,
-    }),
+    buildOverrides(pendingData, rawData, effectiveDefaults),
     pendingData,
     rawData,
     orderedMaps,
@@ -940,13 +795,18 @@ export function prepareSectionSavePayload(opts: {
       : sectionPath;
 
   // Compute updateTopic — profile definitions don't trigger hot-reload
-  const updateTopic = resolveUpdateTopic(
-    sectionPath,
-    level,
-    cameraName,
-    profileInfo.isProfile,
-    sectionConfig,
-  );
+  let updateTopic: string | undefined;
+  if (profileInfo.isProfile) {
+    updateTopic = undefined;
+  } else if (level === "camera" && cameraName) {
+    const topic = cameraUpdateTopicMap[sectionPath];
+    updateTopic = topic ? `config/cameras/${cameraName}/${topic}` : undefined;
+  } else if (globalCameraDefaultSections.has(sectionPath)) {
+    const topic = cameraUpdateTopicMap[sectionPath];
+    updateTopic = topic ? `config/cameras/*/${topic}` : `config/${sectionPath}`;
+  } else {
+    updateTopic = `config/${sectionPath}`;
+  }
 
   // Restart detection — profile definitions never need restart
   const needsRestart = profileInfo.isProfile

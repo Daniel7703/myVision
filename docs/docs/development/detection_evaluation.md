@@ -174,7 +174,7 @@ This is the project internal evaluation definition. Small differences from pycoc
 Ground truth boxes and prediction false positives are grouped by continuous pixel area:
 
 - `small`: area < 32 x 32 (1024 pixels)
-- `medium`: `1024 <= area < 96 x 96` (9216 pixels)
+- `medium`: 1024 <= area < 96 x 96 (9216 pixels)
 - `large`: area >= 96 x 96 (9216 pixels)
 
 Bucket recall uses same-class matches over ground truth boxes in that bucket. False positives, including cross-class confusion predictions, are assigned to the bucket of the prediction box area.

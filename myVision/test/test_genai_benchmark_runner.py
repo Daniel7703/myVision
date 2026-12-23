@@ -845,9 +845,7 @@ class TestDegradation(unittest.TestCase):
         def factory(spec):
             raise RuntimeError("no route to host")
 
-        with self.assertLogs(
-            "myVision.genai.benchmark.runner", level="WARNING"
-        ) as logs:
+        with self.assertLogs("myVision.genai.benchmark.runner", level="WARNING") as logs:
             run = run_benchmark(factory=factory, definition=self.definition)
 
         target = run.result.targets[0]

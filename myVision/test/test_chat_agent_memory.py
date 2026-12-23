@@ -329,9 +329,7 @@ class TestAgentMemoryStore(MemoryTestCase):
         self.assertEqual(self.rows("SELECT id, label FROM event"), [("e1", "person")])
 
     def test_logs_never_contain_the_memory_content(self):
-        with self.assertLogs(
-            "myVision.genai.agent_memory", level=logging.DEBUG
-        ) as logs:
+        with self.assertLogs("myVision.genai.agent_memory", level=logging.DEBUG) as logs:
             entry = self.store.save(
                 user="alice",
                 conversation_id="conv-1",

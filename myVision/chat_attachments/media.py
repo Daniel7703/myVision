@@ -202,14 +202,14 @@ def prepare_image_analysis(
         with Image.open(source_path) as image:
             if getattr(image, "is_animated", False):
                 image.seek(0)
-            transposed = ImageOps.exif_transpose(image)
-            data = _resize_to_jpeg(transposed, max_edge, 85)
+            image = ImageOps.exif_transpose(image)
+            data = _resize_to_jpeg(image, max_edge, 85)
     except (OSError, ValueError, SyntaxError) as err:
-        raise MediaProcessingError(
-            "The image could not be prepared for analysis."
-        ) from err
+        raise MediaProcessingError("The image could not be prepared for analysis.") from err
 
-    storage_path, _ = write_attachment_file(attachment_id, "analysis.jpg", data, root)
+    storage_path, _ = write_attachment_file(
+        attachment_id, "analysis.jpg", data, root
+    )
     return storage_path
 
 
@@ -310,8 +310,10 @@ def probe_video(
         raise MediaProcessingError("The video has invalid dimensions.")
 
     format_info = payload.get("format") or {}
-    duration_value: Any = (
-        format_info.get("duration") if isinstance(format_info, dict) else None
+    duration_value = (
+        format_info.get("duration")
+        if isinstance(format_info, dict)
+        else None
     ) or video_stream.get("duration")
     try:
         duration = float(duration_value)
@@ -392,9 +394,7 @@ def _extract_frame_bytes(
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as err:
-            raise MediaProcessingError(
-                "The video frame could not be extracted."
-            ) from err
+            raise MediaProcessingError("The video frame could not be extracted.") from err
 
         if completed.returncode != 0:
             raise MediaProcessingError("The video frame could not be extracted.")
@@ -438,7 +438,9 @@ def extract_video_thumbnail(
         VIDEO_THUMBNAIL_JPEG_QUALITY,
         ffmpeg_path=ffmpeg_path,
     )
-    storage_path, _ = write_attachment_file(attachment_id, "thumb.jpg", data, root)
+    storage_path, _ = write_attachment_file(
+        attachment_id, "thumb.jpg", data, root
+    )
     return storage_path
 
 
@@ -566,7 +568,9 @@ def extract_video_frames(
         raise MediaProcessingError("The video source file is missing.")
 
     cache_key = _frame_cache_key(plan)
-    filenames = [_frame_filename(cache_key, index) for index in range(plan.frame_count)]
+    filenames = [
+        _frame_filename(cache_key, index) for index in range(plan.frame_count)
+    ]
     cached_paths: list[Path] = []
     all_cached = True
     for filename in filenames:

@@ -45,9 +45,7 @@ Notifications will be prevented if either:
 
 1. Navigate to <NavPath path="Settings > Notifications" />.
    - Set **Email** to your email address
-   - Turn on the global notifications switch
-
-   The notification settings on this page only write the global switch and the email. Per-camera switches are not on this page, they stay in the camera settings, see [Per-camera notifications](#per-camera-notifications).
+   - Enable notifications for the desired cameras
 
 </TabItem>
 <TabItem value="yaml">
@@ -88,68 +86,13 @@ cameras:
 
 ### Registration
 
-Once notifications are enabled, press the `Register This Device` button on the **Web Push settings** card on all devices that you would like to receive notifications on. This will register the background worker. After this Frigate must be restarted and then notifications will begin to be sent.
+Once notifications are enabled, press the `Register This Device` button on all devices that you would like to receive notifications on. This will register the background worker. After this Frigate must be restarted and then notifications will begin to be sent.
 
 :::warning
 
 Each registration is attached to the Frigate user account you are signed in as, so you must register over a secure connection to the authenticated port (`8971`). Reverse proxies and tunnels should point at port `8971`.
 
 :::
-
-## The notifications and channels pages
-
-The Settings menu has a **Channels** entry directly above **Notifications**. The **Channels** page is visible to admins only; a non-admin user sees no channels entry and is redirected away from the page.
-
-The **Notifications** page contains these areas, in this order:
-
-1. **Notification settings**: the global enable switch and the notification email. Per-camera enable switches are not here, they stay in <NavPath path="Settings > Camera configuration > Notifications" />.
-2. **Web Push settings**: device registration and the **Send test** button, which sits on the right side of the card. Registering, unregistering and sending a test notification work exactly as before.
-3. **Global settings**: one row per camera with its effective notification state (read only) and a **Notification channels** multi-select column.
-
-The **Channels** page contains the channel status table and the `notification_channels` configuration. Routing, the per-channel delivery parameters and the inbound block of a channel live under **Advanced settings** of that page, collapsed by default.
-
-Each page has its own single page-level save entry. Saving the notifications page writes only the notification settings; saving the channels page writes only the channel configuration. A save that fails validation keeps the previous configuration and shows a readable reason. Changes to channels and inbound settings require a restart before they take effect.
-
-See [Channels](/configuration/notification_channels) for channel kinds, credentials, routing, delivery and inbound commands.
-
-### Choosing channels per camera
-
-The **Notification channels** column of **Global settings** decides which channels a camera may use. Each camera shows a pill-shaped selector with the current selection; clicking it opens a popover with Web Push, every configured channel and **Select all**:
-
-- A camera without a selection shows **All channels** on the pill, has every option selected in the popover and receives notifications on every enabled channel.
-- A channel that is disabled or unavailable cannot be newly selected and shows the reason. A selection that was already saved stays in place and is marked unavailable, and that channel receives nothing for the camera.
-- Saving writes only the cameras whose selection changed.
-
-<ConfigTabs>
-<TabItem value="ui">
-
-1. Navigate to <NavPath path="Settings > Notifications" />.
-   - In **Global settings**, open the **Notification channels** pill of the camera and select the channels it may use
-   - Choose **Select all** to drop the selection and let the camera follow every enabled channel
-
-</TabItem>
-<TabItem value="yaml">
-
-```yaml
-cameras:
-  doorbell:
-    notifications:
-      enabled: True
-      channels:
-        - web_push
-        - ops
-```
-
-</TabItem>
-</ConfigTabs>
-
-The selection is stored in `cameras.<name>.notifications.channels` as a list of strings: `web_push` is the reserved name for Web Push, every other value is the name of a channel in `notification_channels.channels`. Leaving `cameras.<name>.notifications.channels` unset means all channels, and a selection that references an unknown channel name is rejected at startup with a readable reason.
-
-Delivery is the intersection of the camera selection and the routing rules: the selection decides which channels are available to a camera, the routes decide which events go to which channel.
-
-- A channel that the selection excludes never receives notifications from that camera, even when a route points at it. A camera whose selection excludes `web_push` gets no browser push.
-- A camera whose notification switch is off, or whose notifications are suspended, receives nothing on any channel.
-- Test notifications follow the global routing and ignore the camera selection.
 
 ## Supported Notifications
 
@@ -177,7 +120,7 @@ Setting `ttl` to `reliable` tells the push service to keep retrying these notifi
 <TabItem value="ui">
 
 1. Navigate to <NavPath path="Settings > Notifications" />.
-   - Expand **Advanced Settings** in the notification settings and set **Notification TTL** to **Reliable**
+   - Expand **Advanced Settings** and set **Notification TTL** to **Reliable**
 
 </TabItem>
 <TabItem value="yaml">
@@ -225,7 +168,7 @@ Push notifications involve Frigate, your browser, and your browser vendor's push
    - Each device must be registered individually, and Frigate must be restarted after registering before anything can be sent, including test notifications.
    - The Frigate server needs outbound internet access to the browser vendor's push service. See [Network Requirements](/myVision/network_requirements#push-notifications).
 
-3. Test from the UI. Use the `Send test` button on the **Web Push settings** card in <NavPath path="Settings > Notifications" />. If the log shows `Sending test notification` but nothing arrives on the device, the problem is between the push service and your device rather than in Frigate.
+3. Test from the UI. Use the `Send a test notification` button in <NavPath path="Settings > Notifications" />. If the log shows `Sending test notification` but nothing arrives on the device, the problem is between the push service and your device rather than in Frigate.
 
 4. Check the browser side on the device that is not receiving notifications:
    - Confirm the site's notification permission is set to **Allow** in your browser or OS settings, and that a focus/do not disturb mode is not hiding them.
@@ -248,7 +191,6 @@ Work through these in order:
 
 - Notifications are only sent for **alerts**. If the camera is producing detections instead, adjust the camera's `review > alerts > labels` so the objects you care about are classified as alerts.
 - Confirm notifications are enabled for that camera in <NavPath path="Settings > Camera configuration > Notifications" />.
-- If the camera has a channel selection in **Global settings** on the notifications page, a channel that is not selected never receives notifications from that camera. Test notifications ignore the selection, so a test that arrives does not prove the camera selection is correct.
 - Check the camera's `cooldown` value, and remember that the global cooldown applies across all cameras. A busy camera can consume the global cooldown and suppress a quieter one.
 - If [authentication](/configuration/authentication) is enabled with roles, users only receive notifications for the cameras their role grants access to.
 

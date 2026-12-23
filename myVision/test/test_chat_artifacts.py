@@ -117,9 +117,7 @@ class ArtifactDatabaseTestCase(unittest.TestCase):
 
         self.root_tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.root_tmp.name)
-        self.root_patch = patch(
-            "myVision.chat_artifacts.store.ARTIFACT_ROOT", self.root
-        )
+        self.root_patch = patch("myVision.chat_artifacts.store.ARTIFACT_ROOT", self.root)
         self.root_patch.start()
 
     def tearDown(self):

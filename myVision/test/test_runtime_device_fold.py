@@ -71,8 +71,6 @@ def _metrics(devices: dict[str, str]) -> SimpleNamespace:
         review_desc_dps=value,
         object_desc_speed=value,
         object_desc_dps=value,
-        fast_triage_speed=value,
-        fast_triage_dps=value,
         classification_speeds={},
         classification_cps={},
         runtime_devices=devices,

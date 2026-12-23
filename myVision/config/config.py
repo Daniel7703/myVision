@@ -655,7 +655,7 @@ class FrigateConfig(FrigateBaseModel):
     )
     notification_channels: NotificationChannelsConfig = Field(
         default_factory=NotificationChannelsConfig,
-        title="Channel instances",
+        title="Notification channels",
         description="Channel instances that notifications can be routed to, such as Telegram, Discord or a signed webhook, and the default routing rules by event type.",
     )
     frame_privacy: FramePrivacyConfig = Field(
@@ -1737,17 +1737,12 @@ class FrigateConfig(FrigateBaseModel):
                     f"Role '{role}' references non-existent cameras: {invalid_cameras}. "
                 )
 
-        # validate notification channels, routes and camera selections against
-        # the kind registry
+        # validate notification channels and routes against the kind registry
         try:
             validate_notification_channels(
                 self.notification_channels,
                 {
                     name: camera.notification_routes
-                    for name, camera in self.cameras.items()
-                },
-                {
-                    name: camera.notifications.channels
                     for name, camera in self.cameras.items()
                 },
             )
@@ -1788,7 +1783,7 @@ class FrigateConfig(FrigateBaseModel):
             if new_config and f.tell() == 0:
                 f.write(DEFAULT_CONFIG)
                 logger.info(
-                    "Created default config file, see the getting started docs for configuration: https://docs.frigate.video/guides/getting_started"
+                    "Created default config file, see the getting started docs for configuration: https://docs.myVision.video/guides/getting_started"
                 )
 
             f.seek(0)

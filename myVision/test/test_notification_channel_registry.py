@@ -118,67 +118,6 @@ class TestKindRegistry(unittest.TestCase):
         self.assertTrue(declared["failure_semantics"]["summary"])
         self.assertTrue(declared["supports_target_override"])
 
-    def test_kind_declaration_exposes_the_creation_template(self):
-        declared = TELEGRAM.as_dict()
-        fields = {field["name"]: field for field in declared["credential_fields"]}
-
-        self.assertEqual(fields["api_base_url"]["default"], "https://api.telegram.org")
-        self.assertIsNone(fields["bot_token"]["default"])
-        self.assertEqual(
-            declared["delivery_defaults"],
-            {
-                "max_attempts": 3,
-                "queue_size": 32,
-                "retry_backoff_seconds": 2.0,
-                "max_backoff_seconds": 60.0,
-                "reference_cache_size": 100,
-            },
-        )
-
-    def test_every_kind_declares_a_template_and_inbound_support(self):
-        for kind in list_kinds():
-            with self.subTest(kind=kind.name):
-                declared = kind.as_dict()
-
-                self.assertIn("supports_inbound", declared)
-                self.assertIs(declared["supports_inbound"], kind.supports_inbound)
-                self.assertTrue(declared["delivery_defaults"])
-
-                for field in kind.credential_fields:
-                    self.assertIn("default", field.as_dict())
-
-                    # a template must never ship a secret
-                    if field.sensitive:
-                        self.assertIsNone(field.default)
-
-    def test_only_telegram_declares_inbound_support(self):
-        self.assertTrue(TELEGRAM.supports_inbound)
-        self.assertFalse(DISCORD.supports_inbound)
-        self.assertFalse(SIGNED_WEBHOOK.supports_inbound)
-
-    def test_template_defaults_match_the_senders_and_the_channel_model(self):
-        from myVision.config.notification_channels import NotificationChannelConfig
-        from myVision.notification_channels.senders import (
-            DEFAULT_SIGNATURE_HEADER,
-            DEFAULT_TELEGRAM_BASE_URL,
-        )
-
-        self.assertEqual(
-            TELEGRAM.credential_field("api_base_url").default,
-            DEFAULT_TELEGRAM_BASE_URL,
-        )
-        self.assertEqual(
-            SIGNED_WEBHOOK.credential_field("signature_header").default,
-            DEFAULT_SIGNATURE_HEADER,
-        )
-
-        for kind in FIRST_BATCH_KINDS:
-            with self.subTest(kind=kind.name):
-                for name, value in kind.delivery_defaults.items():
-                    self.assertEqual(
-                        NotificationChannelConfig.model_fields[name].default, value
-                    )
-
     def test_first_batch_kinds_declare_the_expected_actions(self):
         self.assertEqual(
             TELEGRAM.actions,

@@ -1,12 +1,7 @@
 """Tests for channel capability gating and runtime component degradation."""
 
-import json
-import threading
 import unittest
-from types import SimpleNamespace
-from unittest.mock import MagicMock
 
-from myVision.comms.webpush import WebPushClient
 from myVision.notification_channels.actions import (
     ChannelAction,
     ChannelActionRequest,
@@ -269,90 +264,6 @@ class TestRequiredCredentialAvailability(unittest.TestCase):
         )
         self.assertFalse(result.accepted)
         self.assertIn("bot_token", result.reason)
-
-
-class TestWebPushCameraSelection(unittest.TestCase):
-    """Web Push does not run through the channel manager, so it filters itself."""
-
-    TRIGGERS = {"person": SimpleNamespace(actions=["notification"])}
-
-    def _make_client(
-        self, channels: list[str] | None, triggers: dict | None = None
-    ) -> WebPushClient:
-        client = WebPushClient.__new__(WebPushClient)
-        camera = SimpleNamespace(
-            name="front_door",
-            notifications=SimpleNamespace(enabled=True, channels=channels),
-            semantic_search=SimpleNamespace(triggers=triggers or {}),
-        )
-        client.config = SimpleNamespace(
-            cameras={"front_door": camera},
-            notifications=SimpleNamespace(enabled=True),
-        )
-        client.config_lock = threading.Lock()
-        client.global_config_subscriber = SimpleNamespace(
-            check_for_update=lambda: (None, None)
-        )
-        client.config_subscriber = SimpleNamespace(check_for_updates=lambda: {})
-        client.is_camera_suspended = lambda camera: False
-        client.send_alert = MagicMock()
-        client.send_watchlist_hit = MagicMock()
-        client.send_trigger = MagicMock()
-        client.send_camera_monitoring = MagicMock()
-        client.send_notification_test = MagicMock()
-        return client
-
-    @staticmethod
-    def _review_payload() -> str:
-        return json.dumps(
-            {
-                "type": "new",
-                "before": {"camera": "front_door"},
-                "after": {"camera": "front_door"},
-            }
-        )
-
-    @staticmethod
-    def _trigger_payload() -> str:
-        return json.dumps({"camera": "front_door", "name": "person"})
-
-    def test_no_push_after_excluding_web_push(self):
-        client = self._make_client(["ops"], triggers=self.TRIGGERS)
-
-        client.publish("reviews", self._review_payload())
-        client.publish("watchlist_hit", json.dumps({"camera": "front_door"}))
-        client.publish("triggers", self._trigger_payload())
-        client.publish("camera_monitoring", json.dumps({"camera": "front_door"}))
-
-        client.send_alert.assert_not_called()
-        client.send_watchlist_hit.assert_not_called()
-        client.send_trigger.assert_not_called()
-        client.send_camera_monitoring.assert_not_called()
-
-    def test_push_is_sent_when_web_push_is_selected(self):
-        client = self._make_client(["ops", "web_push"], triggers=self.TRIGGERS)
-
-        client.publish("reviews", self._review_payload())
-        client.publish("triggers", self._trigger_payload())
-
-        client.send_alert.assert_called_once()
-        client.send_trigger.assert_called_once()
-
-    def test_push_is_sent_without_a_camera_selection(self):
-        client = self._make_client(None)
-
-        client.publish("reviews", self._review_payload())
-        client.publish("watchlist_hit", json.dumps({"camera": "front_door"}))
-
-        client.send_alert.assert_called_once()
-        client.send_watchlist_hit.assert_called_once()
-
-    def test_test_notification_is_not_filtered_by_a_camera_selection(self):
-        client = self._make_client(["ops"])
-
-        client.publish("notification_test", "")
-
-        client.send_notification_test.assert_called_once()
 
 
 if __name__ == "__main__":

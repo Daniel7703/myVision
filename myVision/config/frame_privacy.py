@@ -13,12 +13,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
-from inspect import cleandoc
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
-from pydantic.json_schema import GetJsonSchemaHandler, JsonSchemaValue
-from pydantic_core import CoreSchema
 
 from myVision.frame_privacy.kinds import (
     get_kind,
@@ -26,9 +23,6 @@ from myVision.frame_privacy.kinds import (
     known_kind_names,
     register_first_batch_kinds,
 )
-
-if TYPE_CHECKING:
-    from myVision.config import FrigateConfig
 
 # Config validation rejects an unknown kind, so the first batch has to be
 # registered before any config is validated.
@@ -45,7 +39,6 @@ __all__ = [
     "FramePrivacySettings",
     "NoRegionFallbackEnum",
     "RegionModeEnum",
-    "apply_effective_frame_privacy",
     "default_settings",
     "kind_choices_for_status",
     "region_category_availability",
@@ -181,149 +174,6 @@ class FramePrivacyConfig(BaseModel):
         description="Where the transform is applied: the whole frame, or the regions the current frame's detections give.",
     )
 
-    @classmethod
-    def __get_pydantic_json_schema__(
-        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
-    ) -> JsonSchemaValue:
-        """Publish the typed schema so the generic config form can render the section.
-
-        Validation stays in resolve_frame_privacy; this only describes the
-        section's shape, ranges and defaults to anything that reads the
-        generated JSON schema.
-        """
-        schema = _inline_schema_defs(_FramePrivacySchema.model_json_schema())
-
-        # Publish the loading model's own description so that only the shape,
-        # ranges and defaults of the section change.
-        if cls.__doc__:
-            schema["description"] = cleandoc(cls.__doc__)
-
-        return schema
-
-
-def _inline_schema_defs(schema: JsonSchemaValue) -> JsonSchemaValue:
-    """Resolve every local definition reference of a JSON schema.
-
-    A custom __get_pydantic_json_schema__ hook has to return a
-    self-contained schema, because pydantic cannot resolve a reference to a
-    definition it does not know about. Keys next to a reference, such as a
-    field's own title, description or default, win over the definition.
-    """
-    defs = schema.get("$defs", {})
-
-    def resolve(node: Any) -> Any:
-        if isinstance(node, list):
-            return [resolve(item) for item in node]
-
-        if not isinstance(node, dict):
-            return node
-
-        ref = node.get("$ref")
-        if isinstance(ref, str) and ref.startswith("#/$defs/"):
-            target = resolve(defs[ref.removeprefix("#/$defs/")])
-            siblings = {
-                key: resolve(value)
-                for key, value in node.items()
-                if key not in ("$ref", "$defs")
-            }
-            return {**target, **siblings}
-
-        return {key: resolve(value) for key, value in node.items() if key != "$defs"}
-
-    return resolve(schema)
-
-
-def _typed_field(name: str, **kwargs: Any) -> Any:
-    """Build a typed schema field that reuses the loading model's own copy."""
-    source = FramePrivacyConfig.model_fields[name]
-    return Field(title=source.title, description=source.description, **kwargs)
-
-
-class _FramePrivacySurfacesSchema(BaseModel):
-    """Typed schema of the output surfaces mapping, one switch per surface."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    preview: bool = Field(
-        default=True,
-        title="Live preview",
-        description="The live preview and the single frame endpoints (latest.jpg, the image stream and the grid snapshot).",
-    )
-    export: bool = Field(
-        default=True,
-        title="Export",
-        description="Export clips and the export thumbnail.",
-    )
-    share: bool = Field(
-        default=True,
-        title="Share",
-        description="The clips this system shares, which are the export clips.",
-    )
-    vision_model_input: bool = Field(
-        default=True,
-        title="Images sent to vision models",
-        description="The images handed to a vision model (review descriptions, object descriptions, live monitoring and chat).",
-    )
-
-
-class _FramePrivacyRegionsSchema(BaseModel):
-    """Typed schema of the regions section."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    mode: RegionModeEnum = Field(
-        default=RegionModeEnum.full_frame,
-        title="Region mode",
-        description="Whether the transform covers the whole frame, or only the regions the current frame's detections give.",
-    )
-    categories: list[str] = Field(
-        default=list(DEFAULT_REGION_CATEGORIES),
-        title="Region labels",
-        description="Detection labels whose boxes become regions. Only used when the region mode is detections.",
-    )
-    padding: int = Field(
-        default=DEFAULT_REGION_PADDING,
-        ge=0,
-        le=REGION_PADDING_MAXIMUM,
-        title="Region padding (pixels)",
-        description="Number of pixels every region grows by on each side.",
-    )
-    no_region_fallback: NoRegionFallbackEnum = Field(
-        default=NoRegionFallbackEnum.full_frame,
-        title="Fallback when the frame has no region",
-        description="What a frame is transformed as when the current frame has no region.",
-    )
-
-
-class _FramePrivacySchema(BaseModel):
-    """Typed schema of the frame_privacy section.
-
-    This model is never used to load a section: the loading model above stays
-    permissive so that the resolver can report every rejected field with the
-    camera name and the allowed range. Defaults and ranges come from the same
-    constants the resolver uses.
-    """
-
-    model_config = ConfigDict(title="FramePrivacyConfig")
-
-    enabled: bool = _typed_field("enabled", default=False)
-    kind: str = _typed_field("kind", default=DEFAULT_KIND)
-    params: dict[str, float] = _typed_field("params", default={})
-    surfaces: _FramePrivacySurfacesSchema = _typed_field(
-        "surfaces", default=_FramePrivacySurfacesSchema()
-    )
-    extend_to_recording: bool = _typed_field("extend_to_recording", default=False)
-    extend_to_detection: bool = _typed_field("extend_to_detection", default=False)
-    max_fps: float = _typed_field(
-        "max_fps",
-        default=DEFAULT_MAX_FPS,
-        ge=MAX_FPS_MINIMUM,
-        le=MAX_FPS_MAXIMUM,
-    )
-    regions: _FramePrivacyRegionsSchema = _typed_field(
-        "regions", default=_FramePrivacyRegionsSchema()
-    )
-
 
 @dataclass(frozen=True)
 class FramePrivacySettings:
@@ -386,8 +236,13 @@ class FramePrivacySettings:
         """Whether detection input is transformed."""
         return self.enabled and self.extend_to_detection
 
-    def _to_effective_dict(self) -> dict[str, Any]:
-        """Return the effective settings as plain data, without the sources."""
+    def to_status_dict(self) -> dict[str, Any]:
+        """Return the settings as plain data for the status response.
+
+        The result holds the kind, the scope, the parameters, the frame rate
+        cap and the source of every value. It never holds a credential or an
+        absolute host path.
+        """
         return {
             "enabled": self.enabled,
             "kind": self.kind,
@@ -405,25 +260,8 @@ class FramePrivacySettings:
                 "padding": self.region_padding,
                 "no_region_fallback": self.no_region_fallback.value,
             },
+            "sources": dict(self.sources),
         }
-
-    def to_status_dict(self) -> dict[str, Any]:
-        """Return the settings as plain data for the status response.
-
-        The result holds the kind, the scope, the parameters, the frame rate
-        cap and the source of every value. It never holds a credential or an
-        absolute host path.
-        """
-        return {**self._to_effective_dict(), "sources": dict(self.sources)}
-
-    def to_config_dict(self) -> dict[str, Any]:
-        """Return the settings as the config section a camera could write.
-
-        The result holds the same keys as the status response without the
-        source of every value, so a config form can show the effective values
-        of a section that falls back field by field to a global default.
-        """
-        return self._to_effective_dict()
 
 
 def default_settings() -> FramePrivacySettings:
@@ -864,37 +702,6 @@ def resolve_frame_privacy(
         no_region_fallback=NoRegionFallbackEnum(fallback_value),
         sources=sources,
     )
-
-
-def apply_effective_frame_privacy(
-    config: dict[str, Any], config_obj: FrigateConfig
-) -> None:
-    """Replace the frame privacy sections of a serialized config with effective values.
-
-    A serialized configuration holds the raw sections the global default and a
-    camera were merged from, which is not what the resolver produces. A reader
-    of the serialized configuration, such as the settings form, needs the
-    values that actually apply, without the source of every value.
-
-    Args:
-        config: A serialized configuration, modified in place
-        config_obj: The configuration the serialization was taken from
-    """
-    global_raw = config_obj.frame_privacy.model_dump(exclude_unset=True)
-    config["frame_privacy"] = resolve_frame_privacy(
-        None, None, global_raw
-    ).to_config_dict()
-
-    cameras = config.get("cameras")
-
-    if not isinstance(cameras, dict):
-        return
-
-    for camera_name, camera in config_obj.cameras.items():
-        camera_dict = cameras.get(camera_name)
-
-        if isinstance(camera_dict, dict):
-            camera_dict["frame_privacy"] = camera.get_frame_privacy().to_config_dict()
 
 
 def kind_choices_for_status() -> list[dict[str, object]]:

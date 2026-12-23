@@ -1074,9 +1074,7 @@ class TestOnDemandHostResolution(unittest.TestCase):
             OnDemandDetection("license_plate", 0.99, (10, 10, 50, 50), 0),
         ]
 
-        with patch(
-            "myVision.api.media.detect_hosts_on_demand", return_value=detections
-        ):
+        with patch("myVision.api.media.detect_hosts_on_demand", return_value=detections):
             result = _detect_ondemand_hosts(
                 config,
                 "front_door",
@@ -1097,9 +1095,7 @@ class TestOnDemandHostResolution(unittest.TestCase):
             for index in range(8)
         ]
 
-        with patch(
-            "myVision.api.media.detect_hosts_on_demand", return_value=detections
-        ):
+        with patch("myVision.api.media.detect_hosts_on_demand", return_value=detections):
             result = _detect_ondemand_hosts(
                 config,
                 "front_door",

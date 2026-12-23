@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Iterable
-from typing import Any, cast
+from typing import Any
 
 from myVision.models import ChatArtifact
 
@@ -111,9 +111,8 @@ def bind_artifacts_to_message(
     if not ids:
         return 0
 
-    return cast(
-        int,
+    return (
         ChatArtifact.update(message_id=message_id)
         .where((ChatArtifact.id.in_(ids)) & (ChatArtifact.message_id.is_null(True)))
-        .execute(),
+        .execute()
     )

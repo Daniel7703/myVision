@@ -5,7 +5,6 @@ import unittest
 from pydantic import ValidationError
 
 from myVision.config import FrigateConfig
-from myVision.config.notification_channels import redact_notification_channels
 from myVision.notification_channels.actions import ChannelAction
 from myVision.notification_channels.registry import (
     AttachmentLimits,
@@ -38,13 +37,6 @@ TELEGRAM_CHANNEL = {
     "credentials": {"bot_token": SECRET, "chat_id": "-100123"},
 }
 
-DISCORD_CHANNEL = {
-    "kind": "discord",
-    "credentials": {"webhook_url": "https://discord.invalid/api/webhooks/1/fake"},
-}
-
-INBOUND_BLOCK = {"enabled": True, "allowed_senders": ["12345"]}
-
 
 def config_with(**overrides) -> dict:
     """Return a copy of the base config with the given top-level sections."""
@@ -57,9 +49,6 @@ def config_with(**overrides) -> dict:
         if key == "camera_routes":
             for camera in data["cameras"].values():
                 camera["notification_routes"] = value
-        elif key == "camera_channels":
-            for camera in data["cameras"].values():
-                camera["notifications"] = {"channels": value}
         else:
             data[key] = value
 
@@ -411,163 +400,6 @@ class TestRouteValidation(unittest.TestCase):
             config.notification_channels.routes,
         )
         self.assertEqual([rule.channel for rule in rules], ["ops"])
-
-
-class TestCameraChannelSelection(unittest.TestCase):
-    def assert_rejected(self, data: dict, expected: str) -> ValidationError:
-        with self.assertRaises(ValidationError) as context:
-            FrigateConfig(**data)
-
-        error = context.exception
-        message = str(error)
-        self.assertIn(expected, message)
-        self.assertNotIn(SECRET, message)
-        self.assertNotIn(SECRET, repr(error.errors()))
-        return error
-
-    def test_unset_camera_selection_stays_unset(self):
-        config = FrigateConfig(
-            **config_with(notification_channels={"channels": {"ops": TELEGRAM_CHANNEL}})
-        )
-
-        self.assertIsNone(config.cameras["front_door"].notifications.channels)
-
-    def test_selection_of_a_defined_channel_and_the_reserved_name_is_kept(self):
-        config = FrigateConfig(
-            **config_with(
-                notification_channels={"channels": {"ops": TELEGRAM_CHANNEL}},
-                camera_channels=["ops", "web_push"],
-            )
-        )
-
-        self.assertEqual(
-            config.cameras["front_door"].notifications.channels, ["ops", "web_push"]
-        )
-
-    def test_unknown_channel_in_a_camera_selection_is_rejected(self):
-        data = config_with(
-            notification_channels={"channels": {"ops": TELEGRAM_CHANNEL}},
-            camera_channels=["ghost"],
-        )
-
-        error = self.assert_rejected(data, "references unknown channel 'ghost'")
-        self.assertIn("cameras.front_door.notifications.channels.0", str(error))
-        self.assertIn("reserved names: web_push", str(error))
-
-    def test_unknown_channel_in_a_selection_without_channels_is_rejected(self):
-        data = config_with(camera_channels=["web_push", "ops"])
-
-        self.assert_rejected(data, "references unknown channel 'ops'")
-
-
-class TestInboundValidation(unittest.TestCase):
-    def assert_rejected(self, data: dict, expected: str) -> ValidationError:
-        with self.assertRaises(ValidationError) as context:
-            FrigateConfig(**data)
-
-        error = context.exception
-        message = str(error)
-        self.assertIn(expected, message)
-        self.assertNotIn(SECRET, message)
-        self.assertNotIn(SECRET, repr(error.errors()))
-        return error
-
-    def channel(self, **overrides) -> dict:
-        return {**TELEGRAM_CHANNEL, **overrides}
-
-    def test_inbound_is_disabled_by_default(self):
-        config = FrigateConfig(
-            **config_with(notification_channels={"channels": {"ops": TELEGRAM_CHANNEL}})
-        )
-
-        inbound = config.notification_channels.channels["ops"].inbound
-        self.assertFalse(inbound.enabled)
-        self.assertEqual(inbound.allowed_senders, [])
-
-    def test_inbound_of_a_supporting_kind_is_accepted(self):
-        config = FrigateConfig(
-            **config_with(
-                notification_channels={
-                    "channels": {"ops": self.channel(inbound=INBOUND_BLOCK)}
-                }
-            )
-        )
-
-        inbound = config.notification_channels.channels["ops"].inbound
-        self.assertTrue(inbound.enabled)
-        self.assertEqual(inbound.allowed_senders, ["12345"])
-
-    def test_inbound_of_an_unsupported_kind_is_rejected(self):
-        data = config_with(
-            notification_channels={
-                "channels": {"chat": {**DISCORD_CHANNEL, "inbound": INBOUND_BLOCK}}
-            }
-        )
-
-        error = self.assert_rejected(data, "kind 'discord' does not support inbound")
-        self.assertIn("notification_channels.channels.chat.inbound.enabled", str(error))
-
-    def test_inbound_without_a_sender_allowlist_is_rejected(self):
-        for senders in ([], ["  "]):
-            with self.subTest(senders=senders):
-                data = config_with(
-                    notification_channels={
-                        "channels": {
-                            "ops": self.channel(
-                                inbound={"enabled": True, "allowed_senders": senders}
-                            )
-                        }
-                    }
-                )
-
-                self.assert_rejected(data, "without a sender allowlist")
-
-    def test_inbound_without_a_required_credential_is_rejected(self):
-        data = config_with(
-            notification_channels={
-                "channels": {
-                    "ops": {
-                        "kind": "telegram",
-                        "credentials": {"chat_id": "-100123"},
-                        "inbound": INBOUND_BLOCK,
-                    }
-                }
-            }
-        )
-
-        error = self.assert_rejected(
-            data, "requires credential(s) that are not configured: bot_token"
-        )
-        self.assertIn("notification_channels.channels.ops.inbound.enabled", str(error))
-
-    def test_inbound_block_never_holds_a_credential(self):
-        config = FrigateConfig(
-            **config_with(
-                notification_channels={
-                    "channels": {"ops": self.channel(inbound=INBOUND_BLOCK)}
-                }
-            )
-        )
-
-        section = config.notification_channels.model_dump(mode="json")
-        redact_notification_channels(section)
-
-        self.assertEqual(
-            section["channels"]["ops"]["inbound"],
-            {"enabled": True, "allowed_senders": ["12345"]},
-        )
-        self.assertNotIn(SECRET, repr(section))
-
-    def test_credential_pasted_into_the_inbound_block_is_rejected(self):
-        data = config_with(
-            notification_channels={
-                "channels": {
-                    "ops": self.channel(inbound={**INBOUND_BLOCK, "bot_token": SECRET})
-                }
-            }
-        )
-
-        self.assert_rejected(data, "Extra inputs are not permitted")
 
 
 def _text_request(channel: str):

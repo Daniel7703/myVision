@@ -288,9 +288,7 @@ def load_yolo_dataset(
     image_records: dict[str, ImageRecord] = {}
     image_sizes: dict[str, tuple[int, int]] = {}
     for image_rel, image_path in image_files:
-        # cv2.imread returns None when the file cannot be decoded, but the
-        # bundled stub types the return value as a non-optional MatLike.
-        image: cv2.typing.MatLike | None = cv2.imread(str(image_path))
+        image = cv2.imread(str(image_path))
         if image is None:
             issues.append(
                 ValidationIssue(str(image_path), "image", "failed to read image file")
@@ -489,26 +487,26 @@ def load_coco_dataset(
         file_name = image.get("file_name")
         width = _parse_coco_dimension(image.get("width"))
         height = _parse_coco_dimension(image.get("height"))
-        image_reasons: list[str] = []
+        reasons: list[str] = []
 
         if not isinstance(image_id, int) or isinstance(image_id, bool):
-            image_reasons.append("image id must be an integer")
+            reasons.append("image id must be an integer")
             image_id = None
 
         normalized_path: str | None = None
         if not isinstance(file_name, str):
-            image_reasons.append("file_name must be a string")
+            reasons.append("file_name must be a string")
         else:
             try:
                 normalized_path = normalize_relative_path(file_name)
             except ValueError as err:
-                image_reasons.append(f"invalid file_name: {err}")
+                reasons.append(f"invalid file_name: {err}")
 
         if width is None or height is None:
-            image_reasons.append("width and height must be positive integers")
+            reasons.append("width and height must be positive integers")
 
-        if image_reasons:
-            issues.append(ValidationIssue(source, location, "; ".join(image_reasons)))
+        if reasons:
+            issues.append(ValidationIssue(source, location, "; ".join(reasons)))
             if image_id is not None:
                 # Keep a placeholder marker so annotation errors are not
                 # reported as unknown images when the id itself was valid.
@@ -574,58 +572,56 @@ def load_coco_dataset(
         image_id = annotation.get("image_id")
         category_id = annotation.get("category_id")
         bbox = annotation.get("bbox")
-        annotation_reasons: list[str] = []
+        reasons: list[str] = []
 
-        annotation_path: str | None = None
+        normalized_path: str | None = None
         image_record: ImageRecord | None = None
         if not isinstance(image_id, int) or isinstance(image_id, bool):
-            annotation_reasons.append("image_id must be an integer")
+            reasons.append("image_id must be an integer")
         elif image_id in image_record_by_id:
             image_record = image_record_by_id[image_id]
-            annotation_path = image_record.path
+            normalized_path = image_record.path
         elif image_id in image_id_first_index:
             # The image entry exists but had field errors that were already
             # reported. Avoid adding a misleading missing-image error.
             pass
         else:
-            annotation_reasons.append(f"references missing image id {image_id}")
+            reasons.append(f"references missing image id {image_id}")
 
         label: str | None = None
         if not isinstance(category_id, int) or isinstance(category_id, bool):
-            annotation_reasons.append("category_id must be an integer")
+            reasons.append("category_id must be an integer")
         elif category_id not in category_by_id:
-            annotation_reasons.append(f"unknown category_id {category_id}")
+            reasons.append(f"unknown category_id {category_id}")
         else:
             label = category_by_id[category_id]
 
         coordinates: tuple[float, float, float, float] | None = None
         if not isinstance(bbox, list) or len(bbox) != 4:
-            annotation_reasons.append("bbox must be a list of four numbers")
+            reasons.append("bbox must be a list of four numbers")
         elif not all(is_real_number(value) for value in bbox):
-            annotation_reasons.append("bbox values must be finite numbers")
+            reasons.append("bbox values must be finite numbers")
         else:
             x, y, box_width, box_height = (float(value) for value in bbox)
             coordinates = (x, y, box_width, box_height)
             if box_width <= 0.0 or box_height <= 0.0:
-                annotation_reasons.append("bbox width and height must be positive")
+                reasons.append("bbox width and height must be positive")
             if x < -TOLERANCE or y < -TOLERANCE:
-                annotation_reasons.append("bbox has negative coordinates")
+                reasons.append("bbox has negative coordinates")
             if image_record is not None:
                 if (
                     x + box_width > image_record.width + TOLERANCE
                     or y + box_height > image_record.height + TOLERANCE
                 ):
-                    annotation_reasons.append(
+                    reasons.append(
                         "bbox extends outside image bounds "
                         f"({image_record.width}x{image_record.height})"
                     )
 
-        if annotation_reasons:
-            prefix = f"image '{annotation_path}': " if annotation_path else ""
+        if reasons:
+            prefix = f"image '{normalized_path}': " if normalized_path else ""
             issues.append(
-                ValidationIssue(
-                    source, location, prefix + "; ".join(annotation_reasons)
-                )
+                ValidationIssue(source, location, prefix + "; ".join(reasons))
             )
             continue
 

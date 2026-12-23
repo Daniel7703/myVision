@@ -62,15 +62,11 @@ def check_pydantic_fields(pydantic_class, mock_keys, model_name):
 def generate_config():
     """Generate FrigateConfig from the Python backend model."""
     from myVision.config import FrigateConfig
-    from myVision.config.frame_privacy import apply_effective_frame_privacy
 
     config = FrigateConfig.model_validate_json(
         json.dumps(
             {
                 "mqtt": {"host": "mqtt"},
-                # Pin hardware acceleration so the snapshot does not depend
-                # on the host GPU or FFmpeg hardware detection.
-                "ffmpeg": {"hwaccel_args": "preset-vaapi"},
                 "cameras": {
                     cam: {
                         "ffmpeg": {
@@ -105,10 +101,6 @@ def generate_config():
         warnings.simplefilter("ignore")
         snapshot = config.model_dump()
 
-    # The /config endpoint serves resolved effective values without sources,
-    # so the fixture has to hold the same shape.
-    apply_effective_frame_privacy(snapshot, config)
-
     # Runtime-computed fields not in the Pydantic dump
     for model in snapshot.get("models", []):
         all_attrs = set()
@@ -130,40 +122,6 @@ def generate_config_schema():
     from myVision.config import FrigateConfig
 
     return FrigateConfig.model_json_schema()
-
-
-def generate_notification_channel_kinds():
-    """Generate the declarations served by GET /notification_channels/kinds.
-
-    The payload comes from the backend registry, so a new kind or a new
-    credential field reaches the fixture without a hand edit. It holds
-    declarations only, never a credential value.
-    """
-    from myVision.notification_channels.kinds import register_first_batch_kinds
-    from myVision.notification_channels.registry import list_kinds
-
-    register_first_batch_kinds()
-
-    return [kind.as_dict() for kind in list_kinds()]
-
-
-def generate_notification_channel_status(config):
-    """Generate the answer of GET /notification_channels/status.
-
-    The service reports one entry per configured channel instance, so the
-    generated config without a channel instance has an empty status.
-    """
-    channels = config.get("notification_channels", {}).get("channels", {})
-
-    if channels:
-        print(
-            "  ERROR: the generated config declares channel instances, so the "
-            "status fixture needs one entry per channel.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    return {}
 
 
 def generate_reviews():
@@ -462,16 +420,8 @@ def main():
     print("  Validating against Pydantic response models + Peewee DB columns")
     print()
 
-    config = generate_config()
-    write_json("config-snapshot.json", config)
+    write_json("config-snapshot.json", generate_config())
     write_json("config-schema.json", generate_config_schema())
-    write_json(
-        "notification-channel-kinds.json", generate_notification_channel_kinds()
-    )
-    write_json(
-        "notification-channel-status.json",
-        generate_notification_channel_status(config),
-    )
     write_json("reviews.json", generate_reviews())
     write_json("events.json", generate_events())
     write_json("exports.json", generate_exports())

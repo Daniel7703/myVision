@@ -1,9 +1,8 @@
 """Shared fakes for the notification channel tests.
 
 Nothing here touches the network: a fake sender records the actions it was
-asked to perform and answers with a canned outcome, and a fake polling session
-answers the inbound receiver from a script. Worker threads are always stopped by
-the tests that start them.
+asked to perform and answers with a canned outcome. Worker threads are always
+stopped by the tests that start them.
 """
 
 from __future__ import annotations
@@ -21,10 +20,6 @@ from myVision.notification_channels.senders import OutgoingAction, SendOutcome
 from myVision.notification_channels.service import ChannelService
 
 DEFAULT_PLATFORM_MESSAGE_ID = "1000"
-
-# Seconds a fake poll waits when the script holds nothing, so a receiver that
-# polls an empty script does not spin.
-IDLE_POLL_SECONDS = 0.02
 
 
 class FakeSender:
@@ -110,89 +105,6 @@ class FakeSenderFactory:
 
     def for_kind(self, kind_name: str) -> FakeSender:
         return self.senders[kind_name]
-
-
-class FakePollResponse:
-    """Response of a fake getUpdates call.
-
-    Attributes:
-        status_code: Status the platform answers with.
-        payload: Body the response returns, or an exception its ``json()``
-            raises.
-    """
-
-    def __init__(self, status_code: int = 200, payload: Any = None) -> None:
-        self.status_code = status_code
-        self.payload = {"ok": True, "result": []} if payload is None else payload
-
-    def json(self) -> Any:
-        if isinstance(self.payload, Exception):
-            raise self.payload
-
-        return self.payload
-
-
-class FakePollSession:
-    """Session that answers an inbound poll from a script instead of a network.
-
-    Attributes:
-        calls: Every request the receiver made, with its parameters.
-        timestamps: Monotonic time of every request.
-        responses: Scripted answers, each a response or an exception to raise.
-        failure: Exception every unscripted poll raises, None for an empty poll.
-    """
-
-    def __init__(self, failure: Exception | None = None) -> None:
-        self.calls: list[dict[str, Any]] = []
-        self.timestamps: list[float] = []
-        self.responses: list[Any] = []
-        self.failure = failure
-        self.closed = False
-        self._lock = threading.Lock()
-
-    def script(self, *responses: Any) -> None:
-        """Queue answers, each a response or an exception the poll raises."""
-        with self._lock:
-            self.responses.extend(responses)
-
-    def request(self, method: str, url: str, **kwargs: Any) -> FakePollResponse:
-        with self._lock:
-            self.calls.append({"method": method, "url": url, **kwargs})
-            self.timestamps.append(time.monotonic())
-            scripted = self.responses.pop(0) if self.responses else None
-
-        if scripted is None:
-            if self.failure is not None:
-                raise self.failure
-
-            # an empty long poll, so an idle receiver does not spin
-            time.sleep(IDLE_POLL_SECONDS)
-            return FakePollResponse()
-
-        if isinstance(scripted, Exception):
-            raise scripted
-
-        return scripted
-
-    def close(self) -> None:
-        self.closed = True
-
-    @property
-    def offsets(self) -> list[int]:
-        with self._lock:
-            return [call["params"]["offset"] for call in self.calls]
-
-
-class FakePollSessionFactory:
-    """Builds fake polling sessions and keeps them reachable."""
-
-    def __init__(self, session: FakePollSession | None = None) -> None:
-        self.session = session or FakePollSession()
-        self.created: list[FakePollSession] = []
-
-    def __call__(self) -> FakePollSession:
-        self.created.append(self.session)
-        return self.session
 
 
 def build_channels_config(

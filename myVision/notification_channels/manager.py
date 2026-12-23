@@ -8,9 +8,7 @@ publishing every topic to every communicator and the manager decides in its own
 The pre-gates are the ones the existing notification path already applies:
 the camera notification switch, the camera suspension state and the trigger
 notification action. Routing then selects the channels for the event type, with
-a camera rule list replacing the global rule list. A camera that selects the
-channels it accepts narrows the routed channels further, so the delivery is the
-intersection of the camera selection and the routing rules.
+a camera rule list replacing the global rule list.
 """
 
 from __future__ import annotations
@@ -193,10 +191,6 @@ class NotificationChannelManager(Communicator):
         rules: list[ChannelRouteRule] = resolve_route_rules(
             topic, camera_routes, self.config.notification_channels.routes
         )
-        selection = _camera_selection(camera_config)
-
-        if selection is not None:
-            rules = [rule for rule in rules if rule.channel in selection]
 
         for rule in rules:
             request = ChannelActionRequest(
@@ -311,20 +305,6 @@ def _decode(payload: Any) -> dict[str, Any] | None:
         return None
 
     return decoded if isinstance(decoded, dict) else None
-
-
-def _camera_selection(camera_config: Any) -> list[str] | None:
-    """Return the channels a camera accepts, or None when it accepts all.
-
-    A notification without a camera context, such as a test notification, is
-    never filtered.
-    """
-    if camera_config is None:
-        return None
-
-    notifications = getattr(camera_config, "notifications", None)
-    channels = getattr(notifications, "channels", None)
-    return list(channels) if channels is not None else None
 
 
 def _plain_text(payload: Any) -> str:

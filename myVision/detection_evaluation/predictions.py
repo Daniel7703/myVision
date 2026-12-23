@@ -38,7 +38,7 @@ def _validate_prediction(
     elif label not in dataset.classes:
         reasons.append(f"unknown label '{label}'")
 
-    score_value: Any = raw_prediction.get("score")
+    score_value = raw_prediction.get("score")
     score: float | None = None
     if not is_real_number(score_value):
         reasons.append("score must be a finite number")

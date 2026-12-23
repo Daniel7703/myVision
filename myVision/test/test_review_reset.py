@@ -58,9 +58,7 @@ class TestReviewResetComms(unittest.TestCase):
     def test_reset_publisher_is_created_once(self):
         with (
             patch("myVision.comms.review_updater._review_reset_publisher", None),
-            patch(
-                "myVision.comms.review_updater.ReviewResetPublisher"
-            ) as publisher_cls,
+            patch("myVision.comms.review_updater.ReviewResetPublisher") as publisher_cls,
         ):
             first = get_review_reset_publisher()
             second = get_review_reset_publisher()

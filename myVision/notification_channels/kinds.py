@@ -8,8 +8,6 @@ delivery code.
 
 from __future__ import annotations
 
-from typing import Any
-
 from myVision.notification_channels.actions import ChannelAction
 from myVision.notification_channels.registry import (
     AttachmentLimits,
@@ -40,34 +38,6 @@ NO_INSTALL_NOTES = (
 PERMANENT_CLIENT_ERRORS = frozenset({400, 401, 403, 404, 405, 410, 413, 415, 422})
 
 IMAGE_FORMATS = frozenset({"jpg", "jpeg", "png", "webp"})
-
-# Values the senders apply when the credential is not configured, so the
-# creation template offers exactly what the sender would use anyway. The
-# declarations stay apart from the senders on purpose, so these are repeated
-# here and kept in sync by a test.
-TELEGRAM_BASE_URL = "https://api.telegram.org"
-SIGNATURE_HEADER = "X-Frigate-Signature"
-
-
-def delivery_defaults(**overrides: Any) -> dict[str, Any]:
-    """Return the delivery parameter template of a kind.
-
-    Args:
-        overrides: Delivery parameters a kind sets differently from the
-            channel model defaults.
-
-    Returns:
-        The template keyed by channel configuration field name.
-    """
-    return {
-        "max_attempts": 3,
-        "queue_size": 32,
-        "retry_backoff_seconds": 2.0,
-        "max_backoff_seconds": 60.0,
-        "reference_cache_size": 100,
-        **overrides,
-    }
-
 
 TELEGRAM = ChannelKind(
     name="telegram",
@@ -108,7 +78,6 @@ TELEGRAM = ChannelKind(
             required=False,
             sensitive=False,
             description="Base URL of a self-hosted Bot API server",
-            default=TELEGRAM_BASE_URL,
         ),
     ),
     platform_requirements=PlatformRequirements(
@@ -129,8 +98,6 @@ TELEGRAM = ChannelKind(
         formats=IMAGE_FORMATS,
     ),
     supports_target_override=True,
-    delivery_defaults=delivery_defaults(),
-    supports_inbound=True,
 )
 
 DISCORD = ChannelKind(
@@ -166,8 +133,6 @@ DISCORD = ChannelKind(
         formats=IMAGE_FORMATS | {"gif"},
     ),
     supports_target_override=False,
-    delivery_defaults=delivery_defaults(),
-    supports_inbound=False,
 )
 
 SIGNED_WEBHOOK = ChannelKind(
@@ -195,7 +160,6 @@ SIGNED_WEBHOOK = ChannelKind(
             required=False,
             sensitive=False,
             description="Header the signature is sent in",
-            default=SIGNATURE_HEADER,
         ),
     ),
     platform_requirements=PlatformRequirements(
@@ -215,8 +179,6 @@ SIGNED_WEBHOOK = ChannelKind(
         formats=IMAGE_FORMATS | {"gif"},
     ),
     supports_target_override=False,
-    delivery_defaults=delivery_defaults(),
-    supports_inbound=False,
 )
 
 FIRST_BATCH_KINDS: tuple[ChannelKind, ...] = (TELEGRAM, DISCORD, SIGNED_WEBHOOK)
