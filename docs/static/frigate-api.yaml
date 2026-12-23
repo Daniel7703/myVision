@@ -3753,7 +3753,7 @@ paths:
       description: |-
         **Access:** Admin role required.
 
-        Get logs for the requested service (frigate/nginx/go2rtc)
+        Get logs for the requested service (myVision/nginx/go2rtc)
       operationId: logs_logs__service__get
       parameters:
         - name: service
@@ -3762,7 +3762,7 @@ paths:
           schema:
             type: string
             enum:
-              - frigate
+              - myVision
               - nginx
               - go2rtc
             title: Service
@@ -11714,7 +11714,7 @@ components:
 
         Returns only session-presence fields. Startup progress and error
         details flow through the job_state WebSocket topic via the
-        debug_replay job (see frigate.jobs.debug_replay); the
+        debug_replay job (see myVision.jobs.debug_replay); the
         Replay page subscribes there with useJobStatus("debug_replay").
     DebugReplayStopResponse:
       properties:

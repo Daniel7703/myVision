@@ -23,11 +23,11 @@
 
 ## Impact
 
-- 后端工具注册：`frigate/genai/tool_registry.py`
-- 工具执行与产物注册：`frigate/api/chat.py`
-- 产物存储和状态解析：`frigate/chat_artifacts/registry.py`、`frigate/chat_artifacts/status.py`
-- 产物内容端点：`frigate/api/chat_artifacts.py`
-- 事件短片路径解析：复用 `frigate/api/media.py` 的事件短片逻辑，必要时提取共享 helper
+- 后端工具注册：`myVision/genai/tool_registry.py`
+- 工具执行与产物注册：`myVision/api/chat.py`
+- 产物存储和状态解析：`myVision/chat_artifacts/registry.py`、`myVision/chat_artifacts/status.py`
+- 产物内容端点：`myVision/api/chat_artifacts.py`
+- 事件短片路径解析：复用 `myVision/api/media.py` 的事件短片逻辑，必要时提取共享 helper
 - 测试：工具、MCP、产物状态、内容端点和聊天 E2E
 - 前端沿用现有 `ChatArtifactPanel` 的视频渲染，不新增播放器组件
 - 不修改数据库 schema，不新增 Python 或前端依赖

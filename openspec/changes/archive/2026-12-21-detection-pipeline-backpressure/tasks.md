@@ -37,6 +37,6 @@
 
 ## 6. 集成校验
 
-- [x] 6.1 运行后端测试与静态检查。验证：`python3 -u -m frigate.test` 通过，`ruff format --check frigate/`、`ruff check frigate/` 与 `python3 -u -m mypy --config-file frigate/mypy.ini frigate` 无新增问题。
+- [x] 6.1 运行后端测试与静态检查。验证：`python3 -u -m myVision.test` 通过，`ruff format --check myVision/`、`ruff check myVision/` 与 `python3 -u -m mypy --config-file myVision/mypy.ini myVision` 无新增问题。
 - [x] 6.2 端到端确认治理默认关闭时行为与现状一致，启用后档位、上限、背压、丢弃计数与分位统计按规格生效。验证：在本地环境用一路相机验证默认关闭无行为变化，启用后统计中出现治理字段且丢弃计数与分位耗时可读。
 - [x] 6.3 校验本 change 的 OpenSpec 产物。验证：`openspec validate detection-pipeline-backpressure --type change --strict` 通过。

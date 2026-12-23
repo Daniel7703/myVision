@@ -9,7 +9,7 @@ title: Offline Detection Evaluation
 
 The tool is intended for comparing models, confidence thresholds, and preprocessing changes on the same recorded dataset. It does not run model inference or modify runtime configuration, databases, or WebSockets. An optional admin Web UI and API expose the same evaluation runner.
 
-The implementation lives in `frigate/detection_evaluation/` and uses only the Python standard library, numpy, and OpenCV. It does not require supervision, matplotlib, or Pillow.
+The implementation lives in `myVision/detection_evaluation/` and uses only the Python standard library, numpy, and OpenCV. It does not require supervision, matplotlib, or Pillow.
 
 ## Ground Truth Formats
 
@@ -174,7 +174,7 @@ This is the project internal evaluation definition. Small differences from pycoc
 Ground truth boxes and prediction false positives are grouped by continuous pixel area:
 
 - `small`: area < 32 x 32 (1024 pixels)
-- `medium`: 1024 <= area < 96 x 96 (9216 pixels)
+- `medium`: `1024 <= area < 96 x 96` (9216 pixels)
 - `large`: area >= 96 x 96 (9216 pixels)
 
 Bucket recall uses same-class matches over ground truth boxes in that bucket. False positives, including cross-class confusion predictions, are assigned to the bucket of the prediction box area.

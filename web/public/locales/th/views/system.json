@@ -62,7 +62,7 @@
     "general": "สถิติทั่วไป - myVision",
     "enrichments": "สถิติเพิ่มเติม - myVision",
     "logs": {
-      "frigate": "myVision Logs - myVision",
+      "myVision": "myVision Logs - myVision",
       "go2rtc": "Logs ของ Go2RTC - myVision",
       "nginx": "Logs ของ Nginx - myVision",
       "websocket": "ประวัติข้อความ - myVision"

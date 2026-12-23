@@ -4,7 +4,7 @@
     "cameras": "Kaamerate statistika - myVision",
     "storage": "Andmeruumi statistika - myVision",
     "logs": {
-      "frigate": "myVision logid - myVision",
+      "myVision": "myVision logid - myVision",
       "go2rtc": "Go2RTC logid - myVision",
       "nginx": "Nginx logid - myVision",
       "websocket": "Sõnumite logid - myVision"

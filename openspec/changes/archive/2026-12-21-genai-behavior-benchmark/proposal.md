@@ -24,7 +24,7 @@
 
 ## Impact
 
-- 受影响代码：新增基准运行器与套件定义，复用现有 `frigate/genai` provider 客户端；`scripts/run-regression-tests.sh` 增加一个分组。
+- 受影响代码：新增基准运行器与套件定义，复用现有 `myVision/genai` provider 客户端；`scripts/run-regression-tests.sh` 增加一个分组。
 - 受影响配置：复用 `genai` provider 的 base_url / model / api_key，不新增必填配置项。
 - 依赖：报告生成可能引入轻量前端资源；不引入新的常驻服务。
 - 风险：模型输出不稳定会造成误报，需要以相对回归与重试策略控制；自评分数不得作为对外承诺。

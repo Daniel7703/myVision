@@ -2,7 +2,7 @@
 
 ## 1. 本地视频列表与路径约束
 
-- [x] 1.1 新建 `frigate/api/local_video.py` 路由模块，定义受支持的视频扩展名、媒体根目录常量和仅供管理员使用的路由依赖，并在 `frigate/api/fastapi_app.py` 注册；验证：应用启动后 OpenAPI 中存在本地视频路由，且未登录请求返回 401
+- [x] 1.1 新建 `myVision/api/local_video.py` 路由模块，定义受支持的视频扩展名、媒体根目录常量和仅供管理员使用的路由依赖，并在 `myVision/api/fastapi_app.py` 注册；验证：应用启动后 OpenAPI 中存在本地视频路由，且未登录请求返回 401
 - [x] 1.2 实现本地视频路径校验辅助函数，使用真实路径、父目录相等、`lstat` 非符号链接、扩展名和可读性检查；验证：单测覆盖路径穿越、媒体根目录外路径、子目录文件、符号链接和不可读文件
 - [x] 1.3 实现 `GET /local_videos`，只扫描媒体根目录第一层，跳过隐藏项、目录、符号链接和不支持的扩展名，返回名称、路径、大小和修改时间并按名称排序；验证：单测覆盖过滤、排序和空目录，HTTP 测试覆盖管理员访问
 - [x] 1.4 统一本地视频接口的错误响应，区分路径无效、文件不存在、文件不可读和不支持的格式，且不泄露媒体根目录外的信息；验证：HTTP 测试断言各错误的状态码和消息，不包含服务器绝对目录内容
@@ -41,8 +41,8 @@
 
 - [x] 6.1 运行本地视频、配置写入和 go2rtc 相关后端测试，确认列表、探测、创建、权限、失败回滚和预览警告全部通过；验证：针对性 `unittest` 命令全部通过
 - [x] 6.2 运行新增和现有摄像头向导 E2E，确认本地视频流程和网络摄像头流程都通过；验证：Playwright 桌面与移动项目全部通过
-- [x] 6.3 运行 `uvx ruff format --check frigate/`、`uvx ruff check frigate/`、`.venv/bin/python -m mypy --config-file frigate/mypy.ini frigate`、`npm run lint` 和 `npx tsc --noEmit`；验证：全部命令通过
-- [x] 6.4 运行完整后端测试和完整前端 E2E，确认没有跨模块回归；验证：`.venv/bin/python -u -m frigate.test` 和 `npm run e2e` 全部通过
+- [x] 6.3 运行 `uvx ruff format --check myVision/`、`uvx ruff check myVision/`、`.venv/bin/python -m mypy --config-file myVision/mypy.ini myVision`、`npm run lint` 和 `npx tsc --noEmit`；验证：全部命令通过
+- [x] 6.4 运行完整后端测试和完整前端 E2E，确认没有跨模块回归；验证：`.venv/bin/python -u -m myVision.test` 和 `npm run e2e` 全部通过
 
 ## Workflow follow-up
 

@@ -4,12 +4,12 @@
 
 本变更要在现有检测体系上补齐"标注、数据集、微调、导出、验收、上线"的闭环。仓库里已经存在可复用的结构，设计的重点是接上这些结构而不是另起一套：
 
-- 模型资产：`frigate/api/detection_models.py` 管理 `MODEL_CACHE_DIR/imported/<model_id>/` 下的资产（模型文件、`labelmap.txt`、`metadata.json`），导入时用 onnxruntime 与 OpenVINO 做输入输出检查，用 labelmap 类别数与后处理兼容性做校验，发布时先写临时目录再原子替换；引用保护通过扫描 `config.models` 与各相机 `detect.scene` 得到 `configured_scenes` 与 `referenced_by`；分配仍然走既有 `/config/set` 流程，删除接口为管理员专用的 `DELETE /models/{model_id}`。
-- 离线评估：`frigate/detection_evaluation/` 提供数据集加载（YOLO、COCO）、预测加载、指标、报告与核对图，`frigate/api/detection_evaluation.py` 提供管理员专用接口，在受限临时目录中处理上传并返回问题列表。
-- 取帧与按需检测：`frigate/api/media.py` 已有按时间点取主码流帧的快照接口与事件快照接口，`frigate/object_detection/ondemand.py` 提供有界的一次性检测（不创建事件、不改相机配置），已被追踪目标的候选检测使用。
-- 作业：`frigate/jobs/` 提供按 job_type 的单并发锁与当前/已完成作业查询，`frigate/types.py` 的状态枚举使用 `success`，而本次规格要求训练终态为 `completed`。
+- 模型资产：`myVision/api/detection_models.py` 管理 `MODEL_CACHE_DIR/imported/<model_id>/` 下的资产（模型文件、`labelmap.txt`、`metadata.json`），导入时用 onnxruntime 与 OpenVINO 做输入输出检查，用 labelmap 类别数与后处理兼容性做校验，发布时先写临时目录再原子替换；引用保护通过扫描 `config.models` 与各相机 `detect.scene` 得到 `configured_scenes` 与 `referenced_by`；分配仍然走既有 `/config/set` 流程，删除接口为管理员专用的 `DELETE /models/{model_id}`。
+- 离线评估：`myVision/detection_evaluation/` 提供数据集加载（YOLO、COCO）、预测加载、指标、报告与核对图，`myVision/api/detection_evaluation.py` 提供管理员专用接口，在受限临时目录中处理上传并返回问题列表。
+- 取帧与按需检测：`myVision/api/media.py` 已有按时间点取主码流帧的快照接口与事件快照接口，`myVision/object_detection/ondemand.py` 提供有界的一次性检测（不创建事件、不改相机配置），已被追踪目标的候选检测使用。
+- 作业：`myVision/jobs/` 提供按 job_type 的单并发锁与当前/已完成作业查询，`myVision/types.py` 的状态枚举使用 `success`，而本次规格要求训练终态为 `completed`。
 - 前端：`web/src/views/settings/` 下已有 `DetectionModelsView.tsx`、`DetectionEvaluationView.tsx` 与 `detection-models/` 组件目录，页面键登记在 `web/src/pages/Settings.tsx` 与 `web/src/types/settings.ts`，文案在 `web/public/locales/en/views/settings.json`。
-- 出站广播：`frigate/comms/ws.py` 的分类器是 fail-closed，未登记的主题会被静默丢弃。
+- 出站广播：`myVision/comms/ws.py` 的分类器是 fail-closed，未登记的主题会被静默丢弃。
 
 约束：新增接口必须管理员专用；新增或变更接口后必须重新生成 `docs/static/frigate-api.yaml`；新增配置字段后必须重新生成配置翻译；不得改变检测器插件的推理语义。
 
@@ -44,14 +44,14 @@
 
 ### 2. 标注来源复用既有取帧路径
 
-暂停核查帧复用 `frigate/api/media.py` 中按时间点取主码流帧的快照能力，事件快照复用既有事件快照接口，本地上传走新的受控写入路径。三种来源都只读取源媒体并把副本写入数据集目录，源媒体保持只读。
+暂停核查帧复用 `myVision/api/media.py` 中按时间点取主码流帧的快照能力，事件快照复用既有事件快照接口，本地上传走新的受控写入路径。三种来源都只读取源媒体并把副本写入数据集目录，源媒体保持只读。
 
 - 理由：规格要求使用主码流原分辨率帧且不得修改源媒体；复用既有取帧可以避免出现第二套取帧实现与分辨率差异。
 - 备选方案：从播放器抓帧或使用子码流帧。分辨率与一致性都不满足要求，放弃。
 
 ### 3. 自动检测候选复用按需检测
 
-自动检测候选复用 `frigate/object_detection/ondemand.py` 的有界一次性检测，候选只作为未确认建议返回，必须经人工确认、修正或丢弃才写入标注；检测不可用时回退手动框选并明确区分"未检测到"与"检测失败"。
+自动检测候选复用 `myVision/object_detection/ondemand.py` 的有界一次性检测，候选只作为未确认建议返回，必须经人工确认、修正或丢弃才写入标注；检测不可用时回退手动框选并明确区分"未检测到"与"检测失败"。
 
 - 理由：按需检测已经在追踪目标场景中验证过"不创建事件、不改相机配置"的边界，正好满足标注场景的隔离要求。
 - 备选方案：为标注单独起一个常驻检测服务。会引入新的进程与设备占用，放弃。
@@ -65,7 +65,7 @@
 
 ### 5. 训练任务运行在独立子进程
 
-训练不在 API 进程内执行，而是由后端启动受控子进程，工作目录位于配置目录下新增的训练工作区。任务状态使用自有枚举（queued、running、completed、failed、cancelled），通过薄适配层复用 `frigate/jobs/` 的单并发锁与作业查询能力，不改动共享枚举。
+训练不在 API 进程内执行，而是由后端启动受控子进程，工作目录位于配置目录下新增的训练工作区。任务状态使用自有枚举（queued、running、completed、failed、cancelled），通过薄适配层复用 `myVision/jobs/` 的单并发锁与作业查询能力，不改动共享枚举。
 
 - 理由：训练是长时任务，必须与 API 事件循环和检测进程隔离，并且可以整体终止与清理；共享作业基类的状态词是 `success`，与规格要求的 `completed` 不一致，强行改动会影响导出、媒体同步等既有作业。
 - 备选方案：扩展共享状态枚举。会影响其他作业类型的状态判定与前端展示，风险外溢，放弃。
@@ -80,7 +80,7 @@
 
 ### 7. 遥测走管理员专用广播加历史查询
 
-进度与指标事件通过 WebSocket 推送给管理员，同时落盘到任务目录，任务结束后可按任务标识查询完整历史。广播主题必须在 `frigate/comms/ws.py` 的分类器中登记为管理员专用，否则会被 fail-closed 逻辑静默丢弃。
+进度与指标事件通过 WebSocket 推送给管理员，同时落盘到任务目录，任务结束后可按任务标识查询完整历史。广播主题必须在 `myVision/comms/ws.py` 的分类器中登记为管理员专用，否则会被 fail-closed 逻辑静默丢弃。
 
 - 理由：规格同时要求实时订阅与结束后可查询；现有推送通道已经存在，但必须显式登记主题。
 - 备选方案：只做轮询。实现简单但事件粒度与实时性差，且无法满足按任务订阅的隔离要求，放弃。
@@ -95,7 +95,7 @@
 
 ### 9. 评估作为上线门禁
 
-上线请求必须携带一次评估报告标识，报告需记录产物摘要与数据集版本。上线时校验报告中的摘要与待上线产物一致，不一致或缺失即拒绝。预测结果由离线进程按现有后处理语义生成标准化的预测 JSON，再交给 `frigate/detection_evaluation/` 的核心计算指标与报告，评估对数据集只读。
+上线请求必须携带一次评估报告标识，报告需记录产物摘要与数据集版本。上线时校验报告中的摘要与待上线产物一致，不一致或缺失即拒绝。预测结果由离线进程按现有后处理语义生成标准化的预测 JSON，再交给 `myVision/detection_evaluation/` 的核心计算指标与报告，评估对数据集只读。
 
 - 理由：规格要求验收不得修改数据集且报告必须与产物对应；用摘要绑定可以防止"拿旧报告上线新产物"。
 - 备选方案：在训练任务内部直接产出指标并据此自动上线。既缺少独立验收，也违反显式上线要求，放弃。

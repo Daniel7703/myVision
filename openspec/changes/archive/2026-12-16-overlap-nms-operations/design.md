@@ -4,8 +4,8 @@
 
 当前代码存在三套重叠相关实现：
 
-- `frigate/object_detection/ondemand.py` 的 `_box_iou` 使用半开 xyxy 框，并在 `collect_host_detections` 中按标签分组、按置信度及框排序后做贪心抑制，抑制条件为 `IoU > iou_threshold`。
-- `frigate/util/object.py` 的 `reduce_boxes` 直接遍历簇列表，调用 `intersection_over_union` 与当前簇联合框比较，内部调用 `frigate/util/image.py` 的包含端点像素面积约定（宽高各加 1）。
+- `myVision/object_detection/ondemand.py` 的 `_box_iou` 使用半开 xyxy 框，并在 `collect_host_detections` 中按标签分组、按置信度及框排序后做贪心抑制，抑制条件为 `IoU > iou_threshold`。
+- `myVision/util/object.py` 的 `reduce_boxes` 直接遍历簇列表，调用 `intersection_over_union` 与当前簇联合框比较，内部调用 `myVision/util/image.py` 的包含端点像素面积约定（宽高各加 1）。
 - 其他调用方直接使用 `intersection_over_union`，无法选择 IoS，也没有统一的类别无关、合并或加权融合语义。
 
 ## Goals / Non-Goals
@@ -27,7 +27,7 @@
 
 ### D1: 模块与接口
 
-新增 `frigate/util/overlap.py`，提供：
+新增 `myVision/util/overlap.py`，提供：
 
 - `OverlapMetric` 枚举 `IOU`、`IOS`。
 - `box_overlap_matrix(first, second, metric=IOU, inclusive_pixels=False)`，返回二维 numpy 浮点矩阵。
@@ -72,5 +72,5 @@ IoS 定义为交集面积除以两个框中较小的面积。任一框宽高为 
 1. 先新增共享模块及单元测试，不修改现有调用方。
 2. 迁移 `ondemand.py` 并补充与旧贪心结果对比的回归测试。
 3. 迁移 `reduce_boxes` 并验证包含端点面积与现有行为一致。
-4. 运行 `frigate/test/test_ondemand.py`、`frigate/test/test_util.py` 或对应对象工具测试以及 Ruff 检查。
+4. 运行 `myVision/test/test_ondemand.py`、`myVision/test/test_util.py` 或对应对象工具测试以及 Ruff 检查。
 5. 无数据库或配置迁移；回滚可恢复原调用实现而不影响外部接口。

@@ -1,7 +1,7 @@
 {
   "documentTitle": {
     "logs": {
-      "frigate": "myVision Günlükleri - myVision",
+      "myVision": "myVision Günlükleri - myVision",
       "go2rtc": "Go2RTC Günlükleri - myVision",
       "nginx": "Nginx Günlükleri - myVision",
       "websocket": "Mesaj Günlükleri - myVision"

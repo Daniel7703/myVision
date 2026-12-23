@@ -5,7 +5,7 @@
     "general": "Estatísticas Xerais - myVision",
     "enrichments": "Estatísticas complementarias - myVision",
     "logs": {
-      "frigate": "Rexistros de myVision - myVision"
+      "myVision": "Rexistros de myVision - myVision"
     }
   },
   "title": "Sistema",

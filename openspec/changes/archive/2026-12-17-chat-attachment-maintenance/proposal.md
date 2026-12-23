@@ -19,6 +19,6 @@
 
 ## Impact
 
-- 后端：`frigate/chat_attachments/lifecycle.py`、`store.py`、`registry.py`、`frigate/app.py`、`frigate/api/chat.py` 及后台任务/进程管理。
+- 后端：`myVision/chat_attachments/lifecycle.py`、`store.py`、`registry.py`、`myVision/app.py`、`myVision/api/chat.py` 及后台任务/进程管理。
 - 测试：附件生命周期单测、HTTP 上传/绑定测试、应用数据库绑定回归测试。
 - 文档：附件 TTL、清理策略与磁盘布局说明。

@@ -4,10 +4,10 @@
 
 现有对外通知只有两条路径，动机见 proposal.md 的 Why，行为契约见 `specs/notification-channels/spec.md`。
 
-- 触发点：`frigate/comms/dispatcher.py` 把 `reviews`、`triggers`、`watchlist_hit`、`camera_monitoring`、`notification_test` 等主题发布给所有 communicator。`frigate/comms/webpush.py` 作为 communicator 在自己的 `publish()` 中判断摄像头通知开关与暂停状态，再组装标题、正文、缩略图与跳转链接；MQTT 走 `frigate/comms/mqtt.py`。dispatcher 对每个 communicator 单独捕获异常。
+- 触发点：`myVision/comms/dispatcher.py` 把 `reviews`、`triggers`、`watchlist_hit`、`camera_monitoring`、`notification_test` 等主题发布给所有 communicator。`myVision/comms/webpush.py` 作为 communicator 在自己的 `publish()` 中判断摄像头通知开关与暂停状态，再组装标题、正文、缩略图与跳转链接；MQTT 走 `myVision/comms/mqtt.py`。dispatcher 对每个 communicator 单独捕获异常。
 - 凭据：`GET /config` 用 `redact_credential` 与 `REDACTED_CREDENTIAL_SENTINEL` 脱敏，`POST /config/set` 写回前剥离哨兵值以保留原值；GenAI 插件已有把已知密钥从错误文本中替换为占位符的做法。
-- 媒体与访问控制：评审缩略图落盘在 `/clips/review/`，事件缩略图可由既有工具函数产出字节；nginx 静态媒体由 `frigate/api/media_auth.py` 按摄像头与角色鉴权。
-- 出站 WebSocket 分类器（`frigate/comms/ws.py`）是 fail-closed，未登记主题会被丢弃；`notices` 的接口与出站均为管理员专属。
+- 媒体与访问控制：评审缩略图落盘在 `/clips/review/`，事件缩略图可由既有工具函数产出字节；nginx 静态媒体由 `myVision/api/media_auth.py` 按摄像头与角色鉴权。
+- 出站 WebSocket 分类器（`myVision/comms/ws.py`）是 fail-closed，未登记主题会被丢弃；`notices` 的接口与出站均为管理员专属。
 - 仓库内没有任何即时通讯平台投递代码，本次为全新能力。
 
 ## Goals / Non-Goals

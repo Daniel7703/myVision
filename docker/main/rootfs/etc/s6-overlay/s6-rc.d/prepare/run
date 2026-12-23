@@ -38,7 +38,15 @@ function migrate_addon_config_dir() {
     local db_path
     db_path=$(yq -r '.database.path' "${old_config_file}")
     if [[ "${db_path}" == "null" ]]; then
-        db_path="${config_dir}/frigate.db"
+        db_path="${config_dir}/myVision.db"
+        local candidate_db
+        for candidate_db in myVision.db frigate.db; do
+            if [[ -f "${home_assistant_config_dir}/${candidate_db}" ]]; then
+                db_path="${config_dir}/${candidate_db}"
+                break
+            fi
+        done
+        unset candidate_db
     fi
     if [[ "${db_path}" == "${config_dir}/"* ]]; then
         # replace /config/ prefix with /homeassistant/
@@ -116,9 +124,17 @@ function migrate_db_from_media_to_config() {
     local user_db_path
     user_db_path=$(yq -r '.database.path' "${config_file}")
     if [[ "${user_db_path}" == "null" ]]; then
-        local old_db_path="/media/frigate/frigate.db"
+        local old_db_path=""
+        local candidate_db
+        for candidate_db in /media/frigate/myVision.db /media/frigate/frigate.db; do
+            if [[ -f "${candidate_db}" ]]; then
+                old_db_path="${candidate_db}"
+                break
+            fi
+        done
+        unset candidate_db
         local new_db_dir="/config"
-        if [[ -f "${old_db_path}" ]]; then
+        if [[ -n "${old_db_path}" && -f "${old_db_path}" ]]; then
             echo "[INFO] Migrating database from '${old_db_path}' to '${new_db_dir}' dir..." >&2
             if mountpoint --quiet "${new_db_dir}"; then
                 # /config is a mount point, move the db

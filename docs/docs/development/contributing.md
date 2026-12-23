@@ -80,7 +80,7 @@ Create and place these files in a `debug` folder in the root of the repo. This i
 VS Code will start the Docker Compose file for you and open a terminal window connected to `frigate-dev`.
 
 - Depending on what hardware you're developing on, you may need to amend `docker-compose.yml` in the project root to pass through a USB Coral or GPU for hardware acceleration.
-- Run `python3 -m frigate` to start the backend.
+- Run `python3 -m myVision` to start the backend.
 - In a separate terminal window inside VS Code, change into the `web` directory and run `npm install && npm run dev` to start the frontend.
 
 #### 5. Teardown
@@ -98,7 +98,7 @@ regression baseline was last recorded.
 GitHub will execute unit tests on new PRs. You must ensure that all tests pass.
 
 ```shell
-python3 -u -m frigate.test
+python3 -u -m myVision.test
 ```
 
 For faster local iteration, run the grouped deterministic regression commands:
@@ -158,19 +158,19 @@ uv pip install --python .venv/bin/python ruff
 ```
 
 ```shell
-ruff format frigate migrations docker *.py
+ruff format myVision migrations docker *.py
 ```
 
 **Linting**
 
 ```shell
-ruff check frigate migrations docker *.py
+ruff check myVision migrations docker *.py
 ```
 
 **MyPy Static Typing**
 
 ```shell
-python3 -u -m mypy --config-file frigate/mypy.ini frigate
+python3 -u -m mypy --config-file myVision/mypy.ini myVision
 ```
 
 ## Web Interface
@@ -225,7 +225,7 @@ npm run lint
 - Ensure the backend [unit tests](#unit-tests) pass. Your PR cannot be merged unless tests pass.
 
 ```shell
-python3 -u -m frigate.test
+python3 -u -m myVision.test
 ```
 
 - Ensure the end-to-end tests pass. They run in Playwright against a production build with mocked API data, so they don't need a running Frigate instance. Add or update tests in `web/e2e/specs/` when you change UI behavior. New bug fixes require a regression test and a recorded verification command/result (or explicit manual steps if automation is not possible), as described in the [testing guide](testing.md).
@@ -331,11 +331,11 @@ User-visible behavior, APIs, configuration defaults, error handling, and UI stat
 
 The chat backend is split by responsibility. Keep route handlers, persistence, attachments, streaming helpers, and tooling out of one monolithic module:
 
-- `frigate/api/chat.py` owns FastAPI routes, auth dependencies, request/response encoding, and compatibility re-exports used by existing tests and callers.
-- `frigate/chat/persistence.py` owns conversation, message, trace block, and pending approval database access and serialization. It must not import FastAPI.
-- `frigate/chat/attachments.py` owns upload storage and attachment content access service calls.
-- `frigate/chat/streaming.py` owns approval/tool result helpers and streaming orchestration helpers. Tool execution is injected so module-level tests can patch `frigate.api.chat._execute_tool_internal` without changing the helper module.
-- `frigate/chat/schemas.py` owns shared request models, and `frigate/chat/tooling.py` owns tool catalog construction and registration wiring. Register new built-in implementations through `register_chat_tool_implementations` and keep their implementation functions in the route module when existing tests patch their dependencies there.
+- `myVision/api/chat.py` owns FastAPI routes, auth dependencies, request/response encoding, and compatibility re-exports used by existing tests and callers.
+- `myVision/chat/persistence.py` owns conversation, message, trace block, and pending approval database access and serialization. It must not import FastAPI.
+- `myVision/chat/attachments.py` owns upload storage and attachment content access service calls.
+- `myVision/chat/streaming.py` owns approval/tool result helpers and streaming orchestration helpers. Tool execution is injected so module-level tests can patch `myVision.api.chat._execute_tool_internal` without changing the helper module.
+- `myVision/chat/schemas.py` owns shared request models, and `myVision/chat/tooling.py` owns tool catalog construction and registration wiring. Register new built-in implementations through `register_chat_tool_implementations` and keep their implementation functions in the route module when existing tests patch their dependencies there.
 
 The frontend Chat page is a composition layer over focused hooks and components:
 
@@ -345,4 +345,4 @@ The frontend Chat page is a composition layer over focused hooks and components:
 - `web/src/components/chat/ChatMessageList.tsx` renders messages, streaming output, reasoning blocks, approvals, errors, and notices. Reusable message/attachment behavior stays in the existing chat components.
 - Pure validation and artifact merge helpers live in `web/src/utils/chatAttachments.ts` and `web/src/utils/chatStream.ts` so they can be covered by Node unit tests.
 
-Keep API paths, streaming event shapes, attachment bindings, approval behavior, and conversation restoration unchanged when moving code across these boundaries. Add or update contract tests in `frigate/test/test_chat_module_boundaries.py` and the existing chat/attachment suites.
+Keep API paths, streaming event shapes, attachment bindings, approval behavior, and conversation restoration unchanged when moving code across these boundaries. Add or update contract tests in `myVision/test/test_chat_module_boundaries.py` and the existing chat/attachment suites.

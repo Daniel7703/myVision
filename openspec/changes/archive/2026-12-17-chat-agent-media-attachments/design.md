@@ -2,7 +2,7 @@
 
 ## Context
 
-当前智能体输入区的回形针只支持附加事件 ID，`ChatComposer` 没有本地文件选择能力；`ChatMessage.content` 已允许任意 JSON，但前端 `MessageBubble` 目前按字符串渲染用户消息，后端 `ChatMessage.content` 也能存储列表。现有内置工具循环和 GenAI provider 已支持 OpenAI 风格的 `text` / `image_url` 内容部分（OpenAI、Gemini、Ollama、llama.cpp 均有对应处理或已通过统一层支持）。但 agent harness 路径当前在 `frigate/api/chat_harness.py` 用 `_message_text` 把非字符串内容序列化为字符串，sidecar 的 `RunMessage.content` 也是 `str`，因此多模态内容会被降级为文本。现有 skill 由 OpenJiuwen agent mode 读取，内置工具循环不读取 skill；因此视频分析会通过内置 `video-analysis` skill 与可直接调用的只读抽帧工具共同实现。`ChatArtifact` 面向工具生成产物并绑定助手消息，不适合作为用户上传输入的登记表。当前开发配置启用了 OpenJiuwen harness，所以必须同时打通内置循环与 harness。
+当前智能体输入区的回形针只支持附加事件 ID，`ChatComposer` 没有本地文件选择能力；`ChatMessage.content` 已允许任意 JSON，但前端 `MessageBubble` 目前按字符串渲染用户消息，后端 `ChatMessage.content` 也能存储列表。现有内置工具循环和 GenAI provider 已支持 OpenAI 风格的 `text` / `image_url` 内容部分（OpenAI、Gemini、Ollama、llama.cpp 均有对应处理或已通过统一层支持）。但 agent harness 路径当前在 `myVision/api/chat_harness.py` 用 `_message_text` 把非字符串内容序列化为字符串，sidecar 的 `RunMessage.content` 也是 `str`，因此多模态内容会被降级为文本。现有 skill 由 OpenJiuwen agent mode 读取，内置工具循环不读取 skill；因此视频分析会通过内置 `video-analysis` skill 与可直接调用的只读抽帧工具共同实现。`ChatArtifact` 面向工具生成产物并绑定助手消息，不适合作为用户上传输入的登记表。当前开发配置启用了 OpenJiuwen harness，所以必须同时打通内置循环与 harness。
 
 ## Goals / Non-Goals
 
@@ -52,9 +52,9 @@
 ### D5: 内置循环与 harness 共用附件展开，并扩展 harness 契约
 
 - 内置循环：在流式与非流式模型调用前，用同一 `expand_attachments_for_model()` 把会话副本中的附件引用转换为 `image_url`/`text` 内容列表，保留纯文本消息字符串形状。
-- Harness：`frigate/api/chat_harness.py` 的 `_run_payload` 不再用 `_message_text` 抹平结构化内容；扩展 `docker/chat-agent/chat_harness/contract.py` 的 `RunMessage.content` 为 `str | list[dict[str, Any]]`。Sidecar driver 对最后一条用户消息提取文本作为查询字符串，把其中的图片部分作为带说明文本的 `UserMessage` 内容列表写入 OpenJiuwen 会话上下文后再运行当前查询；历史多模态消息通过 `_to_message` 保留内容列表交给上下文引擎。纯文本消息仍按原字符串路径处理，不改变现有工具、审批、检查点行为。
+- Harness：`myVision/api/chat_harness.py` 的 `_run_payload` 不再用 `_message_text` 抹平结构化内容；扩展 `docker/chat-agent/chat_harness/contract.py` 的 `RunMessage.content` 为 `str | list[dict[str, Any]]`。Sidecar driver 对最后一条用户消息提取文本作为查询字符串，把其中的图片部分作为带说明文本的 `UserMessage` 内容列表写入 OpenJiuwen 会话上下文后再运行当前查询；历史多模态消息通过 `_to_message` 保留内容列表交给上下文引擎。纯文本消息仍按原字符串路径处理，不改变现有工具、审批、检查点行为。
 - 视觉能力检查：发送带附件消息前，若当前配置或请求选择模型的能力信息明确标记不支持视觉（`supports_vision = false`），返回 `model_no_vision` 类可读错误；能力未知时允许尝试并由 provider 错误回传，避免误伤未暴露能力的兼容服务。
-- 多帧工具图片透传：扩展现有 `frigate/genai/tool_images.py`，在保留单图 `_image_url` 兼容的同时支持多个带说明的 `image_url` 部分。内置循环把工具返回的帧作为额外多模态用户消息追加在工具结果之后；MCP 路径通过现有 `enqueue_extra_user_message` 队列按 run 传递，sidecar driver 在工具执行后调用 Frigate MCP 的 `frigate/take_extra_user_messages` 方法取出队列，并在下一次模型调用前以 `UserMessage` 多模态内容列表注入 OpenJiuwen 会话上下文，保留每帧时间戳说明，不把图片降级为文本。
+- 多帧工具图片透传：扩展现有 `myVision/genai/tool_images.py`，在保留单图 `_image_url` 兼容的同时支持多个带说明的 `image_url` 部分。内置循环把工具返回的帧作为额外多模态用户消息追加在工具结果之后；MCP 路径通过现有 `enqueue_extra_user_message` 队列按 run 传递，sidecar driver 在工具执行后调用 Frigate MCP 的 `frigate/take_extra_user_messages` 方法取出队列，并在下一次模型调用前以 `UserMessage` 多模态内容列表注入 OpenJiuwen 会话上下文，保留每帧时间戳说明，不把图片降级为文本。
 
 ### D6: 前端待发送附件状态与展示组件
 
@@ -78,7 +78,7 @@
 
 ## Migration Plan
 
-1. 新增数据库迁移创建 `chat_attachment` 表（含索引），更新 `frigate/models.py` 与清理/启动钩子；现有数据库可直接升级，无需迁移旧消息。
+1. 新增数据库迁移创建 `chat_attachment` 表（含索引），更新 `myVision/models.py` 与清理/启动钩子；现有数据库可直接升级，无需迁移旧消息。
 2. 后端先上线上传、读取、绑定、校验与附件展开；未携带 `attachment_ids` 的旧客户端请求保持字节级兼容。
 3. 前端上线媒体上传入口、待发送卡片、消息附件渲染与国际化；旧纯文本和事件附件消息保持现有解析路径。
 4. 更新 OpenJiuwen sidecar 契约与 driver，确保与 Frigate 同时部署；旧版 Frigate 发送字符串时 sidecar 仍可工作。若需要回滚，可先关闭/隐藏前端上传入口并回退 sidecar，已保存的附件引用消息仍可读取或按旧格式显示；数据库表可保留无害。

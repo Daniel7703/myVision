@@ -2,14 +2,14 @@
 
 ## 1. 后端输出契约与提示词
 
-- [x] 1.1 在 `frigate/genai/types.py` 的 `FastTriageOutput` 新增必填字段 `possible_fare_evasion: FastBehaviorFinding`，更新模型 docstring，并保证严格 Schema 自动包含该字段；运行 `python3 -u -m unittest frigate.test.test_fast_triage_models`，确认四类字段缺失任一都会校验失败。
-- [x] 1.2 在 `frigate/genai/prompts.py` 的 `FAST_TRIAGE_BEHAVIORS` 新增 `possible_fare_evasion` 定义，在 `build_fast_behavior_triage_prompt` 的行为列表中加入该行，并写明与 `possible_climb` 的边界以及没有收费设施时必须未检测；运行 `python3 -u -m unittest frigate.test.test_genai_prompts`，确认提示词包含逃票定义且 Schema 属性集合为四类行为加 `summary`。
-- [x] 1.3 更新 `frigate/test/test_fast_triage_models.py`、`test_fast_triage_client.py`、`test_fast_triage_processor.py`、`test_fast_triage_storage.py` 的合法响应和测试桩，加入 `possible_fare_evasion`，把“三类”断言改为四类；运行这四个测试文件，确认全部通过。
-- [x] 1.4 更新 `frigate/config/camera/review.py` 中快速研判字段的描述，使其包含逃票行为；运行 `python3 -u -m unittest frigate.test.test_fast_triage_config`，确认配置字段和默认值未受影响。
+- [x] 1.1 在 `myVision/genai/types.py` 的 `FastTriageOutput` 新增必填字段 `possible_fare_evasion: FastBehaviorFinding`，更新模型 docstring，并保证严格 Schema 自动包含该字段；运行 `python3 -u -m unittest myVision.test.test_fast_triage_models`，确认四类字段缺失任一都会校验失败。
+- [x] 1.2 在 `myVision/genai/prompts.py` 的 `FAST_TRIAGE_BEHAVIORS` 新增 `possible_fare_evasion` 定义，在 `build_fast_behavior_triage_prompt` 的行为列表中加入该行，并写明与 `possible_climb` 的边界以及没有收费设施时必须未检测；运行 `python3 -u -m unittest myVision.test.test_genai_prompts`，确认提示词包含逃票定义且 Schema 属性集合为四类行为加 `summary`。
+- [x] 1.3 更新 `myVision/test/test_fast_triage_models.py`、`test_fast_triage_client.py`、`test_fast_triage_processor.py`、`test_fast_triage_storage.py` 的合法响应和测试桩，加入 `possible_fare_evasion`，把“三类”断言改为四类；运行这四个测试文件，确认全部通过。
+- [x] 1.4 更新 `myVision/config/camera/review.py` 中快速研判字段的描述，使其包含逃票行为；运行 `python3 -u -m unittest myVision.test.test_fast_triage_config`，确认配置字段和默认值未受影响。
 
 ## 2. 通知
 
-- [x] 2.1 在 `frigate/comms/webpush.py` 的 `behavior_names` 增加 `"possible_fare_evasion": "fare evasion"`；更新 `frigate/test/test_fast_triage_webpush.py` 的行为夹具，新增 fare evasion 单独出现和与其他行为组合的标题断言；运行该测试文件，确认通知标题、去重和触发条件全部通过。
+- [x] 2.1 在 `myVision/comms/webpush.py` 的 `behavior_names` 增加 `"possible_fare_evasion": "fare evasion"`；更新 `myVision/test/test_fast_triage_webpush.py` 的行为夹具，新增 fare evasion 单独出现和与其他行为组合的标题断言；运行该测试文件，确认通知标题、去重和触发条件全部通过。
 
 ## 3. 前端展示与本地化
 
@@ -24,8 +24,8 @@
 
 ## 5. 集成验证
 
-- [x] 5.1 运行 `python3 -u -m unittest frigate.test.test_fast_triage_models frigate.test.test_fast_triage_client frigate.test.test_fast_triage_processor frigate.test.test_fast_triage_storage frigate.test.test_fast_triage_webpush frigate.test.test_genai_prompts frigate.test.test_fast_triage_config`，确认快速研判相关后端测试全部通过。
-- [x] 5.2 运行 `ruff format --check frigate/`、`ruff check frigate/` 和 `python3 -u -m mypy --config-file frigate/mypy.ini frigate`，确认 Python 格式、lint 和类型检查通过。
+- [x] 5.1 运行 `python3 -u -m unittest myVision.test.test_fast_triage_models myVision.test.test_fast_triage_client myVision.test.test_fast_triage_processor myVision.test.test_fast_triage_storage myVision.test.test_fast_triage_webpush myVision.test.test_genai_prompts myVision.test.test_fast_triage_config`，确认快速研判相关后端测试全部通过。
+- [x] 5.2 运行 `ruff format --check myVision/`、`ruff check myVision/` 和 `python3 -u -m mypy --config-file myVision/mypy.ini myVision`，确认 Python 格式、lint 和类型检查通过。
 - [x] 5.3 在 `web/` 运行 `npm run lint`、`npm run build` 和 `npm run i18n:extract:ci`，确认前端构建、lint 和文案同步全部通过。
 - [x] 5.4 运行 `npx --offline --yes --package=@fission-ai/openspec@2.2.0 -- openspec validate extend-fast-triage-fare-evasion --strict`，确认变更规格校验通过。
 - [x] 5.5 重启 `frigate-dev.service`，用 `subway-run1` 的固定测试视频触发一次 Review，检查 `ReviewSegment.data.fast_triage.behaviors.possible_fare_evasion.detected` 为真且 `needs_review` 为真；如果模型未命中，记录实际摘要和证据并调整提示词措辞后重试。

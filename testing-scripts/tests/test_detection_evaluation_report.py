@@ -12,9 +12,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from frigate.detection_evaluation.dataset import load_yolo_dataset
-from frigate.detection_evaluation.metrics import evaluate_predictions
-from frigate.detection_evaluation.models import (
+from myVision.detection_evaluation.dataset import load_yolo_dataset
+from myVision.detection_evaluation.metrics import evaluate_predictions
+from myVision.detection_evaluation.models import (
     Box,
     EvaluationDataset,
     GroundTruthBox,
@@ -22,15 +22,15 @@ from frigate.detection_evaluation.models import (
     PredictionBox,
     PredictionSet,
 )
-from frigate.detection_evaluation.predictions import load_predictions
-from frigate.detection_evaluation.report import (
+from myVision.detection_evaluation.predictions import load_predictions
+from myVision.detection_evaluation.report import (
     REPORT_JSON_FILENAME,
     REPORT_MARKDOWN_FILENAME,
     build_report,
     render_markdown,
     write_reports,
 )
-from frigate.detection_evaluation.visualization import (
+from myVision.detection_evaluation.visualization import (
     CONFUSION_COLOR,
     FN_COLOR,
     FP_COLOR,

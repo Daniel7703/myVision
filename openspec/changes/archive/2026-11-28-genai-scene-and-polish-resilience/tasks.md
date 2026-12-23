@@ -15,7 +15,7 @@
 
 ## 3. 空白提示词校验
 
-- [x] 3.1 `frigate/config/config.py` 使用去除首尾空白后的内容判断 `activity_context_prompt` 是否为空
+- [x] 3.1 `myVision/config/config.py` 使用去除首尾空白后的内容判断 `activity_context_prompt` 是否为空
 - [x] 3.2 运行时构建活动场景提示词时同样忽略纯空白值，并补充配置校验测试
 
 ## 4. 润色请求超时
@@ -27,7 +27,7 @@
 ## 5. 文案、测试与验证
 
 - [x] 5.1 在 `views/settings` 中英文案中补充目录加载失败、预览过期和润色超时文案
-- [x] 5.2 在 `frigate/test/http_api/` 增加 `GET /genai/activity_contexts` 的认证与响应结构测试
+- [x] 5.2 在 `myVision/test/http_api/` 增加 `GET /genai/activity_contexts` 的认证与响应结构测试
 - [x] 5.3 增加 Playwright 覆盖：延迟目录响应时选择内置场景不误报，目录返回后提示词自动填充
 - [x] 5.4 增加 Playwright 覆盖：`/genai/polish` 挂起后超时提示出现，重试可以成功
 - [x] 5.5 将命名空间解析提取为可测试的纯函数，并断言默认 `views/settings` 与覆盖值

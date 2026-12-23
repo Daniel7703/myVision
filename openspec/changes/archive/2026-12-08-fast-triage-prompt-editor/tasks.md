@@ -2,10 +2,10 @@
 
 ## 1. 后端翻译提示词与接口
 
-- [x] 1.1 在 `frigate/genai/prompts.py` 增加 `build_fast_triage_prompt_translation_prompt(language)`，要求只翻译、保留变量/规则/阈值/结构且不添加解释；在 `frigate/test/test_genai_prompts.py` 增加语言、变量和“不追加内置规则”断言，运行 `python3 -u -m unittest frigate.test.test_genai_prompts` 验证。
-- [x] 1.2 扩展 `GenAIPolishBody.prompt_type` 为包含 `fast_triage`，在 `frigate/api/app.py` 的 `genai_polish` 中按类型选择新 builder；在 `frigate/test/http_api/test_genai_polish.py` 覆盖该类型成功调用、目标语言传递和围栏清理，运行 `python3 -u -m unittest frigate.test.http_api.test_genai_polish` 验证。
-- [x] 1.3 在 `frigate/test/http_api/test_genai_polish.py` 补充 `fast_triage` 的管理员权限、空文本、超长、无 chat 角色、超时、空响应和失败断言，运行同一测试文件并确认全部通过。
-- [x] 1.4 运行 `ruff check frigate/`、`ruff format --check frigate/` 和 `python3 -u -m mypy --config-file frigate/mypy.ini frigate`，确认后端改动无新增问题。
+- [x] 1.1 在 `myVision/genai/prompts.py` 增加 `build_fast_triage_prompt_translation_prompt(language)`，要求只翻译、保留变量/规则/阈值/结构且不添加解释；在 `myVision/test/test_genai_prompts.py` 增加语言、变量和“不追加内置规则”断言，运行 `python3 -u -m unittest myVision.test.test_genai_prompts` 验证。
+- [x] 1.2 扩展 `GenAIPolishBody.prompt_type` 为包含 `fast_triage`，在 `myVision/api/app.py` 的 `genai_polish` 中按类型选择新 builder；在 `myVision/test/http_api/test_genai_polish.py` 覆盖该类型成功调用、目标语言传递和围栏清理，运行 `python3 -u -m unittest myVision.test.http_api.test_genai_polish` 验证。
+- [x] 1.3 在 `myVision/test/http_api/test_genai_polish.py` 补充 `fast_triage` 的管理员权限、空文本、超长、无 chat 角色、超时、空响应和失败断言，运行同一测试文件并确认全部通过。
+- [x] 1.4 运行 `ruff check myVision/`、`ruff format --check myVision/` 和 `python3 -u -m mypy --config-file myVision/mypy.ini myVision`，确认后端改动无新增问题。
 
 ## 2. 前端合并编辑器与翻译交互
 

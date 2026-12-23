@@ -34,7 +34,7 @@
 
 ## Impact
 
-- 后端：`frigate/api/chat.py`（拆出 run 生命周期与 harness 适配，保留内置循环作为回退路径）、`frigate/genai/prompts.py`（工具注册表）、`frigate/api/fastapi_app.py`（新增 harness 管理器，参照 `GenAIClientManager` 的懒创建与 `update_config`）、`frigate/config/`（新增 agent 配置段）、`frigate/models.py` 与 `migrations/043_*`（conversation / message / trace 表）、`frigate/db/sqlitevecq.py`（记忆向量表）、run 令牌（参照 `frigate/phone_camera/tokens.py` 的 joserfc HS256 模式）。
+- 后端：`myVision/api/chat.py`（拆出 run 生命周期与 harness 适配，保留内置循环作为回退路径）、`myVision/genai/prompts.py`（工具注册表）、`myVision/api/fastapi_app.py`（新增 harness 管理器，参照 `GenAIClientManager` 的懒创建与 `update_config`）、`myVision/config/`（新增 agent 配置段）、`myVision/models.py` 与 `migrations/043_*`（conversation / message / trace 表）、`myVision/db/sqlitevecq.py`（记忆向量表）、run 令牌（参照 `myVision/phone_camera/tokens.py` 的 joserfc HS256 模式）。
 - 新端点：MCP server 与会话 CRUD。 MUST 重新运行 `python3 generate_api_auth_spec.py`（CI 使用 `--check`）。
 - 前端：`web/src/pages/Chat.tsx`、`web/src/utils/chatUtil.ts`、`web/src/types/chat.ts`、`web/src/components/chat/*`（`ReasoningBubble` 升级为块树、`ToolCallsGroup` 增加状态、`ToolApprovalCard` 的"始终允许"改为服务端策略、新增 agent 与权限模式选择器）、`web/public/locales/en/views/chat.json`；`web/e2e/specs/chat.spec.ts` MUST 同步更新。
 - 依赖：主镜像不新增任何依赖；sidecar 镜像新增 openjiuwen 0.1.22 及其依赖闭包。

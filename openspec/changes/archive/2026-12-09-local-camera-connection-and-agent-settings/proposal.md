@@ -66,9 +66,9 @@
 - 前端摄像头管理：`web/src/views/settings/CameraManagementView.tsx` 的 `CameraDetailsEditor`，新增连接信息区域、凭据显示/替换交互和保存分支。
 - 前端设置：`web/src/types/settings.ts`、`web/src/pages/Settings.tsx`，新增智能体设置视图与导航项；新增 `web/src/views/settings` 下的智能体设置组件、模型/连接/skill 表单和状态卡片。
 - 前端 API 与类型：新增本机摄像头、连接信息、skill 列表、harness 健康/探测的类型与客户端；扩展 `web/src/types/frigateConfig.ts` 的 `chat` 配置类型。
-- 后端摄像头：新增本机摄像头枚举/探测/创建/删除/状态接口，新增设备与浏览器来源的配置写入和清理逻辑；复用 `frigate/phone_camera` 的发布凭据、状态和 go2rtc restream 机制。
-- 后端连接信息：扩展摄像头详情/探测接口，复用 `frigate/api/config_write.py`、`frigate/config/camera/updater.py` 和 `frigate/api/local_video.py` 的校验、回滚与本地视频生成能力。
-- 后端智能体：扩展 `frigate/config/chat.py` 的模型与运行参数、`frigate/api/chat_harness.py` 的 run 负载、新增管理员 skill/健康/探测接口；扩展 `frigate/api/app.py` 的 `/config` 脱敏和配置写入的密钥占位符处理。
+- 后端摄像头：新增本机摄像头枚举/探测/创建/删除/状态接口，新增设备与浏览器来源的配置写入和清理逻辑；复用 `myVision/phone_camera` 的发布凭据、状态和 go2rtc restream 机制。
+- 后端连接信息：扩展摄像头详情/探测接口，复用 `myVision/api/config_write.py`、`myVision/config/camera/updater.py` 和 `myVision/api/local_video.py` 的校验、回滚与本地视频生成能力。
+- 后端智能体：扩展 `myVision/config/chat.py` 的模型与运行参数、`myVision/api/chat_harness.py` 的 run 负载、新增管理员 skill/健康/探测接口；扩展 `myVision/api/app.py` 的 `/config` 脱敏和配置写入的密钥占位符处理。
 - sidecar：扩展 `docker/chat-agent/chat_harness/contract.py` 的 run 请求模型、`driver.py` 的按 run 模型构建与缓存、`gateway.py` 的模型探测接口；保持环境变量回退兼容。
 - 国际化：在 `web/public/locales/en` 与 `web/public/locales/zh-CN` 增加本机摄像头、连接信息、智能体设置相关文案，并运行 i18n 提取与一致性检查。
 - 测试：新增后端单元/HTTP 测试、前端组件/e2e 测试和 sidecar 契约测试；覆盖无设备、无权限、无浏览器摄像头、无效模型、密钥打码、配置回滚和管理员权限。

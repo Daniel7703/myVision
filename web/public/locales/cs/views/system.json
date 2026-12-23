@@ -218,7 +218,7 @@
     "general": "Obecné statistiky - myVision",
     "enrichments": "Statistiky obohacení – myVision",
     "logs": {
-      "frigate": "Protokoly myVision - myVision",
+      "myVision": "Protokoly myVision - myVision",
       "go2rtc": "Protokoly Go2RTC - myVision",
       "nginx": "Protokoly Nginx - myVision",
       "websocket": "Protokoly zpráv – myVision"

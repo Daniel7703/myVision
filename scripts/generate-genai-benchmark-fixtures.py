@@ -10,7 +10,7 @@ Usage (from the repository root):
     python3 scripts/generate-genai-benchmark-fixtures.py
 
 The script writes the JPEG files and ``manifest.json`` into
-``frigate/genai/benchmark/data/fixtures/images``. The benchmark runner never
+``myVision/genai/benchmark/data/fixtures/images``. The benchmark runner never
 imports this script; it only reads the committed fixtures and their manifest.
 """
 
@@ -31,7 +31,7 @@ GROUND_Y = 190
 
 OUTPUT_DIR = (
     Path(__file__).resolve().parents[1]
-    / "frigate"
+    / "myVision"
     / "genai"
     / "benchmark"
     / "data"

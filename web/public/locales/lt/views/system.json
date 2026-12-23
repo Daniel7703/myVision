@@ -3,7 +3,7 @@
     "cameras": "Kamerų Statistika - myVision",
     "storage": "Saugyklos Statistika - myVision",
     "logs": {
-      "frigate": "myVision Žurnalas - myVision",
+      "myVision": "myVision Žurnalas - myVision",
       "go2rtc": "Go2RTC Žurnalas - myVision",
       "nginx": "Nginx Žurnalas - myVision",
       "websocket": "Žinučių Išrašas - myVision"

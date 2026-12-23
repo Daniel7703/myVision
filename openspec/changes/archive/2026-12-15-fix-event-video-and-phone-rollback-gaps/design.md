@@ -6,8 +6,8 @@
 
 - `get_event_video` 成功结果包含事件 ID，前端 `getEventIdsFromToolCalls()` 只识别 `search_objects` 与 `get_event_image`，导致聊天事件缩略图行遗漏该工具，见 `web/src/utils/chatUtil.ts`。
 - 事件短片 artifact 通过 `preview.source=event_clip` 引用已有录像，登记时写入 `size_bytes=0`、`storage_path=""`，并以 0 字节调用配额检查；`ChatArtifactPanel.tsx` 对所有数字 `size_bytes` 展示大小，会把引用产物显示为 `0 B`，配额语义也未明确。
-- `frigate/api/chat_artifacts.py` 的 `get_artifact_content()` 是异步路由，却在事件循环中执行 Peewee 查询、过期清理、状态解析、事件查询和文件系统检查；它复用的 `frigate/api/media.py` 中 `recording_clip()` 也在异步函数中同步查询录像并写 playlist 文件。
-- `frigate/api/phone_camera.py` 在 `restart_go2rtc()` 失败后调用未加锁的 `restore_phone_camera_config()`，可能覆盖并发配置修改；`_restore()` 遇到写入错误只记录日志，调用方仍按普通重启失败处理。
+- `myVision/api/chat_artifacts.py` 的 `get_artifact_content()` 是异步路由，却在事件循环中执行 Peewee 查询、过期清理、状态解析、事件查询和文件系统检查；它复用的 `myVision/api/media.py` 中 `recording_clip()` 也在异步函数中同步查询录像并写 playlist 文件。
+- `myVision/api/phone_camera.py` 在 `restart_go2rtc()` 失败后调用未加锁的 `restore_phone_camera_config()`，可能覆盖并发配置修改；`_restore()` 遇到写入错误只记录日志，调用方仍按普通重启失败处理。
 
 约束：不新增或改变 artifact、Review、手机摄像头 API 的既有成功响应结构；保留 artifact 鉴权、inline/download 响应头、普通文件的 Range 行为、事件短片流式响应和已有错误码；不新增数据库迁移。改动范围与行为要求以 `proposal.md` 和 `specs/` 为准。
 
@@ -43,11 +43,11 @@
 
 ### 3. 阻塞准备移入线程池，保留异步流式入口
 
-保留 `get_artifact_content()` 的 `async def`，以兼容事件短片需要 `await stream_event_clip()` 以及现有测试对 `frigate.api.chat_artifacts.stream_event_clip` 的 `AsyncMock` patch 边界。
+保留 `get_artifact_content()` 的 `async def`，以兼容事件短片需要 `await stream_event_clip()` 以及现有测试对 `myVision.api.chat_artifacts.stream_event_clip` 的 `AsyncMock` patch 边界。
 
 将路由内的同步前置工作抽成同步 helper，包括会话与产物鉴权、过期判断与清理、状态解析、事件查询、存储路径/文件存在检查及响应头准备，通过 `starlette.concurrency.run_in_threadpool` 执行。线程池 helper 只处理同步 Peewee 和文件系统调用，不等待协程；返回结果后再在事件循环中构造 `FileResponse`、JSON 错误响应或调用 `await stream_event_clip()`。普通文件仍由 `FileResponse` 处理 Range；事件短片仍不承诺 Range。
 
-在 `frigate/api/media.py` 中把 `recording_clip()` 的同步准备逻辑（录像查询、流选择、playlist 文件生成、错误响应）抽成同步 helper，`recording_clip()` 保持 `async def` 并通过 `await run_in_threadpool(...)` 调用；`stream_event_clip()` 继续先计算时间范围再 `await recording_clip()`。这样 `chat_artifacts`、`event_clip`、`review_clip` 三个调用路径都不会在事件循环执行同步数据库和文件操作。
+在 `myVision/api/media.py` 中把 `recording_clip()` 的同步准备逻辑（录像查询、流选择、playlist 文件生成、错误响应）抽成同步 helper，`recording_clip()` 保持 `async def` 并通过 `await run_in_threadpool(...)` 调用；`stream_event_clip()` 继续先计算时间范围再 `await recording_clip()`。这样 `chat_artifacts`、`event_clip`、`review_clip` 三个调用路径都不会在事件循环执行同步数据库和文件操作。
 
 备选方案是把 `get_artifact_content()` 和 `recording_clip()` 直接改成普通 `def`，但事件短片流式响应和测试 patch 都需要异步接口，改动面更大，因此不采用。
 

@@ -77,4 +77,4 @@ _Please read the [contributing guidelines](https://github.com/blakeblackshear/fr
 - [ ] There is no commented out code in this PR.
 - [ ] I can explain every line of code in this PR if asked.
 - [ ] UI changes including text have used i18n keys and have been added to the `en` locale.
-- [ ] The code has been formatted using Ruff (`ruff format frigate`)
+- [ ] The code has been formatted using Ruff (`ruff format myVision`)

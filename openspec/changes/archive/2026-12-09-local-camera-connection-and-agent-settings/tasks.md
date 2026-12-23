@@ -2,27 +2,27 @@
 
 ## 1. 配置模型、发布状态与 sidecar 契约
 
-- [x] 1.1 扩展 `frigate/config/chat.py`：新增 `ChatModelConfig`（`base_url`、`model`、`api_key: EnvString | None`）和 `ChatRuntimeConfig`（`temperature`、`max_tokens`、`timeout_seconds`、`max_retries`），在 `ChatHarnessConfig` 增加可选的 `model` 与默认 `runtime`，并添加范围校验和“配置模型时必填字段”校验。验证：在 `frigate/test/test_config.py` 增加旧配置解析、`model=None`、完整模型、缺字段、越界运行参数的测试，运行 `.venv/bin/python3 -u -m unittest frigate.test.test_config` 通过。
-- [x] 1.2 扩展 `frigate/util/config.py` 的脱敏逻辑和 `frigate/api/app.py` 的 `/config` 响应，对 `chat.harness.model.api_key` 使用 `redact_credential`；确认非管理员仍看不到原始密钥。验证：新增 HTTP 测试断言 `/config` 返回 `REDACTED_CREDENTIAL_SENTINEL`，日志和响应不含测试密钥。
-- [x] 1.3 扩展 `frigate/api/config_write.py`，在扁平化前处理 `chat.harness.model.api_key` 的未修改占位符：从已保存配置解析原值并移除该字段，无法解析时返回可读错误；补充测试确保占位符不会写入 YAML，且替换和显式清除密钥都能保存。验证：运行配置写入相关单元测试和 HTTP 测试。
+- [x] 1.1 扩展 `myVision/config/chat.py`：新增 `ChatModelConfig`（`base_url`、`model`、`api_key: EnvString | None`）和 `ChatRuntimeConfig`（`temperature`、`max_tokens`、`timeout_seconds`、`max_retries`），在 `ChatHarnessConfig` 增加可选的 `model` 与默认 `runtime`，并添加范围校验和“配置模型时必填字段”校验。验证：在 `myVision/test/test_config.py` 增加旧配置解析、`model=None`、完整模型、缺字段、越界运行参数的测试，运行 `.venv/bin/python3 -u -m unittest myVision.test.test_config` 通过。
+- [x] 1.2 扩展 `myVision/util/config.py` 的脱敏逻辑和 `myVision/api/app.py` 的 `/config` 响应，对 `chat.harness.model.api_key` 使用 `redact_credential`；确认非管理员仍看不到原始密钥。验证：新增 HTTP 测试断言 `/config` 返回 `REDACTED_CREDENTIAL_SENTINEL`，日志和响应不含测试密钥。
+- [x] 1.3 扩展 `myVision/api/config_write.py`，在扁平化前处理 `chat.harness.model.api_key` 的未修改占位符：从已保存配置解析原值并移除该字段，无法解析时返回可读错误；补充测试确保占位符不会写入 YAML，且替换和显式清除密钥都能保存。验证：运行配置写入相关单元测试和 HTTP 测试。
 - [x] 1.4 扩展 `docker/chat-agent/chat_harness/contract.py`、`chat_harness/config.py`、`chat_harness/driver.py` 和 `chat_harness/gateway.py`：增加可选的 run 级 `model` 与 `runtime` 字段、按非 secret 指纹构建的有界模型缓存、`POST /v1/model/probe` 和可读错误；没有 run 级配置时继续使用环境变量。验证：新增 sidecar 单元测试覆盖携带配置、缺省回退、无效配置、并发不同模型、日志和检查点不含密钥；运行 sidecar 测试套件通过。
-- [x] 1.5 扩展 `frigate/api/chat_harness.py` 的 `HarnessSettings` 和 `_run_payload`，把 `config.chat.harness.model/runtime` 转换为契约字段；保持未配置时发送 `None` 或省略字段。验证：新增单元测试断言 run 请求包含配置值、缺省时不含密钥，并运行 `frigate.test.test_chat_harness` 相关测试。
+- [x] 1.5 扩展 `myVision/api/chat_harness.py` 的 `HarnessSettings` 和 `_run_payload`，把 `config.chat.harness.model/runtime` 转换为契约字段；保持未配置时发送 `None` 或省略字段。验证：新增单元测试断言 run 请求包含配置值、缺省时不含密钥，并运行 `myVision.test.test_chat_harness` 相关测试。
 - [x] 1.6 新增本机摄像头发布令牌和状态支持：复用现有 JWT 签发/校验方式但使用独立的 `local_camera_publish` scope、独立状态和默认 10 分钟 TTL；在认证中间件按 scope 分派到手机或本机摄像头状态。验证：新增测试覆盖浏览器令牌签发、过期、撤销、跨摄像头越权，并确认手机摄像头状态、令牌和配对流程未改变。
 
 ## 2. 本机摄像头来源后端
 
-- [x] 2.1 新增 `frigate/local_camera/state.py`，实现 `/config/.local_camera_state.json` 的读取、加锁写入、原子替换、版本号和孤儿条目忽略；提供按摄像头查询、按设备查占用、创建/更新/删除条目的函数。验证：新增单元测试覆盖并发写、损坏文件、旧版本、删除和孤儿条目。
-- [x] 2.2 新增 `frigate/api/local_camera.py` 的设备枚举与探测接口：扫描 `/sys/class/video4linux/videoN`，用 `VIDIOC_QUERYCAP` 判断采集能力，用 ffprobe 获取宽高、帧率和格式；只允许 `^/dev/video[0-9]+$` 且必须在当前枚举集合内。验证：新增 `frigate/test/http_api/test_http_local_camera.py`，用 mock sysfs/ioctl/ffprobe 覆盖正常设备、不可读设备、非采集节点、任意路径、路径穿越、非管理员 403。
-- [x] 2.3 新增 `frigate/local_camera/config.py`，实现服务器设备摄像头的创建、更新和删除：写入受控 `go2rtc.streams.<name>` 的 V4L2 转 H.264 exec 源和消费本地 restream 的 camera 配置，复用 `update_yaml_file_bulk`、`FrigateConfig.parse`、`restart_go2rtc` 和回滚模式。验证：新增单元测试覆盖创建、名称冲突、设备冲突、go2rtc 写入失败回滚、删除清理和采集进程停止。
-- [x] 2.4 在 `frigate/api/local_camera.py` 实现浏览器摄像头创建、发布令牌签发/撤销、状态查询和删除：创建空 go2rtc 流与 restream 摄像头，签发绑定摄像头、默认 10 分钟、可撤销的发布令牌，记录 `last_publish_at`，删除时清理配置、流、状态和令牌。验证：新增 HTTP 测试覆盖创建、令牌越权、过期、撤销、删除和非管理员 403。
-- [x] 2.5 扩展 `frigate/api/auth.py` 的发布路径校验，使 `local_camera_publish` 令牌只能访问对应摄像头的 `/api/go2rtc/webrtc?dst=<camera>`，且不会获得普通会话权限；确认手机 `phone_publish` 令牌行为不变。验证：新增认证测试覆盖浏览器令牌、手机令牌、错误 dst、过期和撤销。
+- [x] 2.1 新增 `myVision/local_camera/state.py`，实现 `/config/.local_camera_state.json` 的读取、加锁写入、原子替换、版本号和孤儿条目忽略；提供按摄像头查询、按设备查占用、创建/更新/删除条目的函数。验证：新增单元测试覆盖并发写、损坏文件、旧版本、删除和孤儿条目。
+- [x] 2.2 新增 `myVision/api/local_camera.py` 的设备枚举与探测接口：扫描 `/sys/class/video4linux/videoN`，用 `VIDIOC_QUERYCAP` 判断采集能力，用 ffprobe 获取宽高、帧率和格式；只允许 `^/dev/video[0-9]+$` 且必须在当前枚举集合内。验证：新增 `myVision/test/http_api/test_http_local_camera.py`，用 mock sysfs/ioctl/ffprobe 覆盖正常设备、不可读设备、非采集节点、任意路径、路径穿越、非管理员 403。
+- [x] 2.3 新增 `myVision/local_camera/config.py`，实现服务器设备摄像头的创建、更新和删除：写入受控 `go2rtc.streams.<name>` 的 V4L2 转 H.264 exec 源和消费本地 restream 的 camera 配置，复用 `update_yaml_file_bulk`、`FrigateConfig.parse`、`restart_go2rtc` 和回滚模式。验证：新增单元测试覆盖创建、名称冲突、设备冲突、go2rtc 写入失败回滚、删除清理和采集进程停止。
+- [x] 2.4 在 `myVision/api/local_camera.py` 实现浏览器摄像头创建、发布令牌签发/撤销、状态查询和删除：创建空 go2rtc 流与 restream 摄像头，签发绑定摄像头、默认 10 分钟、可撤销的发布令牌，记录 `last_publish_at`，删除时清理配置、流、状态和令牌。验证：新增 HTTP 测试覆盖创建、令牌越权、过期、撤销、删除和非管理员 403。
+- [x] 2.5 扩展 `myVision/api/auth.py` 的发布路径校验，使 `local_camera_publish` 令牌只能访问对应摄像头的 `/api/go2rtc/webrtc?dst=<camera>`，且不会获得普通会话权限；确认手机 `phone_publish` 令牌行为不变。验证：新增认证测试覆盖浏览器令牌、手机令牌、错误 dst、过期和撤销。
 - [x] 2.6 实现本机摄像头状态聚合：设备可用性、go2rtc 流是否存在、浏览器最后发布时间、最近错误；在 `GET /local_cameras/cameras/{camera}` 和摄像头管理列表中使用。验证：新增测试覆盖设备拔出、流缺失、从未发布、发布中断和状态恢复。
 - [x] 2.7 为创建、编辑、删除和发布流程补充失败路径测试：go2rtc 不可用、配置文件只读、设备在写入前消失、浏览器权限被拒绝、第二个发布者被拒绝、清理失败不影响其他摄像头。验证：上述测试全部通过，且测试不依赖主机真实 `/dev/video*`。
-- [x] 2.8 在 `frigate/api/defs` 增加请求/响应模型，注册路由和 OpenAPI 标签；运行 `python3 generate_api_auth_spec.py` 更新 `docs/static/frigate-api.yaml`，确认新接口标注 admin 权限。验证：`python3 generate_api_auth_spec.py --check` 通过。
+- [x] 2.8 在 `myVision/api/defs` 增加请求/响应模型，注册路由和 OpenAPI 标签；运行 `python3 generate_api_auth_spec.py` 更新 `docs/static/frigate-api.yaml`，确认新接口标注 admin 权限。验证：`python3 generate_api_auth_spec.py --check` 通过。
 
 ## 3. 摄像头连接信息后端
 
-- [x] 3.1 新增 `frigate/api/camera_connection.py` 或等价模块，实现 `GET /cameras/{camera}/connection`：归一化来源类型、上游源、ffmpeg 输入、go2rtc 流、WebUI、ONVIF、状态和可编辑能力；来源识别顺序按设计 D5 实现。验证：新增单元测试覆盖网络直连、网络 restream、本地视频文件、本地视频目录、设备、手机、浏览器和自定义来源。
+- [x] 3.1 新增 `myVision/api/camera_connection.py` 或等价模块，实现 `GET /cameras/{camera}/connection`：归一化来源类型、上游源、ffmpeg 输入、go2rtc 流、WebUI、ONVIF、状态和可编辑能力；来源识别顺序按设计 D5 实现。验证：新增单元测试覆盖网络直连、网络 restream、本地视频文件、本地视频目录、设备、手机、浏览器和自定义来源。
 - [x] 3.2 在本地视频创建流程中写入循环目录 `source.json`（`source_path`、`source_type`、`created_at`），并在编辑和清理流程中维护；旧目录来源读取 `manifest.json`，旧单文件来源从 `loop.ffconcat` 推断。验证：新增测试覆盖新文件、旧目录、旧单文件、缺失/损坏元数据和删除清理。
 - [x] 3.3 实现 `GET /cameras/{camera}/connection/raw`，仅管理员可访问，返回原始上游和输入地址，设置 `Cache-Control: no-store`；普通详情接口始终打码。验证：HTTP 测试断言管理员可读取、非管理员 403、普通详情不含原始凭据、响应头正确。
 - [x] 3.4 实现 `PUT /cameras/{camera}/connection` 的网络分支：先检查 go2rtc 流是否被其他摄像头共享，共享流拒绝单摄像头直接修改并返回引用列表；独占流更新源并重启 go2rtc；直接 ffmpeg 输入通过 `config/set` 的 ffmpeg 更新主题热应用；未修改打码占位符从旧配置恢复；协议校验和可选探测。验证：新增测试覆盖两种网络路径、共享流拒绝、无效协议、探测失败确认保存、占位符保留、配置回滚和 go2rtc 重启失败。
@@ -33,10 +33,10 @@
 
 ## 4. 智能体设置后端
 
-- [x] 4.1 新增 `GET /chat/skills` 管理员接口，调用 `frigate.genai.agent_skills.default_roots()` 和 `discover_skills` 返回有效 skill 与问题项，只返回名称、描述、来源和问题原因，不返回正文或配置根内容。验证：新增 HTTP 测试覆盖内置/用户覆盖、损坏 skill、刷新、非管理员 403 和不泄露正文。
+- [x] 4.1 新增 `GET /chat/skills` 管理员接口，调用 `myVision.genai.agent_skills.default_roots()` 和 `discover_skills` 返回有效 skill 与问题项，只返回名称、描述、来源和问题原因，不返回正文或配置根内容。验证：新增 HTTP 测试覆盖内置/用户覆盖、损坏 skill、刷新、非管理员 403 和不泄露正文。
 - [x] 4.2 新增 `GET /chat/harness/status`，返回启用状态、可达状态、模型来源（`config` 或 `env`）、模型名、skill 数量、MCP 地址和最近错误；不得返回 API Key。验证：新增测试覆盖未启用、可达、不可达、配置模型和环境模型。
 - [x] 4.3 新增 `POST /chat/harness/probe`，接受临时连接、模型和运行参数，调用 harness `/healthz` 和 sidecar `/v1/model/probe`，不写配置、不创建 run、不记录密钥；返回成功、模型名、延迟和可读错误。验证：新增测试覆盖连接成功、连接失败、模型无效、密钥错误信息清洗和非管理员 403。
-- [x] 4.4 扩展 `frigate/api/chat_harness.py` 的 `_run_payload` 和配置读取，确认模型和运行参数随 run 下发，`chat.skills.enabled` 仍按现有 `resolve_enabled_skills` 解析；没有模型配置时不发送密钥。验证：单元测试断言 payload 字段、缺省行为和 enabled skill 名称。
+- [x] 4.4 扩展 `myVision/api/chat_harness.py` 的 `_run_payload` 和配置读取，确认模型和运行参数随 run 下发，`chat.skills.enabled` 仍按现有 `resolve_enabled_skills` 解析；没有模型配置时不发送密钥。验证：单元测试断言 payload 字段、缺省行为和 enabled skill 名称。
 - [x] 4.5 扩展 sidecar 的模型探测和缓存测试：同一指纹复用、不同指纹隔离、缓存上限、构建失败不污染缓存、检查点不含密钥。验证：sidecar 测试套件通过。
 - [x] 4.6 验证 `PUT /config/set` 保存 `chat.harness`、`chat.harness.model`、`chat.harness.runtime` 和 `chat.skills.enabled` 的完整流程：成功即时生效、失败回滚、环境变量模式清除模型覆盖、MCP 主机/端口变更返回重启提示。验证：新增 HTTP 测试和配置写入测试通过。
 
@@ -74,7 +74,7 @@
 - [x] 8.1 在 `web/public/locales/en` 和 `web/public/locales/zh-CN` 增加本机摄像头、连接信息、智能体设置相关文案，所有用户可见字符串使用 `t()`，不硬编码。验证：`npm run i18n:extract` 后 `npm run i18n:extract:ci` 通过，`npm run i18n:check-languages` 通过。
 - [x] 8.2 运行 `.venv/bin/python3 generate_config_translations.py` 更新 `web/public/locales/en/config/*.json`，并同步 zh-CN 配置翻译；只修改生成的英文文件，不手改。验证：`rg` 确认新增配置字段说明存在，diff 只包含预期变化。
 - [x] 8.3 运行 `python3 generate_api_auth_spec.py` 更新 `docs/static/frigate-api.yaml`，确保新增接口的 admin 权限标注正确；运行 `--check` 通过。验证：生成的 API 规范包含本机摄像头、连接信息和智能体设置接口，未手改生成文件。
-- [x] 8.4 运行后端检查：`uvx ruff format --check frigate/`、`uvx ruff check frigate/`、`.venv/bin/python3 -u -m mypy --config-file frigate/mypy.ini frigate`、`python3 generate_api_auth_spec.py --check`。验证：全部通过。
+- [x] 8.4 运行后端检查：`uvx ruff format --check myVision/`、`uvx ruff check myVision/`、`.venv/bin/python3 -u -m mypy --config-file myVision/mypy.ini myVision`、`python3 generate_api_auth_spec.py --check`。验证：全部通过。
 - [x] 8.5 运行后端测试分组：本机摄像头、连接信息、本地视频、配置写入、聊天 harness、skill 列表、认证和 sidecar 契约测试；至少覆盖设计中的失败路径。验证：`.venv/bin/python3 -u -m unittest` 指定模块全部通过，未见真实设备依赖。
 - [x] 8.6 运行前端检查：在 `web/` 下执行 `npm run lint` 和 `npm run build`；运行本机摄像头、连接信息、智能体设置相关组件测试和 e2e。验证：全部通过。
 - [x] 8.7 运行 e2e 构建与目标 spec：`npm run e2e:build`，然后运行本机摄像头、摄像头管理、设置页和聊天相关 spec 的 desktop/mobile 项目。验证：目标 spec 全部通过，现有摄像头向导和手机摄像头 spec 无回归。

@@ -6,7 +6,7 @@ set -o errexit -o nounset -o pipefail
 
 runs_as_root=0
 if [[ "$(id -u)" -eq 0 ]]; then
-    if [[ "${FRIGATE_RUN_AS_ROOT:-false}" == "true" ]] || /usr/local/bin/service-runs-as-root frigate; then
+    if [[ "${FRIGATE_RUN_AS_ROOT:-false}" == "true" ]] || /usr/local/bin/service-runs-as-root myVision; then
         runs_as_root=1
     fi
 fi
@@ -23,7 +23,7 @@ function set_libva_version() {
     if [[ "$(id -u)" -eq 0 && "$runs_as_root" -eq 0 ]]; then
         probe_as=(s6-setuidgid frigate)
     fi
-    ffmpeg_path=$(python3 -I /usr/local/ffmpeg/get_ffmpeg_path.py frigate)
+    ffmpeg_path=$(python3 -I /usr/local/ffmpeg/get_ffmpeg_path.py myVision)
     LIBAVFORMAT_VERSION_MAJOR=$("${probe_as[@]}" "$ffmpeg_path" -version | grep -Po "libavformat\W+\K\d+")
     export LIBAVFORMAT_VERSION_MAJOR
 }
@@ -59,4 +59,4 @@ cd /opt/frigate || echo "[ERROR] Failed to change working directory to /opt/frig
 
 # Replace the bash process with the Frigate process, redirecting stderr to stdout
 exec 2>&1
-exec "${run_as[@]}" python3 -u -m frigate
+exec "${run_as[@]}" python3 -u -m myVision

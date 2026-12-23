@@ -40,7 +40,8 @@ docker run --rm --name frigate-chat-agent \
 The checkpoint volume keeps paused runs across a restart of the container. The
 skills mount must be a dedicated skills directory: never mount the Frigate
 config root, which holds the JWT secret and the database. A directory that holds
-`.jwt_secret` or `frigate.db` is refused for both the skills roots and the
+`.jwt_secret` or a database file (`myVision.db` or the legacy
+database filename) is refused for both the skills roots and the
 checkpoint directory, and the gateway does not start.
 
 `FRIGATE_HARNESS_SKILLS_DIRS` takes several roots, comma separated, and the

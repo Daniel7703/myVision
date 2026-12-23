@@ -1030,7 +1030,7 @@
       "providerNamePlaceholder": "npr. openai",
       "variableNameLabel": "Naziv promenljive",
       "variableNamePlaceholder": "npr. MOJA_PROMENLJIVA",
-      "loggerNamePlaceholder": "npr. frigate.record",
+      "loggerNamePlaceholder": "npr. myVision.record",
       "keyPatternError": "Koristite samo slova, brojeve, crtice i donje crte (bez razmaka)",
       "loggerNameLabel": "Naziv dnevnika"
     },

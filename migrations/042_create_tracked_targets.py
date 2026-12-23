@@ -18,7 +18,7 @@ def migrate(migrator, database, fake=False, **kwargs):
         '"cameras" TEXT NOT NULL, '
         '"face_name" VARCHAR(100), '
         '"plate_pattern" VARCHAR(32), '
-        '"match_mode" VARCHAR(10) NOT NULL DEFAULT \'exact\', '
+        "\"match_mode\" VARCHAR(10) NOT NULL DEFAULT 'exact', "
         '"match_distance" INTEGER, '
         '"cooldown" INTEGER NOT NULL DEFAULT 60, '
         '"notify" INTEGER NOT NULL DEFAULT 1, '

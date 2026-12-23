@@ -2,7 +2,7 @@
 
 ## Context
 
-现有重置模式由 `frigate/util/media.py` 的 `reset_all_media(media_types)` 调度，支持六个类型：`event_snapshots`、`event_thumbnails`、`review_thumbnails`、`previews`、`exports`、`recordings`。重置结果通过 `MediaSyncResults` 序列化，经媒体同步任务广播到设置页。
+现有重置模式由 `myVision/util/media.py` 的 `reset_all_media(media_types)` 调度，支持六个类型：`event_snapshots`、`event_thumbnails`、`review_thumbnails`、`previews`、`exports`、`recordings`。重置结果通过 `MediaSyncResults` 序列化，经媒体同步任务广播到设置页。
 
 当前实现有两个删除缺口：
 
@@ -49,7 +49,7 @@
 
 ### 2. `events` 的删除范围
 
-`reset_events()` 在 `frigate/util/media.py` 中实现，删除以下数据：
+`reset_events()` 在 `myVision/util/media.py` 中实现，删除以下数据：
 
 | 数据 | 处理 |
 | --- | --- |
@@ -144,7 +144,7 @@ face_attempts?: MediaSyncStats;
 
 ### 7. 测试与文档
 
-后端单元测试使用现有 `frigate/test/test_media_sync_reset.py` 的内存 SQLite 和临时目录模式：
+后端单元测试使用现有 `myVision/test/test_media_sync_reset.py` 的内存 SQLite 和临时目录模式：
 
 - 绑定 `Timeline`、`TrackedTargetHit` 模型。
 - 创建事件、快照、清洗快照、车牌裁剪、缩略图、时间线、目标命中、核查、录像、导出和人脸目录。

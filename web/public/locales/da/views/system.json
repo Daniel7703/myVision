@@ -3,7 +3,7 @@
     "cameras": "Kamera Statistik - myVision",
     "storage": "Lagrings Statistik - myVision",
     "logs": {
-      "frigate": "myVision Logs - myVision",
+      "myVision": "myVision Logs - myVision",
       "go2rtc": "Go2RTC Logs - myVision",
       "nginx": "Nginx Logs - myVision"
     },

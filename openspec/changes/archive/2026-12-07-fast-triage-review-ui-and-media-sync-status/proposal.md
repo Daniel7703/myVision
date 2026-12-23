@@ -26,7 +26,7 @@
 
 ## Impact
 
-- 后端：`frigate/genai/types.py`、`frigate/genai/prompts.py`，快速研判提示词与结构化输出测试。
+- 后端：`myVision/genai/types.py`、`myVision/genai/prompts.py`，快速研判提示词与结构化输出测试。
 - 前端：`web/src/components/overlay/chip/FastTriageChip.tsx`、`web/src/components/card/ReviewCard.tsx`、`web/src/views/recording/RecordingView.tsx`、`web/src/utils/fastTriage.ts`、`web/src/views/settings/MediaSyncSettingsView.tsx`，以及 en/zh-CN 文案。
 - 测试与文档：快速研判卡片/弹窗/视频标题 e2e、媒体同步状态 e2e、后端提示词和序列化测试，以及相关配置文档。
 - 不新增 API 端点，不修改配置键或默认值。

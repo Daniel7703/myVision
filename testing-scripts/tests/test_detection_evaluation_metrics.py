@@ -5,12 +5,12 @@ from __future__ import annotations
 import math
 import unittest
 
-from frigate.detection_evaluation.metrics import (
+from myVision.detection_evaluation.metrics import (
     BACKGROUND_LABEL,
     IOU_THRESHOLDS,
     evaluate_predictions,
 )
-from frigate.detection_evaluation.models import (
+from myVision.detection_evaluation.models import (
     Box,
     EvaluationDataset,
     GroundTruthBox,

@@ -47,7 +47,7 @@ React 页面继续通过现有 `document.title` 与 `documentTitle` 语言键设
 
 ### D6. 配置说明从模型源头修改并重新生成
 
-只修改 `frigate/config/**/*.py` 中会进入配置编辑器的 `title` 与 `description`。英文配置翻译由 `generate_config_translations.py` 重新生成，禁止手改生成的英文 JSON；zh-CN 配置翻译同步修改。选择模型作为源头可避免下次生成时回退。备选方案“直接改生成 JSON”会在下次生成时丢失，被拒绝。
+只修改 `myVision/config/**/*.py` 中会进入配置编辑器的 `title` 与 `description`。英文配置翻译由 `generate_config_translations.py` 重新生成，禁止手改生成的英文 JSON；zh-CN 配置翻译同步修改。选择模型作为源头可避免下次生成时回退。备选方案“直接改生成 JSON”会在下次生成时丢失，被拒绝。
 
 ### D7. 增加品牌审计脚本与页签 e2e
 

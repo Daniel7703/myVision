@@ -42,7 +42,7 @@
     "general": "Yleiset tilastot - myVision",
     "enrichments": "Rikastetut tilastot - myVision",
     "logs": {
-      "frigate": "Frigaten lokit - myVision",
+      "myVision": "Frigaten lokit - myVision",
       "go2rtc": "Go2RTC lokit - myVision",
       "nginx": "Nginx lokit - myVision",
       "websocket": "Viestilokit - myVision"

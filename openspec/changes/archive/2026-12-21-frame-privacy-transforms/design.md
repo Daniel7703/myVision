@@ -4,16 +4,16 @@
 
 动机见 `proposal.md` 的 Why 与 What Changes；本文件只描述实现方式与取舍。实现前需要知道以下现状约束：
 
-- 输出面分散在多处：实时预览由 `frigate/output/output.py` 与 `frigate/output/camera.py` 从共享内存取 YUV 帧，经 ffmpeg 转 mpeg1video 后由 WebSocket 广播；单帧输出有 `frigate/api/media.py` 的 `latest.{extension}`、`imagestream`、`grid.jpg` 等接口。实时预览还有 go2rtc 转流路径（`frigate/config/camera/live.py` 与全局 go2rtc 配置），该路径不经过本项目进程内的帧处理。
-- 快照与缩略图由 `frigate/track/tracked_object.py`（`get_clean_webp`、`get_thumbnail`、`write_snapshot_to_disk`、`write_thumbnail_to_disk`）、`frigate/camera/state.py` 的 `save_manual_event_image` 与 `frigate/util/image.py` 的 `get_snapshot_bytes` 产生；`frigate/api/media.py` 的事件快照、clean 快照、缩略图与车牌裁剪图接口会重新渲染或直接读文件。
-- 导出与分享由 `frigate/record/export.py` 用 ffmpeg 从录像重编码，`frigate/api/export.py` 负责作业与接口，导出缩略图取自预览帧。
-- 通知附件在 `frigate/comms/dispatcher.py` 组装（`send_alert` 用 review 缩略图路径，`send_trigger` 用事件缩略图接口），再由 `frigate/comms/webpush.py` 发送。
-- 视觉模型输入在 `frigate/data_processing/post/review_descriptions.py`、`frigate/data_processing/post/object_descriptions.py`、`frigate/jobs/vlm_watch.py`、`frigate/api/chat.py` 各自读图并编码后交给 `frigate/genai` 客户端，没有统一的取图入口。
-- 检测输入与录像由 ffmpeg 的 detect 与 record 角色直接产出（`frigate/config/camera/camera.py` 的 `_build_ffmpeg_cmds`），录像段直接落盘，不经过任何 Python 像素处理。
-- 现有遮罩只有 `frigate/config/camera/mask.py` 的运动遮罩与对象遮罩多边形，在 `frigate/config/config.py` 中栅格化为 `rasterized_mask`，只影响运动与检测；唯一的输出侧效果是 `frigate/camera/state.py` 按调试参数把遮罩区域涂黑。
-- 模糊目前只作为运动检测降噪（`frigate/motion/improved_motion.py`）与人脸质量评分输入（`frigate/data_processing/common/face/recognizer.py` 的 `get_blur_confidence_reduction`）存在，不是面向用户的隐私功能。
-- 配置合并在 `frigate/config/config.py` 的 `post_validation` 中按白名单把全局段下推到摄像头并 `deep_merge`；动态更新走 `frigate/config/camera/updater.py` 的 `CameraConfigUpdateEnum` 与订阅者。
-- 跨进程状态聚合走 stats（`frigate/stats/emitter.py` 与 `/stats` 接口），可读提示走 notices（`frigate/notices/types.py` 的 `NoticeKind` 与 `frigate/notices/registry.py`）；接口鉴权默认要求 admin（`frigate/api/auth.py`）。
+- 输出面分散在多处：实时预览由 `myVision/output/output.py` 与 `myVision/output/camera.py` 从共享内存取 YUV 帧，经 ffmpeg 转 mpeg1video 后由 WebSocket 广播；单帧输出有 `myVision/api/media.py` 的 `latest.{extension}`、`imagestream`、`grid.jpg` 等接口。实时预览还有 go2rtc 转流路径（`myVision/config/camera/live.py` 与全局 go2rtc 配置），该路径不经过本项目进程内的帧处理。
+- 快照与缩略图由 `myVision/track/tracked_object.py`（`get_clean_webp`、`get_thumbnail`、`write_snapshot_to_disk`、`write_thumbnail_to_disk`）、`myVision/camera/state.py` 的 `save_manual_event_image` 与 `myVision/util/image.py` 的 `get_snapshot_bytes` 产生；`myVision/api/media.py` 的事件快照、clean 快照、缩略图与车牌裁剪图接口会重新渲染或直接读文件。
+- 导出与分享由 `myVision/record/export.py` 用 ffmpeg 从录像重编码，`myVision/api/export.py` 负责作业与接口，导出缩略图取自预览帧。
+- 通知附件在 `myVision/comms/dispatcher.py` 组装（`send_alert` 用 review 缩略图路径，`send_trigger` 用事件缩略图接口），再由 `myVision/comms/webpush.py` 发送。
+- 视觉模型输入在 `myVision/data_processing/post/review_descriptions.py`、`myVision/data_processing/post/object_descriptions.py`、`myVision/jobs/vlm_watch.py`、`myVision/api/chat.py` 各自读图并编码后交给 `myVision/genai` 客户端，没有统一的取图入口。
+- 检测输入与录像由 ffmpeg 的 detect 与 record 角色直接产出（`myVision/config/camera/camera.py` 的 `_build_ffmpeg_cmds`），录像段直接落盘，不经过任何 Python 像素处理。
+- 现有遮罩只有 `myVision/config/camera/mask.py` 的运动遮罩与对象遮罩多边形，在 `myVision/config/config.py` 中栅格化为 `rasterized_mask`，只影响运动与检测；唯一的输出侧效果是 `myVision/camera/state.py` 按调试参数把遮罩区域涂黑。
+- 模糊目前只作为运动检测降噪（`myVision/motion/improved_motion.py`）与人脸质量评分输入（`myVision/data_processing/common/face/recognizer.py` 的 `get_blur_confidence_reduction`）存在，不是面向用户的隐私功能。
+- 配置合并在 `myVision/config/config.py` 的 `post_validation` 中按白名单把全局段下推到摄像头并 `deep_merge`；动态更新走 `myVision/config/camera/updater.py` 的 `CameraConfigUpdateEnum` 与订阅者。
+- 跨进程状态聚合走 stats（`myVision/stats/emitter.py` 与 `/stats` 接口），可读提示走 notices（`myVision/notices/types.py` 的 `NoticeKind` 与 `myVision/notices/registry.py`）；接口鉴权默认要求 admin（`myVision/api/auth.py`）。
 
 ## Goals / Non-Goals
 
@@ -79,7 +79,7 @@
 
 ### 8. 配置模型与优先级
 
-决策：新增摄像头级变换配置段，并在全局提供同名默认段，沿用 `frigate/config/config.py` 现有的全局下推与 `deep_merge` 机制。摄像头显式设置优先，显式停用可覆盖全局启用。配置模型严格校验：越界、未知字段、不支持的参数组合、未知种类一律拒绝，错误信息包含摄像头、字段与允许范围；同一摄像头的变换配置整体拒绝，不部分生效。生效值与来源在状态中给出。
+决策：新增摄像头级变换配置段，并在全局提供同名默认段，沿用 `myVision/config/config.py` 现有的全局下推与 `deep_merge` 机制。摄像头显式设置优先，显式停用可覆盖全局启用。配置模型严格校验：越界、未知字段、不支持的参数组合、未知种类一律拒绝，错误信息包含摄像头、字段与允许范围；同一摄像头的变换配置整体拒绝，不部分生效。生效值与来源在状态中给出。
 
 备选方案：只支持全局配置（拒绝，无法按摄像头差异化）；越界值静默钳制（拒绝，规格要求可读拒绝）；把生效值写入运行态文件（拒绝，与配置写完整性冲突）。
 
@@ -91,7 +91,7 @@
 
 ### 10. 与遮罩的边界
 
-决策：变换配置使用独立命名空间，不读取也不复用运动遮罩与对象遮罩多边形；遮罩对运动与检测的影响，以及 `frigate/camera/state.py` 按调试参数涂黑遮罩区域的现有输出行为都保持不变。两者同时启用时各自生效，变换只作用于输出像素。
+决策：变换配置使用独立命名空间，不读取也不复用运动遮罩与对象遮罩多边形；遮罩对运动与检测的影响，以及 `myVision/camera/state.py` 按调试参数涂黑遮罩区域的现有输出行为都保持不变。两者同时启用时各自生效，变换只作用于输出像素。
 
 备选方案：把遮罩多边形当作隐私区域（拒绝，语义混淆且规格禁止）；变换时跳过遮罩区域（拒绝，会产生遮罩内不匿名的错误预期）。
 

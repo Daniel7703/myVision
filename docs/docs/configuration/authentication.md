@@ -283,7 +283,7 @@ If a user isn't getting the role you expect, enable debug logging to see exactly
 logger:
   default: info
   logs:
-    frigate.api.auth: debug
+    myVision.api.auth: debug
 ```
 
 :::

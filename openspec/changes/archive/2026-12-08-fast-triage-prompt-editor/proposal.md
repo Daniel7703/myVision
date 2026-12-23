@@ -28,7 +28,7 @@
 ## Impact
 
 - 前端：`web/src/components/config-form/theme/widgets/FastTriagePromptWidget.tsx`、`web/public/locales/en/views/settings.json`、`web/public/locales/zh-CN/views/settings.json`、`web/e2e/specs/settings/fast-triage-config.spec.ts`。
-- 后端：`frigate/genai/prompts.py` 增加快速研判提示词翻译指令；`frigate/api/defs/request/app_body.py` 和 `frigate/api/app.py` 扩展现有 `POST /api/genai/polish` 的 `prompt_type`，复用 chat 角色、超时、围栏清理和错误处理。
+- 后端：`myVision/genai/prompts.py` 增加快速研判提示词翻译指令；`myVision/api/defs/request/app_body.py` 和 `myVision/api/app.py` 扩展现有 `POST /api/genai/polish` 的 `prompt_type`，复用 chat 角色、超时、围栏清理和错误处理。
 - API：`POST /api/genai/polish` 的请求体新增 `fast_triage` 类型，需要重新生成 `docs/static/frigate-api.yaml`。
 - 测试：后端提示词构建和 `test_genai_polish.py`，前端 `fast-triage-config.spec.ts` 的合并编辑、恢复、翻译、变量保留、失败场景以及图标按钮的可访问名称和可见文字断言。
 - 文档：`docs/docs/configuration/genai/review_summaries.md`。

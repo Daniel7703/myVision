@@ -2,7 +2,7 @@
 
 ## Context
 
-当前 `FlowCounter` 位于 `frigate/track/flow_counter.py`，由 `frigate/track/object_processing.py` 在 `CameraState.update()` 之后调用，输入为当前 `camera_state.tracked_objects.values()` 和 `frame_time`。现有实现只计算锚点到无限直线的有符号垂直距离，用 `last_side` 单字段记录侧别，并在 `_prune(active_ids)` 中删除当前对象列表未出现的 ID。
+当前 `FlowCounter` 位于 `myVision/track/flow_counter.py`，由 `myVision/track/object_processing.py` 在 `CameraState.update()` 之后调用，输入为当前 `camera_state.tracked_objects.values()` 和 `frame_time`。现有实现只计算锚点到无限直线的有符号垂直距离，用 `last_side` 单字段记录侧别，并在 `_prune(active_ids)` 中删除当前对象列表未出现的 ID。
 
 现有对象生命周期有两个需要适配的事实：
 

@@ -27,5 +27,5 @@
 - `.devrun/gateway.mjs`：双端口监听、`x-server-port` 取值来源、免鉴权白名单、`Location` 与 `Set-Cookie` 透传
 - `web/vite.config.ts`（或 `web/.env` 的 `PROXY_HOST`）：dev 代理目标端口
 - `config/config.yml`：确认未显式覆盖 `networking.listen`，沿用默认 `5000`/`8971`
-- 不修改 `frigate/` 与 `web/src/` 的产品代码，本 change 只影响本地体验环境的接入层
-- 验证依赖已有 admin 账号（`config/frigate.db` 中已创建），并需要覆盖：未登录跳转、错误密码、viewer 角色、per-camera 权限
+- 不修改 `myVision/` 与 `web/src/` 的产品代码，本 change 只影响本地体验环境的接入层
+- 验证依赖已有 admin 账号（`config/myVision.db` 中已创建），并需要覆盖：未登录跳转、错误密码、viewer 角色、per-camera 权限

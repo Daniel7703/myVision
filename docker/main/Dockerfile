@@ -295,7 +295,7 @@ RUN --mount=type=bind,from=wheels,source=/wheels,target=/deps/wheels \
     pip3 install -U /deps/wheels/*.whl
 
 # The Hailo, MemryX, and Axera runtimes are installed at first start by
-# frigate/util/runtime_deps.py, only when that detector is configured.
+# myVision/util/runtime_deps.py, only when that detector is configured.
 # Axera's native libraries are bind mounted from the host.
 ENV PATH="${PATH}:/usr/bin/axcl"
 ENV LD_LIBRARY_PATH="${LD_LIBRARY_PATH}:/usr/lib/axcl"
@@ -334,9 +334,9 @@ ENV FRIGATE_RUN_AS_ROOT=true
 # But start a fake service for simulating the logs
 COPY docker/main/fake_frigate_run /etc/s6-overlay/s6-rc.d/frigate/run
 
-# Create symbolic link to the frigate source code, as go2rtc's create_config.sh uses it
+# Create symbolic link to the myVision source code, as go2rtc's create_config.sh uses it
 RUN mkdir -p /opt/frigate \
-    && ln -svf /workspace/frigate/frigate /opt/frigate/frigate
+    && ln -svf /workspace/frigate/myVision /opt/frigate/myVision
 
 # Install Node 20
 RUN curl -SLO https://deb.nodesource.com/nsolid_setup_deb.sh && \
@@ -377,7 +377,7 @@ RUN npm run build \
 FROM scratch AS rootfs
 
 WORKDIR /opt/frigate/
-COPY frigate frigate/
+COPY myVision myVision/
 COPY migrations migrations/
 COPY --from=web-build /work/dist/ web/
 
@@ -390,4 +390,4 @@ ENV FRIGATE_IMAGE_VARIANT=standard
 
 # Pre-compile bytecode so a read-only rootfs doesn't force re-parsing the
 # source tree on every boot (pip-installed packages are already compiled)
-RUN python3 -m compileall -q -j0 /opt/frigate/frigate
+RUN python3 -m compileall -q -j0 /opt/frigate/myVision

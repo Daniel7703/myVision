@@ -2,7 +2,7 @@
 
 ## 1. 后端字段文案
 
-- [x] 1.1 修改 `frigate/config/camera/review.py` 中 `activity_context` 的 `description`，不再枚举具体模板名，改为说明可选择内置模板或 `activity_context_templates` 中的名字；验证：`.venv/bin/python -c "from frigate.config.camera.review import GenAIReviewConfig as G; print(G.model_fields['activity_context'].description)"` 输出中不含 `residential_exterior` 等模板名列表
+- [x] 1.1 修改 `myVision/config/camera/review.py` 中 `activity_context` 的 `description`，不再枚举具体模板名，改为说明可选择内置模板或 `activity_context_templates` 中的名字；验证：`.venv/bin/python -c "from myVision.config.camera.review import GenAIReviewConfig as G; print(G.model_fields['activity_context'].description)"` 输出中不含 `residential_exterior` 等模板名列表
 - [x] 1.2 运行 `.venv/bin/python generate_config_translations.py`，重新生成 `web/public/locales/en/config/{cameras,global}.json`；验证：`git diff --stat web/public/locales/en/config/` 只有 `cameras.json` 与 `global.json` 两个文件，且 `activity_context.description` 为新文案，其他字段无差异
 
 ## 2. 翻译补齐

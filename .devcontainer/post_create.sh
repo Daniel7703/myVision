@@ -17,7 +17,7 @@ sudo mkdir -p /media/frigate
 sudo chown -R "$(id -u):$(id -g)" /media/frigate
 
 # When started as a service, LIBAVFORMAT_VERSION_MAJOR is defined in the
-# s6 service file. For dev, where frigate is started from an interactive
+# s6 service file. For dev, where myVision is started from an interactive
 # shell, we define it in .bashrc instead.
 echo 'export LIBAVFORMAT_VERSION_MAJOR=$("$(python3 /usr/local/ffmpeg/get_ffmpeg_path.py)" -version | grep -Po "libavformat\W+\K\d+")' >> "$HOME/.bashrc"
 

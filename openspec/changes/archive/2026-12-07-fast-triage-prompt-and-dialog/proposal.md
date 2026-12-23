@@ -29,7 +29,7 @@
 
 ## Impact
 
-- 后端：`frigate/config/camera/review.py`、`frigate/genai/types.py`、`frigate/genai/prompts.py`、`frigate/genai/__init__.py`、`frigate/data_processing/post/review_descriptions.py`、`frigate/comms/webpush.py`、`frigate/api/app.py`。
+- 后端：`myVision/config/camera/review.py`、`myVision/genai/types.py`、`myVision/genai/prompts.py`、`myVision/genai/__init__.py`、`myVision/data_processing/post/review_descriptions.py`、`myVision/comms/webpush.py`、`myVision/api/app.py`。
 - API：新增只读 `GET /api/genai/fast_triage_prompt`，需要同步重新生成 `docs/static/frigate-api.yaml`。
 - 前端：`web/src/types/review.ts`、`web/src/components/overlay/chip/FastTriageChip.tsx`、`web/src/views/recording/RecordingView.tsx`、快速研判配置 widget、i18n 文案、配置表单字段顺序。
 - 测试：后端提示词、schema、配置、处理器、通知和 API 测试，前端配置、弹窗和视频标题 e2e。

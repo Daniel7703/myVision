@@ -26,7 +26,7 @@
 
 ## Impact
 
-- 后端：`frigate/camera/state.py` 的调试帧绘制；`frigate/util/image.py` 的 `draw_box_with_label` 新增可选文字线条类型参数。
+- 后端：`myVision/camera/state.py` 的调试帧绘制；`myVision/util/image.py` 的 `draw_box_with_label` 新增可选文字线条类型参数。
 - 前端：`web/src/components/overlay/DebugDrawingLayer.tsx` 的选择框描边宽度。
 - 测试：补充调试叠加细描边与抗锯齿标签的回归测试，并确认检测预览、事件截图和快照的默认绘制不变。
 - 文档：在调试界面的相关说明中描述新的绘制样式。

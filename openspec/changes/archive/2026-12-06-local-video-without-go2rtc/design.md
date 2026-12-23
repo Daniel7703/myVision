@@ -2,7 +2,7 @@
 
 ## Context
 
-本地视频摄像头当前由 `frigate/api/local_video.py` 创建：除了写入 `cameras.<name>`，还会生成同名 `go2rtc.streams`，为不安全文件名创建符号链接别名，并在配置写入后调用运行中的 go2rtc 接口即时添加流。这个实现把本地视频的创建与 go2rtc 生命周期绑定在一起。参见 `proposal.md` 的 Why。
+本地视频摄像头当前由 `myVision/api/local_video.py` 创建：除了写入 `cameras.<name>`，还会生成同名 `go2rtc.streams`，为不安全文件名创建符号链接别名，并在配置写入后调用运行中的 go2rtc 接口即时添加流。这个实现把本地视频的创建与 go2rtc 生命周期绑定在一起。参见 `proposal.md` 的 Why。
 
 当前运行环境还有两个约束：
 

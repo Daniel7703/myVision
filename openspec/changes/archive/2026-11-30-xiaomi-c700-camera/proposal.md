@@ -24,7 +24,7 @@
 
 ## Impact
 
-- Backend: `frigate/api/app.py` 的 go2rtc 凭据脱敏逻辑；相关 HTTP 配置测试。
+- Backend: `myVision/api/app.py` 的 go2rtc 凭据脱敏逻辑；相关 HTTP 配置测试。
 - Dev harness: `.devrun/up.sh`、`.devrun/inner.sh`、`.devrun/README.md`、`.devrun/.gitignore`；新增本地文件 `go2rtc.local.yaml`（不提交）。
 - Docs: 新增 `docs/docs/configuration/xiaomi_camera.md` 和侧边栏条目。
 - Config: `config/config.yml` 增加注释示例（占位符，不含真实 DID/token）。

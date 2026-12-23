@@ -22,7 +22,7 @@
 
 **Non-Goals:**
 
-- 不修改 `frigate/` 下的产品代码，不做数据迁移脚本，不做自动巡检任务。
+- 不修改 `myVision/` 下的产品代码，不做数据迁移脚本，不做自动巡检任务。
 - 不调整 `recognition_threshold` 的实际取值（实测本人得分 0.94，余量充足）。
 - 不改变相机级 `min_area`、`model_size`、`device` 等已生效设置。
 

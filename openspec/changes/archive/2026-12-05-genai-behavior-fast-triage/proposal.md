@@ -30,9 +30,9 @@
 
 ## Impact
 
-- 后端配置：`frigate/config/camera/review.py` 新增快速研判配置。
-- 后端处理：`frigate/data_processing/post/review_descriptions.py` 增加早期触发和独立结果写入；`frigate/genai/prompts.py` 增加精简行为研判 prompt 与 JSON schema。
-- Review 生命周期与元数据：`frigate/review/maintainer.py`、Review API 响应和通知路径需要携带快速研判结果及状态。
+- 后端配置：`myVision/config/camera/review.py` 新增快速研判配置。
+- 后端处理：`myVision/data_processing/post/review_descriptions.py` 增加早期触发和独立结果写入；`myVision/genai/prompts.py` 增加精简行为研判 prompt 与 JSON schema。
+- Review 生命周期与元数据：`myVision/review/maintainer.py`、Review API 响应和通知路径需要携带快速研判结果及状态。
 - Preview 帧读取：复用 `CACHE_DIR/preview_frames` 和现有 preview 帧读取逻辑，不新增常驻服务。
 - 前端：Review 时间线/详情、通知展示和 GenAI 配置界面需要新增字段、状态和 i18n 文案。
 - 文档与测试：更新 GenAI Review 文档和配置文档，补充触发、超时、去重、失败隔离、不改变 severity 和端到端展示的测试。

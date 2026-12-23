@@ -49,9 +49,9 @@
 
 ### 3. 完整摘要完成时间由服务端生成
 
-在 `frigate/data_processing/post/types.py` 的 `ReviewMetadata` 增加可选字段 `generated_at: float | None`。在 `frigate/genai/__init__.py::generate_review_description` 成功解析、软校验和规范化之后，设置 `metadata.generated_at = time.time()`，与现有 `metadata.time = review_data["start"]` 放在同一后处理阶段。
+在 `myVision/data_processing/post/types.py` 的 `ReviewMetadata` 增加可选字段 `generated_at: float | None`。在 `myVision/genai/__init__.py::generate_review_description` 成功解析、软校验和规范化之后，设置 `metadata.generated_at = time.time()`，与现有 `metadata.time = review_data["start"]` 放在同一后处理阶段。
 
-`frigate/genai/prompts.py::build_review_description_response_format` 从 `model_json_schema()` 生成的 `properties` 和 `required` 中同时移除 `generated_at`，与 `time` 一样只允许服务端写入。
+`myVision/genai/prompts.py::build_review_description_response_format` 从 `model_json_schema()` 生成的 `properties` 和 `required` 中同时移除 `generated_at`，与 `time` 一样只允许服务端写入。
 
 备选方案是复用 `time` 或让前端使用当前时间。前者语义错误（活动开始时间不是分析完成时间），后者会受浏览器时钟和时区影响，也无法代表服务端实际完成时刻。
 

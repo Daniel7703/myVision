@@ -14,7 +14,7 @@ models
 *.db
 *.db-*
 *.csv
-frigate/version.py
+myVision/version.py
 web/build
 web/node_modules
 web/coverage

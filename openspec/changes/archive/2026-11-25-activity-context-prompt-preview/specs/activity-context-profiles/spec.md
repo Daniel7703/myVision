@@ -8,7 +8,7 @@
 
 - **WHEN** 用户在配置界面选择任一内置活动上下文模板
 - **THEN** 选择器下方显示该模板的名称、提示词正文与默认关注事项
-- **AND** 显示内容与 `frigate/activity_contexts.py` 中该模板的常量一致
+- **AND** 显示内容与 `myVision/activity_contexts.py` 中该模板的常量一致
 
 #### Scenario: 选中自定义模板后显示自定义提示词
 

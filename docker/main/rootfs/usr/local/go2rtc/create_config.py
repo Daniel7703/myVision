@@ -8,16 +8,16 @@ from typing import Any
 from ruamel.yaml import YAML
 
 sys.path.insert(0, "/opt/frigate")
-from frigate.const import BIRDSEYE_PIPE
-from frigate.ffmpeg_presets import parse_preset_hardware_acceleration_encode
-from frigate.util.config import (
+from myVision.const import BIRDSEYE_PIPE
+from myVision.ffmpeg_presets import parse_preset_hardware_acceleration_encode
+from myVision.util.config import (
     find_config_file,
     is_valid_ffmpeg_path,
     resolve_ffmpeg_path,
 )
-from frigate.util.env import apply_config_env_vars, substitute_frigate_vars
-from frigate.util.live_streams import raw_transcode_streams
-from frigate.util.services import (
+from myVision.util.env import apply_config_env_vars, substitute_frigate_vars
+from myVision.util.live_streams import raw_transcode_streams
+from myVision.util.services import (
     apply_go2rtc_ffmpeg_config,
     is_go2rtc_arbitrary_exec_allowed,
     is_restricted_go2rtc_source,

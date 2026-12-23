@@ -30,7 +30,7 @@
 
 ### 1. 请求级模型参数直接传给 GenAI client
 
-在 `ChatCompletionRequest` 增加 `model: str | None`。`frigate/api/chat.py` 的流式调用和非流式调用都把 `body.model` 传给 `chat_with_tools_stream` 和 `chat_with_tools`。
+在 `ChatCompletionRequest` 增加 `model: str | None`。`myVision/api/chat.py` 的流式调用和非流式调用都把 `body.model` 传给 `chat_with_tools_stream` 和 `chat_with_tools`。
 
 `GenAIClient` 及所有 provider 的聊天方法增加可选 `model` 参数，默认 `None`。provider 在构造请求时使用 `model or self.genai_config.model`，base URL、API key、provider options 和 runtime options 仍来自 chat provider 配置。
 

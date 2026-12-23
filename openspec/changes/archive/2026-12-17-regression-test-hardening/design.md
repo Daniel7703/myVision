@@ -2,7 +2,7 @@
 
 ## Context
 
-当前已有 `frigate/test`、`frigate/test/http_api`、`docker/chat-agent/tests`、`web/e2e/specs` 和前端 lint/tsc 流程，但近期修复的验证多为针对性手工命令或局部补测。部分测试依赖宿主机 `/labelmap.txt` 等环境，导致全量组失败；某些修复只由临时 Playwright 脚本验证，没有进入仓库回归。
+当前已有 `myVision/test`、`myVision/test/http_api`、`docker/chat-agent/tests`、`web/e2e/specs` 和前端 lint/tsc 流程，但近期修复的验证多为针对性手工命令或局部补测。部分测试依赖宿主机 `/labelmap.txt` 等环境，导致全量组失败；某些修复只由临时 Playwright 脚本验证，没有进入仓库回归。
 
 ## Goals / Non-Goals
 

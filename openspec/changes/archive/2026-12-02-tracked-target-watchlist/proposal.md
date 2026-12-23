@@ -26,7 +26,7 @@
 
 - 数据库：新增 `tracked_target` 与 `tracked_target_hit` 两张表及迁移。
 - API：新增追踪目标 CRUD、命中记录查询、车牌裁剪图 OCR 接口；核查片段查询结果需要带出命中信息。
-- 后端：`frigate/track/object_processing.py` 的 `sub_label` 处理增加人脸匹配；车牌在 LPR 处理链中匹配原始 OCR 文本；`frigate/review/maintainer.py` 支持将核查片段升级为告警；`frigate/comms/webpush.py` 增加即时通知；`frigate/comms/ws.py` 登记新的相机级主题。
+- 后端：`myVision/track/object_processing.py` 的 `sub_label` 处理增加人脸匹配；车牌在 LPR 处理链中匹配原始 OCR 文本；`myVision/review/maintainer.py` 支持将核查片段升级为告警；`myVision/comms/webpush.py` 增加即时通知；`myVision/comms/ws.py` 登记新的相机级主题。
 - 前端：`VideoControls` 增加「选择目标」、`RecordingView` 增加框选覆盖层与识别确认弹窗、新增追踪目标管理页面与导航入口、补充 i18n 文案。
 - 依赖：即时通知依赖全局通知配置与用户已注册的 Web Push 订阅；人脸识别与车牌识别需在对应摄像头启用。
 - 兼容性：现有 `known_plates`、人脸库和核查流程保持可用，本次变更不破坏既有配置。

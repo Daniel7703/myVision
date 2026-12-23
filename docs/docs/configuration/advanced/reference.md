@@ -59,7 +59,7 @@ mqtt:
 # Optional: Database configuration
 database:
   # The path to store the SQLite DB (default: shown below)
-  path: /config/frigate.db
+  path: /config/myVision.db
 
 # Optional: TLS configuration
 tls:
@@ -236,7 +236,7 @@ logger:
   default: info
   # Optional: Component specific logger overrides
   logs:
-    frigate.event: debug
+    myVision.event: debug
 
 # Optional: set environment variables
 environment_vars:

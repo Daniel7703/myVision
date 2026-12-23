@@ -1,8 +1,8 @@
 ## 1. 后端润色能力扩展
 
-- [x] 1.1 `frigate/api/defs/request/app_body.py`：`GenAIPolishBody` 增加可选 `prompt_type`（`activity_context` / `object_caption`，缺省保持现有行为）
-- [x] 1.2 `frigate/genai/prompts.py`：新增 `build_object_prompt_polish_prompt(language)`，要求模型保留原提示词意图、只做结构化 Markdown 与措辞优化、不新增事实
-- [x] 1.3 `frigate/api/app.py`：`POST /genai/polish` 按 `prompt_type` 选择提示词构建器，未传时继续使用活动上下文润色提示词
+- [x] 1.1 `myVision/api/defs/request/app_body.py`：`GenAIPolishBody` 增加可选 `prompt_type`（`activity_context` / `object_caption`，缺省保持现有行为）
+- [x] 1.2 `myVision/genai/prompts.py`：新增 `build_object_prompt_polish_prompt(language)`，要求模型保留原提示词意图、只做结构化 Markdown 与措辞优化、不新增事实
+- [x] 1.3 `myVision/api/app.py`：`POST /genai/polish` 按 `prompt_type` 选择提示词构建器，未传时继续使用活动上下文润色提示词
 - [x] 1.4 测试：为对象字幕提示润色提示词与端点 `prompt_type` 分支补充用例，验证缺省兼容
 - [x] 1.5 运行 `python3 generate_api_auth_spec.py`，确认 `docs/static/frigate-api.yaml` 与端点请求体保持同步
 

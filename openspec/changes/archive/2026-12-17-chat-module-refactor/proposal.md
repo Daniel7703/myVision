@@ -2,7 +2,7 @@
 
 ## Why
 
-`frigate/api/chat.py` 已增长到数千行，同时承担路由、鉴权、附件接口、会话管理、模型调用、工具实现、流式响应与持久化；前端 `web/src/pages/Chat.tsx` 也集中了上传队列、会话状态、流式渲染、事件附件和多个视图逻辑。模块边界不清导致修复（例如附件绑定、实时语音同步、错误处理）需要跨大文件修改，审查和测试成本高，容易出现回归。
+`myVision/api/chat.py` 已增长到数千行，同时承担路由、鉴权、附件接口、会话管理、模型调用、工具实现、流式响应与持久化；前端 `web/src/pages/Chat.tsx` 也集中了上传队列、会话状态、流式渲染、事件附件和多个视图逻辑。模块边界不清导致修复（例如附件绑定、实时语音同步、错误处理）需要跨大文件修改，审查和测试成本高，容易出现回归。
 
 ## What Changes
 
@@ -19,6 +19,6 @@
 
 ## Impact
 
-- 后端：`frigate/api/chat.py` 拆分为 `frigate/chat/` 或 `frigate/api/chat/` 子模块，工具实现/附件/流式处理分离。
+- 后端：`myVision/api/chat.py` 拆分为 `myVision/chat/` 或 `myVision/api/chat/` 子模块，工具实现/附件/流式处理分离。
 - 前端：`web/src/pages/Chat.tsx` 拆分为 hooks 与组件，`web/src/components/chat/`、`web/src/api/chat.ts` 相关类型整理。
 - 测试：现有后端聊天/附件/工具测试与前端 E2E 需全部保持通过，新增模块级单测。

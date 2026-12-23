@@ -16,7 +16,7 @@ import json
 import sys
 from pathlib import Path
 
-from frigate.analytics.schema import SCHEMA_VERSION, AnalyticsReport
+from myVision.analytics.schema import SCHEMA_VERSION, AnalyticsReport
 
 OUTPUT = Path(__file__).parent / "docs" / "static" / "frigate-analytics-schema.json"
 

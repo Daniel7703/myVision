@@ -26,8 +26,8 @@
 
 ## Impact
 
-- 后端：`frigate/genai/types.py`、`frigate/genai/prompts.py`、`frigate/comms/webpush.py`。
+- 后端：`myVision/genai/types.py`、`myVision/genai/prompts.py`、`myVision/comms/webpush.py`。
 - 前端：`web/src/types/review.ts`、`web/src/components/overlay/chip/FastTriageChip.tsx`、`web/public/locales/en/views/review.json`。
 - 文档：`docs/docs/configuration/review.md`、`docs/docs/configuration/genai/review_summaries.md`。
-- 测试：`frigate/test/test_fast_triage_models.py`、`test_fast_triage_client.py`、`test_fast_triage_processor.py`、`test_fast_triage_storage.py`、`test_fast_triage_webpush.py`、`test_genai_prompts.py`，以及 `web/e2e/specs/fast-triage.spec.ts`。
+- 测试：`myVision/test/test_fast_triage_models.py`、`test_fast_triage_client.py`、`test_fast_triage_processor.py`、`test_fast_triage_storage.py`、`test_fast_triage_webpush.py`、`test_genai_prompts.py`，以及 `web/e2e/specs/fast-triage.spec.ts`。
 - 兼容性：新结果始终包含四类行为；已存储在数据库中的三类历史结果仍需能在前端正常展示，不得导致页面报错。

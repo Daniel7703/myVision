@@ -83,7 +83,7 @@
         "python.testing.unittestArgs": [
           "-v",
           "-s",
-          "./frigate/test"
+          "./myVision/test"
         ],
         "files.trimTrailingWhitespace": true,
         "eslint.workingDirectories": [

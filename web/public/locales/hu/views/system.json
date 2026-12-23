@@ -4,7 +4,7 @@
     "storage": "Tárhely statisztikák - myVision",
     "general": "Általános Statisztikák - myVision",
     "logs": {
-      "frigate": "myVision naplók - myVision",
+      "myVision": "myVision naplók - myVision",
       "go2rtc": "Go2RTC naplók - myVision",
       "nginx": "Nginx naplók - myVision",
       "websocket": "Üzenet naplók - myVision"

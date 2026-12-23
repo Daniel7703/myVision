@@ -54,7 +54,7 @@ Frigate 的完整 GenAI 描述链路仍是无界的：对象描述和 review 描
 
 ## Impact
 
-- 后端：`frigate/data_processing/post/object_descriptions.py`、`frigate/data_processing/post/review_descriptions.py`、`frigate/data_processing/post/task_executor.py`、`frigate/data_processing/post/api.py`、`frigate/genai/__init__.py`、`frigate/genai/plugins/openai.py`、`frigate/genai/manager.py`、`frigate/config/config.py`、`frigate/embeddings/maintainer.py`。
+- 后端：`myVision/data_processing/post/object_descriptions.py`、`myVision/data_processing/post/review_descriptions.py`、`myVision/data_processing/post/task_executor.py`、`myVision/data_processing/post/api.py`、`myVision/genai/__init__.py`、`myVision/genai/plugins/openai.py`、`myVision/genai/manager.py`、`myVision/config/config.py`、`myVision/embeddings/maintainer.py`。
 - 配置：`face_recognition`/`lpr` 的全局 `enabled` 不再自动启用摄像头。依赖自动继承的部署需要在对应摄像头下显式添加 `enabled: true`。这是一项有意的行为变更，需要在发布说明和文档中标注。
 - 文档：`docs/docs/configuration/config_overrides.md`、脸识别/车牌识别相关文档、GenAI 配置说明和生成的配置翻译。
 - 测试：新增/更新对象与 review 描述的队列、合并、丢弃、缩略图大小、超时、熔断、关闭测试；新增 fast triage daemon 执行器测试；更新全局脸/LPR 启用传播测试和配置校验测试。

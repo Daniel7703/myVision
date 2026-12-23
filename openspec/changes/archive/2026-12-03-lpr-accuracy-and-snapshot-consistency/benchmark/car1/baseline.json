@@ -1,7 +1,7 @@
 {
   "generated_at": "2026-12-03T18:26:34+08:00",
   "dataset": {
-    "database": "config/frigate.db",
+    "database": "config/myVision.db",
     "camera": "car1",
     "selection": "按 start_time 升序的前 201 个含 recognized_license_plate 的事件",
     "event_count": 201,

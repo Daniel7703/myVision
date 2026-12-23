@@ -2,8 +2,8 @@
 
 ## 1. 后端快速研判输出新增分值与风险等级
 
-- [x] 1.1 在 `frigate/genai/types.py` 的 `FastTriageOutput` 中新增必填 `score: float`（0 到 1）和 `risk_level: int`（0 到 2），并添加模型级校验：行为列表为空时必须为 0/0，行为列表非空时风险等级必须为 1 或 2；运行 `python3 -u -m unittest frigate.test.test_fast_triage_models` 验证边界值和矛盾组合被拒绝
-- [x] 1.2 更新 `frigate/genai/prompts.py` 的内置快速研判提示词和规则，明确分值是总体判断而非单个行为置信度，风险等级使用 0 正常、1 需要复核、2 安全关注，且与行为列表保持一致；运行 `python3 -u -m unittest frigate.test.test_genai_prompts` 验证提示词和结构化输出 schema 包含新字段
+- [x] 1.1 在 `myVision/genai/types.py` 的 `FastTriageOutput` 中新增必填 `score: float`（0 到 1）和 `risk_level: int`（0 到 2），并添加模型级校验：行为列表为空时必须为 0/0，行为列表非空时风险等级必须为 1 或 2；运行 `python3 -u -m unittest myVision.test.test_fast_triage_models` 验证边界值和矛盾组合被拒绝
+- [x] 1.2 更新 `myVision/genai/prompts.py` 的内置快速研判提示词和规则，明确分值是总体判断而非单个行为置信度，风险等级使用 0 正常、1 需要复核、2 安全关注，且与行为列表保持一致；运行 `python3 -u -m unittest myVision.test.test_genai_prompts` 验证提示词和结构化输出 schema 包含新字段
 - [x] 1.3 更新 `docs/docs/configuration/genai/review_summaries.md` 中快速研判结果字段说明，补充 `score` 和 `risk_level` 的含义、取值范围及与行为列表的关系，并确认文档中的示例与实际 schema 一致
 
 ## 2. 前端类型与结果归一化
@@ -35,7 +35,7 @@
 
 ## 7. 集成验证
 
-- [x] 7.1 运行 `ruff format --check frigate/`、`ruff check frigate/` 和 `python3 -u -m unittest frigate.test.test_fast_triage_models frigate.test.test_genai_prompts`，确认后端格式、静态检查和快速研判模型与提示词测试通过
+- [x] 7.1 运行 `ruff format --check myVision/`、`ruff check myVision/` 和 `python3 -u -m unittest myVision.test.test_fast_triage_models myVision.test.test_genai_prompts`，确认后端格式、静态检查和快速研判模型与提示词测试通过
 - [x] 7.2 运行 `npm run lint`、`npm run build` 和 `npm run i18n:extract:ci`，确认前端类型、Lint、构建和语言文件检查通过
 - [x] 7.3 运行 `npx playwright test --config e2e/playwright.config.ts e2e/specs/fast-triage.spec.ts e2e/specs/fast-triage-video-title.spec.ts e2e/specs/settings/media-sync-reset.spec.ts`，确认三个受影响的端到端测试全部通过
 

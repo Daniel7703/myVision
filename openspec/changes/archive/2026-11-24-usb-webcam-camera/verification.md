@@ -34,7 +34,7 @@
 |---|---|---|
 | 沙箱内打开摄像头 | `WEBCAM_DEV=/dev/video0 ./.devrun/up.sh validate` | `已绑定摄像头节点 /dev/video0 -> /dev/video0`，配置校验通过 |
 | 未暴露设备时行为明确 | `WEBCAM_DEV=/dev/video9 ./.devrun/up.sh validate` | 输出“找不到摄像头节点 /dev/video9，webcam 摄像头将不可用”，并说明 demo/cam2 不受影响；校验仍通过 |
-| Frigate 消费该流 | `/api/stats`、`frigate.log` | `webcam` fps 5.1 / det 9.2，`Camera processor started for webcam`、`Capture process started for webcam`，无 ffmpeg 断流重连 |
+| Frigate 消费该流 | `/api/stats`、`myVision.log` | `webcam` fps 5.1 / det 9.2，`Camera processor started for webcam`、`Capture process started for webcam`，无 ffmpeg 断流重连 |
 | 输入格式协商 | `ffprobe rtsp://127.0.0.1:8554/webcam` | 彩色 `h264 1280x720 15/1`；红外 `h264 640x360 15/1`（提交 30fps，设备协商到 15fps） |
 | 切换到红外源 | `WEBCAM_DEV=/dev/video2 ./.devrun/up.sh` | 日志 `摄像头输入参数: 灰度 640x360@30（红外）`，流参数随之改变；画面为黑帧（见限制） |
 | 调整编码参数 | 改 `webcam-src.sh` 的输出参数 | 编码参数集中在脚本，输入参数集中在 `webcam-args`，两者解耦 |

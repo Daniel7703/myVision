@@ -4,7 +4,7 @@
     "storage": "Estadístiques d'emmagatzematge - myVision",
     "general": "Estadístiques generals - myVision",
     "logs": {
-      "frigate": "Registres de myVision - myVision",
+      "myVision": "Registres de myVision - myVision",
       "go2rtc": "Registres de Go2RTC - myVision",
       "nginx": "Registres de Nginix - myVision",
       "websocket": "Registres de missatges - myVision"

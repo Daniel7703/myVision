@@ -47,14 +47,14 @@
 
 ### 2. 抽出共享的本地视频循环工具
 
-新增 `frigate/util/local_video_loop.py`，集中存放：
+新增 `myVision/util/local_video_loop.py`，集中存放：
 
 - `LOCAL_VIDEO_LOOP_INPUT_ARGS = "-f concat -safe 0 -re"`；
 - `LOCAL_VIDEO_GAP_SECONDS = 5`；
 - 目标时长、重复次数上限、迁移固定次数；
 - 重复次数计算、播放列表写入、标准播放列表识别与扩展、受管路径判断。
 
-`frigate/api/local_video.py` 和 `frigate/util/config.py` 共用该模块，避免创建路径和迁移路径的常量漂移。`frigate/api/local_video.py` 继续导出同名常量，保持现有测试和调用方的导入路径可用。
+`myVision/api/local_video.py` 和 `myVision/util/config.py` 共用该模块，避免创建路径和迁移路径的常量漂移。`myVision/api/local_video.py` 继续导出同名常量，保持现有测试和调用方的导入路径可用。
 
 ### 3. 在 `migrate_frigate_config()` 中完成启动迁移
 
@@ -76,7 +76,7 @@
 
 ### 4. 用专用 pub/sub 通道协调 Review 重置
 
-在 `frigate/comms/review_updater.py` 增加：
+在 `myVision/comms/review_updater.py` 增加：
 
 - `ReviewResetPublisher`，topic base 为 `review_reset/`；
 - `ReviewResetSubscriber`，由 maintainer 在 `run()` 循环顶部以非阻塞方式轮询。
@@ -131,7 +131,7 @@ dispatcher 新增幂等删除处理器，删除对应 `ReviewSegment` 和 `UserR
 ## Implementation Verification
 
 - 2026-12-07：使用临时配置文件与临时标准播放列表连续调用 `migrate_frigate_config()` 两次。首次运行移除了 `-stream_loop` 及其值，将输入参数改为 `-f concat -safe 0 -re`，把播放列表扩展为 5000 组源视频和 gap，并写入 `backup_config.yaml`。第二次运行后配置文件和播放列表内容与首次运行完全一致。
-- 2026-12-07：在 bwrap 沙箱中提供容器路径 `/config`、`/media/frigate`、`/labelmap.txt`、`vainfo` 和 `sqlite-vec`，运行 `.venv/bin/python -u -m frigate.test`。20 个分组共 3556 个测试全部通过。直接在主机的相同测试中，缺少 `vainfo`、`sqlite-vec` 和可写容器路径会导致 4 个测试失败；这些用例在未修改的基线提交上同样失败，与本次变更无关。
+- 2026-12-07：在 bwrap 沙箱中提供容器路径 `/config`、`/media/frigate`、`/labelmap.txt`、`vainfo` 和 `sqlite-vec`，运行 `.venv/bin/python -u -m myVision.test`。20 个分组共 3556 个测试全部通过。直接在主机的相同测试中，缺少 `vainfo`、`sqlite-vec` 和可写容器路径会导致 4 个测试失败；这些用例在未修改的基线提交上同样失败，与本次变更无关。
 
 ## Open Questions
 

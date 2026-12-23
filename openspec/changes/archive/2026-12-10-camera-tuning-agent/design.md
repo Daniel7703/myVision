@@ -30,7 +30,7 @@
 
 ### 1. 白名单、类型与上下界
 
-白名单集中在 `frigate/genai/camera_tuning.py`，每项包含路径模式、类型、上下界与是否允许按标签展开：
+白名单集中在 `myVision/genai/camera_tuning.py`，每项包含路径模式、类型、上下界与是否允许按标签展开：
 
 | 路径 | 类型 | 范围 |
 |---|---|---|
@@ -125,7 +125,7 @@ Trial(trial_id, run_id, conversation_id, camera, baseline, applied, created_at, 
 
 ### 8. 应用端点与备份
 
-新增 `frigate/api/camera_tuning.py`，路由 `POST /camera_tuning/patches/{artifact_id}/apply`：
+新增 `myVision/api/camera_tuning.py`，路由 `POST /camera_tuning/patches/{artifact_id}/apply`：
 
 1. 读取产物并确认属于当前会话；要求 admin 与摄像头权限。
 2. 解析补丁 `changes`，逐项比较当前运行时配置与补丁 `before`；任一不一致返回 409，列出漂移路径。

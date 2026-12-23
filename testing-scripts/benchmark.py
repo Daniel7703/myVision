@@ -4,13 +4,13 @@ from statistics import mean
 
 import numpy as np
 
-from frigate.config import DetectorTypeEnum
-from frigate.object_detection.base import (
+from myVision.config import DetectorTypeEnum
+from myVision.object_detection.base import (
     ObjectDetectProcess,
     RemoteObjectDetector,
     load_labels,
 )
-from frigate.util.process import FrigateProcess
+from myVision.util.process import FrigateProcess
 
 my_frame = np.expand_dims(np.full((300, 300, 3), 1, np.uint8), axis=0)
 labels = load_labels("/labelmap.txt")

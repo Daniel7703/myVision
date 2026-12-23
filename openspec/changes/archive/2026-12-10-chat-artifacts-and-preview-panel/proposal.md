@@ -27,7 +27,7 @@
 
 ## Impact
 
-- 后端：`frigate/models.py`、`migrations/044_create_chat_artifacts.py`、`frigate/genai/tool_registry.py`、`frigate/api/chat.py`、`frigate/api/chat_harness.py`、`frigate/api/mcp_server.py`、`frigate/api/chat_artifacts.py`（新增）、`frigate/config/chat.py`、`frigate/const.py`。
+- 后端：`myVision/models.py`、`migrations/044_create_chat_artifacts.py`、`myVision/genai/tool_registry.py`、`myVision/api/chat.py`、`myVision/api/chat_harness.py`、`myVision/api/mcp_server.py`、`myVision/api/chat_artifacts.py`（新增）、`myVision/config/chat.py`、`myVision/const.py`。
 - 前端：`web/src/components/chat/*`（新增产物链接条与预览面板）、`web/src/pages/Chat.tsx`、`web/src/utils/chatUtil.ts`、`web/src/types/chat.ts`、`web/src/types/artifact.ts`（新增）、`web/public/locales/en/views/chat.json` 及其他语言同名文件。
 - 依赖与文档：`docker/main/requirements-wheels.txt` 新增三个库；`docs/docs/configuration/genai/*` 增补产物与配置说明。
 - API 契约：新增产物读取与删除端点，修改会话详情与流式 chunk，需重新生成 `docs/static/frigate-api.yaml`。

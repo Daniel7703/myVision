@@ -2,7 +2,7 @@
 
 ## Context
 
-快速行为研判的提示词由 `frigate/genai/prompts.py` 中的 Python f-string 生成，动态值直接拼进字符串，没有可供配置界面读取的模板。相机级 `FastTriageConfig` 也没有提示词字段。当前输出 schema `FastTriageOutput` 固定要求 `possible_fall`、`possible_fight`、`possible_climb`、`possible_fare_evasion` 四个字段，提示词也只描述这四类行为，因此无法覆盖摄像头现场的其他危险行为或现象，例如人群聚集骚乱、着火、爆炸，也没有明确排除正常活动。展示层把结果统一写成“Possible ...”或“疑似异常行为”，标题不够直接。
+快速行为研判的提示词由 `myVision/genai/prompts.py` 中的 Python f-string 生成，动态值直接拼进字符串，没有可供配置界面读取的模板。相机级 `FastTriageConfig` 也没有提示词字段。当前输出 schema `FastTriageOutput` 固定要求 `possible_fall`、`possible_fight`、`possible_climb`、`possible_fare_evasion` 四个字段，提示词也只描述这四类行为，因此无法覆盖摄像头现场的其他危险行为或现象，例如人群聚集骚乱、着火、爆炸，也没有明确排除正常活动。展示层把结果统一写成“Possible ...”或“疑似异常行为”，标题不够直接。
 
 结果弹窗 `FastTriageDialog` 与 GenAI 摘要弹窗 `GenAISummaryDialog` 已经共用 Dialog/Drawer 切换和内容容器类名，但内部标题、标签和值的排版不同。警报视频顶部目前只在 `RecordingView` 中通过 `GenAISummaryChip` 展示完整摘要标题，快速研判没有对应标题。
 
@@ -71,7 +71,7 @@
 }
 ```
 
-模板和变量列表直接来自 `frigate/genai/prompts.py`，保证与运行时使用的内容一致。接口不返回任何相机配置、Review 数据或凭据。新增端点后运行 `python3 generate_api_auth_spec.py` 更新 `docs/static/frigate-api.yaml`。
+模板和变量列表直接来自 `myVision/genai/prompts.py`，保证与运行时使用的内容一致。接口不返回任何相机配置、Review 数据或凭据。新增端点后运行 `python3 generate_api_auth_spec.py` 更新 `docs/static/frigate-api.yaml`。
 
 选择接口而不是前端常量：内置模板较长且会随版本演进，前端复制会产生漂移。选择静态模板而不是渲染示例：渲染示例需要具体 Review 数据，配置页没有可靠数据，容易误导用户。
 
@@ -83,7 +83,7 @@
 
 ### 5. 输出 schema 改为标题、危险行为或现象列表和摘要
 
-`frigate/genai/types.py` 改为：
+`myVision/genai/types.py` 改为：
 
 ```python
 class FastBehaviorFinding(BaseModel):
@@ -150,7 +150,7 @@ class FastTriageOutput(BaseModel):
 
 ### 10. 通知使用快速研判标题
 
-`frigate/comms/webpush.py` 的 `fast_triage` 分支移除固定四字段名称映射，改为读取 `fast_triage.title`。缺少标题时依次回退到 `summary` 和首个行为标题；仍为空时使用中性标题，例如相机名加“需要人工复核”。通知正文继续使用“Review the footage.”风格，不表述为已确认事件。正常活动或空列表结果因 `needs_review` 为假不会发送通知。发送条件、冷却、去重和 `direct_url` 保持不变。
+`myVision/comms/webpush.py` 的 `fast_triage` 分支移除固定四字段名称映射，改为读取 `fast_triage.title`。缺少标题时依次回退到 `summary` 和首个行为标题；仍为空时使用中性标题，例如相机名加“需要人工复核”。通知正文继续使用“Review the footage.”风格，不表述为已确认事件。正常活动或空列表结果因 `needs_review` 为假不会发送通知。发送条件、冷却、去重和 `direct_url` 保持不变。
 
 ### 11. 配置翻译和文案走现有生成与 i18n 流程
 

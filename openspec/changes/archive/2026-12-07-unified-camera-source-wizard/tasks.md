@@ -2,21 +2,21 @@
 
 ## 1. 本地视频探测音频元数据
 
-- [x] 1.1 扩展 `frigate/api/local_video.py` 的 `probe_local_video()`，返回向后兼容的 `audio` 字段（`has_audio`、`codec`、`sample_rate`、`channel_layout`、`channels`），无音频时返回显式空状态；在 `frigate/test/test_local_video.py` 增加有音频、无音频和缺失音频字段的单元测试，运行 `python3 -u -m unittest frigate.test.test_local_video` 通过。
-- [x] 1.2 更新 `frigate/test/http_api/test_http_local_video.py`，覆盖探测接口返回音频字段和无音频场景，运行 `python3 -u -m unittest frigate.test.http_api.test_http_local_video` 通过。
+- [x] 1.1 扩展 `myVision/api/local_video.py` 的 `probe_local_video()`，返回向后兼容的 `audio` 字段（`has_audio`、`codec`、`sample_rate`、`channel_layout`、`channels`），无音频时返回显式空状态；在 `myVision/test/test_local_video.py` 增加有音频、无音频和缺失音频字段的单元测试，运行 `python3 -u -m unittest myVision.test.test_local_video` 通过。
+- [x] 1.2 更新 `myVision/test/http_api/test_http_local_video.py`，覆盖探测接口返回音频字段和无音频场景，运行 `python3 -u -m unittest myVision.test.http_api.test_http_local_video` 通过。
 
 ## 2. 间隙媒体与 concat 播放列表
 
-- [x] 2.1 在本地视频模块实现视频/音频编码器映射和 5 秒黑色间隙生成辅助函数，使用 `request.app.frigate_config.ffmpeg.ffmpeg_path` 调用 FFmpeg，生成到临时目录并用 `ffprobe` 校验视频编码、时长、音频布局；为映射表、有音频/无音频参数和生成失败返回错误增加单元测试，运行 `python3 -u -m unittest frigate.test.test_local_video` 通过。
+- [x] 2.1 在本地视频模块实现视频/音频编码器映射和 5 秒黑色间隙生成辅助函数，使用 `request.app.frigate_config.ffmpeg.ffmpeg_path` 调用 FFmpeg，生成到临时目录并用 `ffprobe` 校验视频编码、时长、音频布局；为映射表、有音频/无音频参数和生成失败返回错误增加单元测试，运行 `python3 -u -m unittest myVision.test.test_local_video` 通过。
 - [x] 2.2 实现 concat 播放列表写入与路径转义，正确处理空格、单引号、反斜杠和非 ASCII 字符，拒绝含换行或回车的文件名；增加覆盖这些情况的单元测试并验证生成的 `loop.ffconcat` 可被 FFmpeg 解析。
 - [x] 2.3 实现 `/config/.local_video_loop/<camera>/` 的临时目录、原子安装和清理辅助函数，确保清理只操作托管目录且源视频路径只读；增加创建失败、部分写入和删除清理的单元测试。
 - [x] 2.4 增加使用真实 FFmpeg 的集成测试：生成极小的带音频和不带音频源视频，调用间隙生成与播放列表，验证间隙为 5 秒、视频编码与源一致、音频为静音；测试在 FFmpeg 不可用时明确跳过，在可用时必须通过。
 
 ## 3. 本地视频创建、配置与删除集成
 
-- [x] 3.1 更新 `build_camera_config()`，使 `path` 指向生成的 concat 播放列表，`input_args` 为 `-f concat -safe 0 -stream_loop -1 -re`，保留 detect/record 角色和检测尺寸/帧率计算；更新 `frigate/test/test_local_video.py` 断言并运行通过。
-- [x] 3.2 调整 `POST /local_videos/cameras` 创建流程：名称冲突检查后依次探测、生成间隙、写入播放列表、写入摄像头配置；任一步失败清理生成物且不写入配置；创建响应增加向后兼容的 `loop_gap_seconds: 5`；在 HTTP 测试中覆盖成功、名称冲突、不支持的编码、生成失败和清理行为，运行 `python3 -u -m unittest frigate.test.http_api.test_http_local_video` 通过。
-- [x] 3.3 在 `frigate/api/camera.py` 的删除流程中，于配置成功移除后检查被删摄像头的输入是否位于 `/config/.local_video_loop/`，尽力删除对应生成目录且不影响删除结果；增加删除本地视频摄像头清理生成物、源文件仍存在的测试并运行通过。
+- [x] 3.1 更新 `build_camera_config()`，使 `path` 指向生成的 concat 播放列表，`input_args` 为 `-f concat -safe 0 -stream_loop -1 -re`，保留 detect/record 角色和检测尺寸/帧率计算；更新 `myVision/test/test_local_video.py` 断言并运行通过。
+- [x] 3.2 调整 `POST /local_videos/cameras` 创建流程：名称冲突检查后依次探测、生成间隙、写入播放列表、写入摄像头配置；任一步失败清理生成物且不写入配置；创建响应增加向后兼容的 `loop_gap_seconds: 5`；在 HTTP 测试中覆盖成功、名称冲突、不支持的编码、生成失败和清理行为，运行 `python3 -u -m unittest myVision.test.http_api.test_http_local_video` 通过。
+- [x] 3.3 在 `myVision/api/camera.py` 的删除流程中，于配置成功移除后检查被删摄像头的输入是否位于 `/config/.local_video_loop/`，尽力删除对应生成目录且不影响删除结果；增加删除本地视频摄像头清理生成物、源文件仍存在的测试并运行通过。
 
 ## 4. 本地视频前端与文档
 
@@ -39,6 +39,6 @@
 
 ## 7. 集成验证
 
-- [x] 7.1 运行后端相关测试组：`python3 -u -m unittest frigate.test.test_local_video frigate.test.http_api.test_http_local_video` 和涉及删除摄像头的测试，确认全部通过。
+- [x] 7.1 运行后端相关测试组：`python3 -u -m unittest myVision.test.test_local_video myVision.test.http_api.test_http_local_video` 和涉及删除摄像头的测试，确认全部通过。
 - [x] 7.2 运行前端完整校验：`cd web && npm run lint && npm run build`，并运行本地视频与手机摄像头 e2e 用例，确认无回归。
 - [x] 7.3 运行 `openspec validate unified-camera-source-wizard --strict`，并手动检查本地视频摄像头 Live/检测/录制均能看到 5 秒停顿、手机摄像头创建和配对在向导内闭环。

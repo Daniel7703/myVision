@@ -2,7 +2,7 @@
 
 ## Why
 
-car1 页面上大量车牌识别结果与画面车辆不符，缩略图或快照里也经常看不到事件记录的车牌。对 `config/frigate.db` 中 car1 的约 200 个带车牌事件做了核对，问题并不是 OCR 随机认错字：
+car1 页面上大量车牌识别结果与画面车辆不符，缩略图或快照里也经常看不到事件记录的车牌。对 `config/myVision.db` 中 car1 的约 200 个带车牌事件做了核对，问题并不是 OCR 随机认错字：
 
 - 约 182 个事件的车牌与视频真实车牌完全一致，15 个差 1 个字符，3 个差 2 个字符，没有更远的随机错误。
 - `京L87802` 只出现过 1 次完全正确，4 次识别成 `京87802`，3 次识别成 `87802`，而且截断版本的置信度更高，达到 0.9988 到 0.9992，完整版本只有 0.9737。
@@ -57,12 +57,12 @@ car1 使用 `-stream_loop -1 -re` 循环播放本地 MP4，跟踪器跨循环和
 
 ## Impact
 
-- 后端 LPR：`frigate/data_processing/common/license_plate/mixin.py` 的归一化、聚类、过滤、裁剪检测和发布路径；`frigate/data_processing/real_time/license_plate.py` 的状态传递。
-- 后端配置：`frigate/config/classification.py` 增加相机级 `format`，补充 `min_plate_length`、`enhancement` 和 `known_plates` 的文档与示例。
-- 事件与追踪：`frigate/track/tracked_object.py` 的 `thumbnail_data`、`to_dict`、缩略图、clean snapshot 和新增车牌裁剪图；`frigate/util/image.py` 的 `is_better_thumbnail` 和快照裁剪容错；`frigate/events/maintainer.py` 的车牌证据写入。
-- API：`frigate/api/media.py` 新增 `GET /api/events/{event_id}/plate.jpg`，沿用事件快照的相机权限；`frigate/api/event.py` 删除事件时同步删除车牌裁剪图；`frigate/util/file.py` 增加车牌裁剪图路径和删除函数。
+- 后端 LPR：`myVision/data_processing/common/license_plate/mixin.py` 的归一化、聚类、过滤、裁剪检测和发布路径；`myVision/data_processing/real_time/license_plate.py` 的状态传递。
+- 后端配置：`myVision/config/classification.py` 增加相机级 `format`，补充 `min_plate_length`、`enhancement` 和 `known_plates` 的文档与示例。
+- 事件与追踪：`myVision/track/tracked_object.py` 的 `thumbnail_data`、`to_dict`、缩略图、clean snapshot 和新增车牌裁剪图；`myVision/util/image.py` 的 `is_better_thumbnail` 和快照裁剪容错；`myVision/events/maintainer.py` 的车牌证据写入。
+- API：`myVision/api/media.py` 新增 `GET /api/events/{event_id}/plate.jpg`，沿用事件快照的相机权限；`myVision/api/event.py` 删除事件时同步删除车牌裁剪图；`myVision/util/file.py` 增加车牌裁剪图路径和删除函数。
 - 前端：`web/src/components/overlay/detail/TrackingDetails.tsx` 和事件详情相关组件显示车牌裁剪图、识别时间、分数和冲突提示；新增 `views/events` 中文和英文文案。
-- 媒体清理：`frigate/events/cleanup.py` 和手动删除事件路径同步清理车牌裁剪图，避免孤儿文件。
+- 媒体清理：`myVision/events/cleanup.py` 和手动删除事件路径同步清理车牌裁剪图，避免孤儿文件。
 - 文档：LPR 配置、车牌格式、增强等级、已知车牌和 car1 基准方法。
 - 测试：新增 LPR 归一化、聚类、空间关联、贴边、快照选帧、证据持久化、车牌接口和框容错的单元测试、API 测试和 E2E。
 - 数据库：`event.data` 新增可选字段，不需要 schema 迁移；旧事件没有新字段时前端按现有行为展示。

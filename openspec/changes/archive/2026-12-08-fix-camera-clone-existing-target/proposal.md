@@ -29,7 +29,7 @@
 ## Impact
 
 - 前端：`web/src/utils/cameraClone.ts`、`web/src/components/settings/CloneCameraDialog.tsx`、`web/src/utils/configUtil.ts`（如预览过滤需要）、`web/public/locales/en/views/settings.json`、`web/public/locales/zh-CN/views/settings.json`。
-- 后端：`frigate/util/builtin.py`（`update_yaml` / `update_yaml_file_bulk`）、`frigate/api/config_write.py`（错误响应与路径上下文）。
-- 测试：`frigate/test/test_update_yaml.py`、HTTP 配置写入相关测试、前端单元测试或 E2E 复制设置用例。
+- 后端：`myVision/util/builtin.py`（`update_yaml` / `update_yaml_file_bulk`）、`myVision/api/config_write.py`（错误响应与路径上下文）。
+- 测试：`myVision/test/test_update_yaml.py`、HTTP 配置写入相关测试、前端单元测试或 E2E 复制设置用例。
 - API：`PUT /config/set` 的请求结构不变；仅错误响应更具体，空更新仍返回 400。
 - 兼容性：现有 YAML 与其他配置写入调用保持原有行为；删除不存在的键由报错改为无操作。

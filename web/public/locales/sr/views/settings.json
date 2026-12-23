@@ -1566,7 +1566,7 @@
       "variableNameLabel": "Назив променљиве",
       "variableNamePlaceholder": "нпр. МОЈА_ПРОМЕНЉИВА",
       "loggerNameLabel": "Назив дневника",
-      "loggerNamePlaceholder": "нпр. frigate.record",
+      "loggerNamePlaceholder": "нпр. myVision.record",
       "keyPatternError": "Користите само слова, бројеве, цртице и доње црте (без размака)"
     },
     "knownPlates": {

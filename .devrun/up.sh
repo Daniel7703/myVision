@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 在无 root / 无 Docker 环境下以用户命名空间 + chroot 的方式运行 Frigate。
 # 用法:
-#   .devrun/up.sh            # 启动 go2rtc + frigate 后端
+#   .devrun/up.sh            # 启动 go2rtc + myVision 后端
 #   .devrun/up.sh shell      # 进入容器化 shell
 set -euo pipefail
 

@@ -20,7 +20,7 @@
 
 ## 4. Web UI/API 入口
 
-- [x] 4.1 将评估核心迁移到 `frigate/detection_evaluation/` 并保留 `testing-scripts/detection_eval.py` CLI 入口，适配 imports 与路径，验证 42 个评估测试通过。
+- [x] 4.1 将评估核心迁移到 `myVision/detection_evaluation/` 并保留 `testing-scripts/detection_eval.py` CLI 入口，适配 imports 与路径，验证 42 个评估测试通过。
 - [x] 4.2 新增仅管理员可用的 `POST /detection-evaluation/run` API，安全解压并校验 YOLO/COCO 数据集、预测 JSON、阈值与核对图选项，验证 `test_http_detection_evaluation.py` 5 个测试通过。
 - [x] 4.3 新增 Settings 离线检测评估页面、API 客户端、类型、菜单注册、上传表单、结果展示、报告下载与错误提示，验证 TypeScript 与 ESLint 检查通过。
 - [x] 4.4 补充 en/zh 翻译、`docs/docs/development/detection_evaluation.md` 的 Web UI/API 章节与 OpenAPI `docs/static/frigate-api.yaml`，验证 `i18n:extract:ci` 与 `generate_api_auth_spec.py --check` 通过。

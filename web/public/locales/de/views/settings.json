@@ -1540,7 +1540,7 @@
       "variableNameLabel": "Variablenname",
       "variableNamePlaceholder": "z.B. MY_VARIABLE",
       "loggerNameLabel": "Name des Loggers",
-      "loggerNamePlaceholder": "z.B. frigate.record",
+      "loggerNamePlaceholder": "z.B. myVision.record",
       "keyPatternError": "Verwende nur Buchstaben, Zahlen, Bindestriche und Unterstriche (keine Leerzeichen)"
     },
     "timezone": {

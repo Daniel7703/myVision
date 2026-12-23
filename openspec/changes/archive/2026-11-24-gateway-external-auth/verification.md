@@ -26,7 +26,7 @@
 | 会话续期 | 登录后连续请求，子请求返回的 `Set-Cookie` 由网关回传浏览器，后续请求持续 200 |
 | 前端入口 external | `localhost:5173` 干净 cookie 空间打开即跳 `/login`，中文登录页 |
 | 前端入口 internal | `GATEWAY_AUTH_MODE=internal` 指向 5000，免登录，行为与改动前一致 |
-| WebSocket | 登录后 `/ws` 升级通过；`frigate.log` 中 `Rejected cross-origin` 计数为 0 |
+| WebSocket | 登录后 `/ws` 升级通过；`myVision.log` 中 `Rejected cross-origin` 计数为 0 |
 
 ## 权限矩阵（均经 8971 + cookie）
 

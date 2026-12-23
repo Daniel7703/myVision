@@ -221,7 +221,6 @@ class TestRunLifecycle(GatewayTestCase):
         self.assertEqual(request.run_token, TOKEN)
         self.assertEqual(request.messages[0].content, "hello")
 
-
     def test_multimodal_messages_reach_the_driver(self):
         content = [
             {"type": "text", "text": "what is this?"},

@@ -4,9 +4,9 @@
 
 现状（只读参考，动机见 `proposal.md` 的 Why）：
 
-- 提示词型 skill 的发现与校验集中在 `frigate/genai/agent_skills.py`：目录包 `<name>/SKILL.md`、front matter 必填 `name` 与 `description`、用户根优先于内置根、无缓存扫描、单目录失败只产出 `SkillProblem` 而不中断整体。
-- 智能体写工具在 `frigate/genai/agent_skill_store.py`：只写用户根的 `SKILL.md`，服务端生成 front matter，原子替换加回滚，审计日志。
-- 管理侧只读接口在 `frigate/api/chat_settings.py`（`/chat/skills`），只返回名称、描述、来源与失败原因，不返回正文、脚本或配置根内容；设置页技能区消费同一接口。
+- 提示词型 skill 的发现与校验集中在 `myVision/genai/agent_skills.py`：目录包 `<name>/SKILL.md`、front matter 必填 `name` 与 `description`、用户根优先于内置根、无缓存扫描、单目录失败只产出 `SkillProblem` 而不中断整体。
+- 智能体写工具在 `myVision/genai/agent_skill_store.py`：只写用户根的 `SKILL.md`，服务端生成 front matter，原子替换加回滚，审计日志。
+- 管理侧只读接口在 `myVision/api/chat_settings.py`（`/chat/skills`），只返回名称、描述、来源与失败原因，不返回正文、脚本或配置根内容；设置页技能区消费同一接口。
 - harness 契约（run 令牌、摄像头过滤、审批暂停与恢复、MCP 暴露、图片作为额外用户消息）由 `chat-agent-harness` 定义，本变更不改。
 
 约束：既有 19 条 `chat-agent-skills` 行为必须保持；协议与沙箱是最容易出安全问题的部分，边界要先于能力落地。

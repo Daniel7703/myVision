@@ -2,7 +2,7 @@
 
 ## Context
 
-`frigate/chat_attachments/lifecycle.py` 提供 `purge_expired_pending` 与 `purge_orphan_files`，但前者仅在上传/绑定请求与启动时调用，后者仅在 `cleanup_on_startup()` 调用。长期运行的上传空闲磁盘可能积累孤儿目录；同时 `ChatAttachment` 未加入 `FrigateApp.bind_database()` 曾造成运行时上传失败。
+`myVision/chat_attachments/lifecycle.py` 提供 `purge_expired_pending` 与 `purge_orphan_files`，但前者仅在上传/绑定请求与启动时调用，后者仅在 `cleanup_on_startup()` 调用。长期运行的上传空闲磁盘可能积累孤儿目录；同时 `ChatAttachment` 未加入 `FrigateApp.bind_database()` 曾造成运行时上传失败。
 
 ## Goals / Non-Goals
 

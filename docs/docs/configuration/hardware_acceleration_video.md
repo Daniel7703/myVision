@@ -447,7 +447,7 @@ Hardware accelerated video de-/encoding is supported on all Rockchip SoCs using 
 
 ### Prerequisites
 
-Make sure to follow the [Rockchip specific installation instructions](/frigate/installation#rockchip-platform).
+Make sure to follow the [Rockchip specific installation instructions](/myVision/installation#rockchip-platform).
 
 ### Configuration
 
@@ -514,7 +514,7 @@ Hardware accelerated video de-/encoding is supported on Synaptics SL-series SoC.
 
 ### Prerequisites
 
-Make sure to follow the [Synaptics specific installation instructions](/frigate/installation#synaptics).
+Make sure to follow the [Synaptics specific installation instructions](/myVision/installation#synaptics).
 
 ### Configuration
 

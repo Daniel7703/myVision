@@ -6,7 +6,7 @@
 
 ## What Changes
 
-- 新增内置场景模板库 `frigate/activity_contexts.py`，包含 7 个模板：`residential_exterior`、`indoor_office`、`indoor_home`、`retail`、`parking_lot`、`warehouse`、`generic`。每个模板提供活动上下文正文和该场景的默认关注点。
+- 新增内置场景模板库 `myVision/activity_contexts.py`，包含 7 个模板：`residential_exterior`、`indoor_office`、`indoor_home`、`retail`、`parking_lot`、`warehouse`、`generic`。每个模板提供活动上下文正文和该场景的默认关注点。
 - `GenAIReviewConfig` 新增 `activity_context` 字段，按名字选择模板（enum 或自定义模板名）；`activity_context_prompt` 保留为自由文本覆盖，设置了就优先使用。
 - 新增 `activity_context_templates` 字段，允许在配置里定义自定义模板（名字到正文的映射），与内置模板一起参与解析。
 - 默认行为保持不变：`activity_context` 默认 `residential_exterior`，展开后与当前 `activity_context_prompt` 的默认文本逐字相同；`residential_exterior` 的默认关注点为空，因此结构化输出 schema 也不变。
@@ -26,7 +26,7 @@
 
 ## Impact
 
-- 代码：新增 `frigate/activity_contexts.py`；修改 `frigate/config/camera/review.py`、`frigate/config/config.py`、`frigate/data_processing/post/review_descriptions.py`。
+- 代码：新增 `myVision/activity_contexts.py`；修改 `myVision/config/camera/review.py`、`myVision/config/config.py`、`myVision/data_processing/post/review_descriptions.py`。
 - 配置：`review.genai` 增加 `activity_context` 与 `activity_context_templates` 两个字段，`activity_context_prompt` 默认值改为 `None`。
 - 文档：`docs/docs/configuration/genai/review_summaries.md` 扩充模板说明。
 - 生成文件：`python3 generate_config_translations.py` 重新生成 `web/public/locales/en/config/{global,cameras}.json`。

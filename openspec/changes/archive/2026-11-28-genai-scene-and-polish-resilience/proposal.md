@@ -26,8 +26,8 @@
 - `web/src/components/config-form/sections/BaseSection.tsx`
 - `web/src/components/config-form/sections/section-special-cases.ts`
 - `web/src/components/config-form/theme/widgets/ActivityPromptTextareaWidget.tsx`
-- `frigate/config/config.py`
-- `frigate/api/app.py`
-- `frigate/test/test_activity_contexts.py`、`frigate/test/http_api/`
+- `myVision/config/config.py`
+- `myVision/api/app.py`
+- `myVision/test/test_activity_contexts.py`、`myVision/test/http_api/`
 - `web/e2e/specs/settings/object-caption-polish.spec.ts`
 - 不改变活动场景目录、润色接口的请求/响应结构或配置字段

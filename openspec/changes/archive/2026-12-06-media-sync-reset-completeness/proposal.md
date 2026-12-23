@@ -44,7 +44,7 @@
 ## Impact
 
 - API：`POST /api/media/sync` 的 `media_types` 增加 `events` 和 `face_attempts`；重置结果增加对应字段；端点继续仅限管理员调用，请求校验规则不变。
-- Backend：`frigate/util/media.py` 增加事件与近期人脸识别重置函数，扩展 `MediaSyncResults`、总计和 `reset_all_media`；`frigate/api/defs/request/app_body.py` 与 `frigate/api/app.py` 更新类型说明和端点描述。
+- Backend：`myVision/util/media.py` 增加事件与近期人脸识别重置函数，扩展 `MediaSyncResults`、总计和 `reset_all_media`；`myVision/api/defs/request/app_body.py` 与 `myVision/api/app.py` 更新类型说明和端点描述。
 - Database：仅删除既有记录，不新增表或列。`events` 删除 `Event`、`Timeline`、`TrackedTargetHit` 及向量数据；`face_attempts` 不涉及数据库记录。
 - Frontend：`web/src/views/settings/MediaSyncSettingsView.tsx` 增加两个媒体类型和确认提示；`web/src/types/ws.ts` 扩展结果类型；中英文语言文件增加文案。
 - Docs/Tests：更新 `docs/docs/configuration/record.md`，重新生成 `docs/static/frigate-api.yaml`，补充后端重置测试、API 测试和设置页 E2E。

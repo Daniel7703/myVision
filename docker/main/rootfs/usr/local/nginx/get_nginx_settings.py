@@ -8,7 +8,7 @@ from typing import Any
 from ruamel.yaml import YAML
 
 sys.path.insert(0, "/opt/frigate")
-from frigate.util.config import (
+from myVision.util.config import (
     find_config_file,
     ipv6_listen_address,
     parse_listen_address,

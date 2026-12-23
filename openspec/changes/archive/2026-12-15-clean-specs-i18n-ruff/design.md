@@ -22,7 +22,7 @@
 
 - **直接编辑主规格的 `## Purpose`**：严格校验提示 delta 中的 Purpose 只在新建能力时生效，无法替换主规格已有的占位段。因此逐个打开 6 个主规格，根据现有需求内容写 1 到 2 句中文 Purpose，不改变任何需求条目。替代方案是新建 delta spec，但本变更不改变行为，直接修正文档更准确。
 - **以英文 `config/global.json` 为键集合基准补齐简体中文**：用脚本递归比较两份 JSON 的路径集合，找出缺失键并只追加翻译，不重排、不覆盖已有译文。翻译沿用配置界面现有中文术语，例如 `chat.artifacts.*`、`phone_camera.public_url.*`。替代方案是修改 i18n 校验允许缺失键，但会掩盖本地化缺口。
-- **只在本地开发环境安装 ruff**：使用项目现有 `.venv`（例如 `.venv/bin/pip install ruff`）安装工具并用 `ruff format --check frigate/`、`ruff check frigate/` 验证，不修改 `pyproject.toml` 中已有配置，也不加入运行时依赖。若仓库没有统一的开发依赖清单，则在开发文档中记录安装命令与验证结果，而不强行引入新的包管理配置。
+- **只在本地开发环境安装 ruff**：使用项目现有 `.venv`（例如 `.venv/bin/pip install ruff`）安装工具并用 `ruff format --check myVision/`、`ruff check myVision/` 验证，不修改 `pyproject.toml` 中已有配置，也不加入运行时依赖。若仓库没有统一的开发依赖清单，则在开发文档中记录安装命令与验证结果，而不强行引入新的包管理配置。
 
 ## Risks / Trade-offs
 

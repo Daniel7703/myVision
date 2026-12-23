@@ -42,7 +42,7 @@ curl -s http://127.0.0.1:1984/api/streams
 
 相关代码事实：
 
-- `frigate/api/camera.py` 的 `PUT /go2rtc/streams/{stream_name}` 实际调用 `PUT http://127.0.0.1:1984/api/streams?name=<name>&src=<src>`。
+- `myVision/api/camera.py` 的 `PUT /go2rtc/streams/{stream_name}` 实际调用 `PUT http://127.0.0.1:1984/api/streams?name=<name>&src=<src>`。
 - `DELETE /go2rtc/streams/{stream_name}` 实际调用 `DELETE http://127.0.0.1:1984/api/streams?src=<name>`。
 
 ## 1.2 本地 Chromium Web-only WHIP 验证
@@ -212,7 +212,7 @@ ffprobe -v error -rtsp_transport tcp \
 
 ### 测试改动
 
-修改 `frigate/test/http_api/test_http_go2rtc_proxy_auth.py`：
+修改 `myVision/test/http_api/test_http_go2rtc_proxy_auth.py`：
 
 - 测试配置增加受限角色 `limited`，只允许访问 `front_door`。
 - 测试会话增加 `limited` 用户。
@@ -227,7 +227,7 @@ ffprobe -v error -rtsp_transport tcp \
 ### 运行命令
 
 ```bash
-.venv/bin/python -u -m unittest frigate.test.http_api.test_http_go2rtc_proxy_auth
+.venv/bin/python -u -m unittest myVision.test.http_api.test_http_go2rtc_proxy_auth
 ```
 
 ### 结果

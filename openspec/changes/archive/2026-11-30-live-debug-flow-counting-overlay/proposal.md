@@ -23,7 +23,7 @@
 ## Impact
 
 - 前端：`web/src/views/settings/ObjectSettingsView.tsx`、调试界面选项与计数面板、`components/camera` 与 `views/settings` 中英文文案。
-- 后端：`frigate/camera/state.py` 的调试帧绘制、`frigate/api/media.py` 的最新帧与 MJPEG 接口、`frigate/api/defs/query/media_query_parameters.py`。
+- 后端：`myVision/camera/state.py` 的调试帧绘制、`myVision/api/media.py` 的最新帧与 MJPEG 接口、`myVision/api/defs/query/media_query_parameters.py`。
 - 接口：最新帧与 MJPEG 调试流新增可选 `flow` 参数，需要重新生成 `docs/static/frigate-api.yaml`。
 - 数据：只读取现有 `FlowCount` 聚合结果，不新增表、不改变计数写入逻辑。
 - 测试：调试帧绘制、查询参数、计数面板取数与空状态的前后端测试。

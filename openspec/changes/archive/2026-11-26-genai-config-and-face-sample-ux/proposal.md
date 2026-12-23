@@ -23,7 +23,7 @@ GenAI 配置界面和 Face Library 还有几处需要用户在浏览器之外手
 
 - 前端人脸：`web/src/pages/FaceLibrary.tsx`、`web/src/components/overlay/detail/FaceCreateWizardDialog.tsx`、`web/src/utils/snapshotUtil.ts`（复用 `fetchCameraSnapshot`）。
 - 前端配置表单：`web/src/components/config-form/theme/widgets/ActivityPromptTextareaWidget.tsx`（文案键参数化）、`web/src/components/config-form/section-configs/objects.ts`、`web/src/components/config-form/section-configs/review.ts`、`web/src/components/config-form/sections/section-special-cases.ts`、`web/src/components/menu/GeneralSettings.tsx`（复用语言名称映射）。
-- 后端：`frigate/api/defs/request/app_body.py`、`frigate/api/app.py`、`frigate/genai/prompts.py`（新增对象提示词润色构建器）。
+- 后端：`myVision/api/defs/request/app_body.py`、`myVision/api/app.py`、`myVision/genai/prompts.py`（新增对象提示词润色构建器）。
 - 文案：`web/public/locales/{en,zh-CN}/{views/settings,views/faces,common}.json`。
-- 测试与文档：`frigate/test`, `web/e2e/specs/face-library.spec.ts`, `web/e2e/specs/settings/genai.spec.ts`, `docs/docs/configuration/face_recognition.md`, `docs/docs/configuration/genai/*`。
+- 测试与文档：`myVision/test`, `web/e2e/specs/face-library.spec.ts`, `web/e2e/specs/settings/genai.spec.ts`, `docs/docs/configuration/face_recognition.md`, `docs/docs/configuration/genai/*`。
 - 无数据库迁移，无配置键或存储格式变更；`preferred_language` 后端仍为字符串，避免破坏已有 YAML。

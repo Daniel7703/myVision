@@ -5,7 +5,7 @@ from typing import Any
 from ruamel.yaml import YAML
 
 sys.path.insert(0, "/opt/frigate")
-from frigate.util.config import find_config_file, resolve_ffmpeg_path
+from myVision.util.config import find_config_file, resolve_ffmpeg_path
 
 sys.path.remove("/opt/frigate")
 
@@ -25,5 +25,5 @@ except FileNotFoundError:
     config: dict[str, Any] = {}
 
 path = config.get("ffmpeg", {}).get("path", "default")
-service = sys.argv[1] if len(sys.argv) > 1 else "frigate"
+service = sys.argv[1] if len(sys.argv) > 1 else "myVision"
 print(resolve_ffmpeg_path(path, "ffmpeg", service))

@@ -28,7 +28,7 @@
 
 ## Impact
 
-- 后端：`frigate/api/media.py`、`frigate/embeddings/maintainer.py`、`frigate/data_processing/common/target_candidates.py`、`frigate/data_processing/real_time/license_plate.py`，复用 `frigate/data_processing/common/license_plate/mixin.py` 中的过滤和空间关联逻辑，并在 `frigate/object_detection/` 增加复用现有检测器进程的按需检测路径。
+- 后端：`myVision/api/media.py`、`myVision/embeddings/maintainer.py`、`myVision/data_processing/common/target_candidates.py`、`myVision/data_processing/real_time/license_plate.py`，复用 `myVision/data_processing/common/license_plate/mixin.py` 中的过滤和空间关联逻辑，并在 `myVision/object_detection/` 增加复用现有检测器进程的按需检测路径。
 - 前端：`web/src/views/recording/RecordingView.tsx`、`web/src/components/overlay/TargetSelectionLayer.tsx`、`web/src/components/trackedTargets/TargetCaptureDialog.tsx`、`web/src/types/trackedTarget.ts` 和相关本地化文件。
 - API：目标候选响应新增宿主和无宿主元数据；手动车牌识别新增可选源图尺寸参数和拒绝原因，现有字段保持兼容。
 - 数据库：只读查询 `Event`，不新增表或迁移。

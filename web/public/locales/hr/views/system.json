@@ -5,7 +5,7 @@
     "logs": {
       "go2rtc": "Zapisnici Go2RTC - myVision",
       "nginx": "Zapisnici Nginx - myVision",
-      "frigate": "Zapisnici myVision - myVision"
+      "myVision": "Zapisnici myVision - myVision"
     },
     "storage": "Statistika Pohrane - myVision",
     "enrichments": "Statistika Obogaćenja - myVision"

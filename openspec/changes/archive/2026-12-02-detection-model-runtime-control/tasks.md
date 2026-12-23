@@ -2,7 +2,7 @@
 
 ## 1. 后端进程生命周期基础
 
-- [x] 1.1 为 `ObjectDetectProcess` 增加 `local_stop_event`、`ready_event`、`state` 和 `start: bool = True` 构造参数，验证 `frigate/test/test_detector_restart.py` 仍通过并新增 stopped 初始状态用例
+- [x] 1.1 为 `ObjectDetectProcess` 增加 `local_stop_event`、`ready_event`、`state` 和 `start: bool = True` 构造参数，验证 `myVision/test/test_detector_restart.py` 仍通过并新增 stopped 初始状态用例
 - [x] 1.2 修改 `DetectorRunner` 和 `AsyncDetectorRunner`，让主循环、`_detect_worker`、`_result_worker` 同时检查全局与局部停止事件，验证单测覆盖两类 runner 的局部停止
 - [x] 1.3 在同步和异步 runner 完成模型初始化、输出共享内存挂接后设置 `ready_event`，验证单测覆盖成功 ready 和初始化异常不 ready
 - [x] 1.4 修改 `ObjectDetectProcess.stop()`，使用局部停止事件、共享 5 秒截止时间和强制 kill，验证停止耗时上限和多进程停止测试
@@ -10,7 +10,7 @@
 
 ## 2. 生命周期管理器与相机暂停
 
-- [x] 2.1 新增 `frigate/object_detection/lifecycle.py`，实现 `ModelLifecycleManager` 的按 scene 分组、状态机、幂等、冲突和 generation 机制，验证单测覆盖所有合法与非法状态转换
+- [x] 2.1 新增 `myVision/object_detection/lifecycle.py`，实现 `ModelLifecycleManager` 的按 scene 分组、状态机、幂等、冲突和 generation 机制，验证单测覆盖所有合法与非法状态转换
 - [x] 2.2 实现 `stop_model()`：设置暂停、停止全部 detector、drain 队列、写入持久化、返回 affected cameras，验证多设备原子停止和队列清空测试
 - [x] 2.3 实现 `start_model()`：清空队列、重建进程、等待全部 ready、成功恢复、失败回滚和 error 状态，验证成功、超时、进程退出和部分失败测试
 - [x] 2.4 在 `FrigateApp` 创建 `model_paused` 共享字典，并传给 `CameraMaintainer`、`CameraTracker` 和 `process_frames`，验证相机进程能读取跨进程暂停状态
@@ -57,7 +57,7 @@
 - [x] 7.3 增加 watchdog、stats、API 权限和相机暂停分支测试，验证停止模型不会触发 Frigate 重启
 - [x] 7.4 更新 `docs/docs/configuration/object_detectors.md`，说明 Start/Stop、相机暂停与恢复、跨重启持久化、配置变化失效和故障重试
 - [x] 7.5 更新前端 E2E，覆盖 Start/Stop 按钮、Stop 确认弹窗、受影响相机列表、状态 badge 和 Advanced 视图不受影响
-- [x] 7.6 运行后端 `uvx ruff format --check frigate/`、`uvx ruff check frigate/`、`python3 -u -m frigate.test` 和目标 mypy，验证全部通过
+- [x] 7.6 运行后端 `uvx ruff format --check myVision/`、`uvx ruff check myVision/`、`python3 -u -m myVision.test` 和目标 mypy，验证全部通过
 - [x] 7.7 运行前端 `npm run lint`、`npm run build`、`npm run i18n:extract:ci`，验证全部通过
 - [x] 7.8 做人工冒烟：停止被多相机引用的 default 模型，确认相机暂停且无 5 秒推理等待；启动后确认恢复；在 stopped 状态重启 Frigate，确认仍停止；修改模型 path 后重启，确认旧停止状态失效
 

@@ -25,7 +25,7 @@
   - 新增 `cameras.webcam`，输入 `rtsp://127.0.0.1:8554/webcam`，roles `[detect, record]`，`*** Your config file is valid. ***`
 - [x] 3.2 启动后验证 `/api/stats` 中两路摄像头均在线、检测器推理时间在合理范围、无 ffmpeg 断流重连
   - 三路均在线：demo / cam2 / webcam 各 5fps，webcam `detection_fps` 约 9，推理 16.39ms
-  - `grep -icE "ffmpeg.*error|restarting ffmpeg|no frames" .devrun/logs/frigate.log` → 0
+  - `grep -icE "ffmpeg.*error|restarting ffmpeg|no frames" .devrun/logs/myVision.log` → 0
 
 ## 4. 行为验证与源切换
 
@@ -40,7 +40,7 @@
   - 画面来源确实切换，但该 IR 相机是 Windows Hello 专用，Linux 下没有补光：抓帧全黑，`signalstats YAVG` 为 1.78（彩色 108.86），`detection_fps=0`，无法产生检测事件
   - 结论按硬件限制记录，切换机制本身已验证；Open Question 关闭说明见 verification.md
 - [x] 4.4 测量单路摄像头带来的额外 CPU 与内存占用，验证在机器可承受范围内
-  - go2rtc 侧 ffmpeg 转码 49.3% 单核 / 139 MB；`frigate.process:webcam` 2.5% / 250 MB；`frigate.capture:webcam` 0.6% / 214 MB
+  - go2rtc 侧 ffmpeg 转码 49.3% 单核 / 139 MB；`myVision.process:webcam` 2.5% / 250 MB；`myVision.capture:webcam` 0.6% / 214 MB
   - 合计约 0.52 核、约 300 MB 增量 RSS，20 核机器上占比约 2.6%
 - [x] 4.5 在 `.devrun/README.md` 记录设备独占约束、切换源的方式与停止顺序（先停 go2rtc 再释放设备）
   - 新增「摄像头来源」章节：设备独占检查、`WEBCAM_DEV` 切换、参数文件机制、资源占用、红外限制

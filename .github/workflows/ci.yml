@@ -226,7 +226,7 @@ jobs:
           mkdir -p /tmp/frigate-config-granular /tmp/frigate-media-granular
           printf 'mqtt:\n  enabled: false\ncameras: {}\n' > /tmp/frigate-config-granular/config.yml
           docker run -d --name frigate-granular --shm-size 256m \
-            -e FRIGATE_ROOT_SERVICES=frigate \
+            -e FRIGATE_ROOT_SERVICES=myVision \
             -v /tmp/frigate-config-granular:/config \
             -v /tmp/frigate-media-granular:/media/frigate \
             ${{ steps.setup.outputs.image-name }}-amd64
@@ -249,8 +249,8 @@ jobs:
           fi
           # the sweep still ran and the sentinel records the mode
           docker exec frigate-granular cat /config/.permissions_version | grep -qx "2:1000:1000:frigate"
-          # the root frigate process chowns the db it creates (first-boot immediacy)
-          docker exec frigate-granular stat -c %u /config/frigate.db | grep -qx 1000
+          # the root myVision process chowns the db it creates (first-boot immediacy)
+          docker exec frigate-granular stat -c %u /config/myVision.db | grep -qx 1000
           # plant a root-owned straggler; the per-boot sweep must reclaim it on restart
           docker exec frigate-granular sh -c 'mkdir -p /media/frigate/clips && touch /media/frigate/clips/straggler.webp'
           docker restart frigate-granular

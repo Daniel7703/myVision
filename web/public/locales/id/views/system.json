@@ -5,7 +5,7 @@
     "general": "Statistik Umum - myVision",
     "enrichments": "Statistik Enrichment - myVision",
     "logs": {
-      "frigate": "Log myVision - myVision",
+      "myVision": "Log myVision - myVision",
       "go2rtc": "Log Go2RTC - myVision",
       "nginx": "Log Nginx - myVision",
       "websocket": "Log Pesan - myVision"

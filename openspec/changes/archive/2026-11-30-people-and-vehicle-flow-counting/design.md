@@ -2,7 +2,7 @@
 
 ## Context
 
-Frigate 0.19 的检测链路是：检测器输出框 → tracker 维护 `TrackedObject` → `frigate/track/object_processing.py` 在摄像头进程内逐帧更新目标状态 → 通过队列把事件变化送到主进程，写入 `Event`、`Timeline` 等表。
+Frigate 0.19 的检测链路是：检测器输出框 → tracker 维护 `TrackedObject` → `myVision/track/object_processing.py` 在摄像头进程内逐帧更新目标状态 → 通过队列把事件变化送到主进程，写入 `Event`、`Timeline` 等表。
 
 现有可用于统计的数据都有口径问题：
 
@@ -40,7 +40,7 @@ Frigate 0.19 的检测链路是：检测器输出框 → tracker 维护 `Tracked
 
 ### 1. 在摄像头进程逐帧判定，而不是从 Timeline 事后推导
 
-在 `frigate/track/object_processing.py` 的目标更新回调中调用新的 `FlowCounter`，输入为相对坐标框、标签、目标 ID 和帧时间。
+在 `myVision/track/object_processing.py` 的目标更新回调中调用新的 `FlowCounter`，输入为相对坐标框、标签、目标 ID 和帧时间。
 
 理由：逐帧数据完整，能覆盖任意位置的计数线；`Timeline` 只在状态变化时落行，跨线瞬间不保证有记录。备选方案“把计数线当成细长区域，用 `entered_zone` 推导”被否决：区域进入是面积包含判定，不是线段穿越，方向也不可靠。
 
@@ -93,7 +93,7 @@ count         该小时通过次数
 - WebSocket 主题 `flow_counting`，载荷为 `{camera, line, direction, label, bucket_start, count, total, timestamp}`。
 - MQTT 主题 `frigate/<camera>/flow/<line>/<direction>`，保留消息为累计值。
 
-必须在 `frigate/comms/ws.py` 的出站分类器中显式登记 `flow_counting` 为按摄像头限权主题，否则该主题会被 fail-closed 丢弃。
+必须在 `myVision/comms/ws.py` 的出站分类器中显式登记 `flow_counting` 为按摄像头限权主题，否则该主题会被 fail-closed 丢弃。
 
 ### 7. 前端使用 apexcharts 与现有 Konva 画布
 
@@ -103,7 +103,7 @@ count         该小时通过次数
 
 ### 8. 清理与保留
 
-`frigate/events/cleanup.py` 增加按保留天数删除 `FlowCount` 旧行，默认与录像保留期一致，可单独配置。
+`myVision/events/cleanup.py` 增加按保留天数删除 `FlowCount` 旧行，默认与录像保留期一致，可单独配置。
 
 ## Risks / Trade-offs
 

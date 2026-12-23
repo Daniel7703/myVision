@@ -507,7 +507,7 @@ flowchart TB
 
 | 路径 | 用途 |
 | --- | --- |
-| `/config/frigate.db` | SQLite 主数据库 |
+| `/config/myVision.db` | SQLite 主数据库 |
 | `/config/config.yml` | 主配置 |
 | `/config/.jwt_secret` | JWT 密钥 |
 | `/config/.analytics.json` | 匿名遥测安装 ID |
@@ -1645,8 +1645,8 @@ flowchart TB
 
 ### 16.4 参考文档
 
-- `docs/docs/frigate/index.md`
-- `docs/docs/frigate/video_pipeline.md`
+- `docs/docs/myVision/index.md`
+- `docs/docs/myVision/video_pipeline.md`
 - `docs/docs/configuration/review.md`
 - `docs/docs/configuration/genai/review_summaries.md`
 - `docs/docs/configuration/genai/config.md`

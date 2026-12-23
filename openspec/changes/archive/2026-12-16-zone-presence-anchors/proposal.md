@@ -25,8 +25,8 @@
 
 ## Impact
 
-- 配置模型：`frigate/config/camera/zone.py`，配置校验测试。
-- 跟踪对象：`frigate/track/tracked_object.py` 的锚点坐标计算与区域成员判定。
+- 配置模型：`myVision/config/camera/zone.py`，配置校验测试。
+- 跟踪对象：`myVision/track/tracked_object.py` 的锚点坐标计算与区域成员判定。
 - 前端配置表单：区域字段组件、`web/src/types/frigateConfig.ts`、中英文设置文案及生成的配置翻译。
 - 文档：`docs/docs/configuration/zones.md`。
 - 不修改数据库结构、公开 API 路径、事件 JSON 顶层字段或 WebSocket 主题。

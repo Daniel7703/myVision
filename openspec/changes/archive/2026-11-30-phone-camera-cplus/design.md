@@ -53,7 +53,7 @@ X-Phone-Camera-Token: <device-token>
 
 发布 SDP offer。nginx 继续只允许 POST，go2rtc 负责 WHIP 会话和媒体端口。
 
-在 `frigate/api/auth.py` 中增加一个早于普通 JWT 流程的分支，仅当请求满足以下条件时才放行：
+在 `myVision/api/auth.py` 中增加一个早于普通 JWT 流程的分支，仅当请求满足以下条件时才放行：
 
 - 路径是 `/api/go2rtc/webrtc`。
 - 存在 `dst` 查询参数，且只指向一个已配对的手机摄像头。

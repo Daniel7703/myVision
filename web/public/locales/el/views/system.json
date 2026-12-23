@@ -5,7 +5,7 @@
     "general": "Γενικά στατιστικά - myVision",
     "enrichments": "Στατιστικά Εμπλουτισμού - myVision",
     "logs": {
-      "frigate": "myVision αρχέιο καταγραφών - myVision",
+      "myVision": "myVision αρχέιο καταγραφών - myVision",
       "go2rtc": "Αρχείο καταγραφής Go2RTC - myVision",
       "nginx": "Αρχείο καταγραφών Nginx - myVision"
     }

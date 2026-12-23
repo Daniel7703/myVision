@@ -45,5 +45,5 @@
 
 ## 8. 集成检查
 
-- [x] 8.1 运行全量后端测试与静态检查。验证：`python3 -u -m frigate.test` 全部通过，`ruff format --check frigate/` 与 `ruff check frigate/` 无新增问题。
+- [x] 8.1 运行全量后端测试与静态检查。验证：`python3 -u -m myVision.test` 全部通过，`ruff format --check myVision/` 与 `ruff check myVision/` 无新增问题。
 - [x] 8.2 端到端确认通道与现有通知并存：配置一个通道后产生通知，通道收到内容且现有 Web Push 与 MQTT 行为不变，清空通道配置后行为回到现状。验证：按该流程手工或脚本验证一次，通道状态与现有通知输出均符合预期。

@@ -28,9 +28,9 @@ if [[ -n "${FRIGATE_ROOT_SERVICES:-}" ]]; then
             continue
         fi
         case "$entry" in
-            frigate|go2rtc|nginx) ;;
+            myVision|go2rtc|nginx) ;;
             *)
-                echo "[ERROR] FRIGATE_ROOT_SERVICES contains unknown service '${entry}'; valid names are frigate, go2rtc, nginx" >&2
+                echo "[ERROR] FRIGATE_ROOT_SERVICES contains unknown service '${entry}'; valid names are myVision, go2rtc, nginx" >&2
                 exit 1
                 ;;
         esac

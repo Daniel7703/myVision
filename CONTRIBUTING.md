@@ -40,8 +40,8 @@ Pull requests that appear to be unreviewed AI output will be closed without revi
 
 - **Search for existing PRs** to avoid duplicating effort.
 - **Test your changes locally.** Your PR cannot be merged unless tests pass.
-- **Format your code.** Run `ruff format frigate` for Python and `npm run prettier:write` from the `web/` directory for frontend changes.
-- **Run the linter.** Run `ruff check frigate` for Python and `npm run lint` from `web/` for frontend.
+- **Format your code.** Run `ruff format myVision` for Python and `npm run prettier:write` from the `web/` directory for frontend changes.
+- **Run the linter.** Run `ruff check myVision` for Python and `npm run lint` from `web/` for frontend.
 - **One concern per PR.** Don't combine unrelated changes. A bugfix and a new feature should be separate PRs.
 
 ### What we look for in review
@@ -64,7 +64,7 @@ Pull requests that appear to be unreviewed AI output will be closed without revi
 - **Python** — use modern language features (type hints, pattern matching, f-strings, dataclasses)
 - **Formatting**: Ruff (configured in `pyproject.toml`)
 - **Linting**: Ruff
-- **Testing**: `python3 -u -m frigate.test` (runs the suite in parallel groups)
+- **Testing**: `python3 -u -m myVision.test` (runs the suite in parallel groups)
 - **Logging**: Use module-level `logger = logging.getLogger(__name__)` with lazy formatting
 - **Async**: All external I/O must be async. No blocking calls in async functions.
 - **Error handling**: Use specific exception types. Keep try blocks minimal.
@@ -85,10 +85,10 @@ Pull requests that appear to be unreviewed AI output will be closed without revi
 uv pip install --python .venv/bin/python ruff
 
 # Python
-python3 -u -m frigate.test                           # Run all tests in parallel groups
-python3 -u -m unittest frigate.test.test_ffmpeg_presets  # Run specific test
-ruff format frigate                                  # Format
-ruff check frigate                                   # Lint
+python3 -u -m myVision.test                          # Run all tests in parallel groups
+python3 -u -m unittest myVision.test.test_ffmpeg_presets  # Run specific test
+ruff format myVision                                 # Format
+ruff check myVision                                  # Lint
 
 # Frontend (from web/ directory)
 npm run build                                        # Build
@@ -100,7 +100,7 @@ npm run prettier:write                               # Format
 ## Project structure
 
 ```
-frigate/           # Python backend
+myVision/          # Python backend
   api/             # FastAPI route handlers
   config/          # Configuration parsing and validation
   detectors/       # Object detection backends

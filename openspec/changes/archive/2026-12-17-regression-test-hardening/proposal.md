@@ -19,7 +19,7 @@
 
 ## Impact
 
-- 后端测试：`frigate/test/`、`frigate/test/http_api/`、数据库初始化与附件测试。
+- 后端测试：`myVision/test/`、`myVision/test/http_api/`、数据库初始化与附件测试。
 - Sidecar 测试：`docker/chat-agent/tests/`。
 - 前端与 E2E：`web/e2e/specs/`、组件/单元测试、Playwright fixture 与 mock。
 - 文档与脚本：测试命令说明、CI 校验清单。

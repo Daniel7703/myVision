@@ -37,7 +37,7 @@
 
 ## Impact
 
-- 后端：`frigate/api/local_video.py` 的探测、间隙片段生成、播放列表生成和摄像头配置；`frigate/test/test_local_video.py`、`frigate/test/http_api/test_http_local_video.py`；本地视频文档。
+- 后端：`myVision/api/local_video.py` 的探测、间隙片段生成、播放列表生成和摄像头配置；`myVision/test/test_local_video.py`、`myVision/test/http_api/test_http_local_video.py`；本地视频文档。
 - 前端：`web/src/views/settings/CameraManagementView.tsx`、`web/src/components/settings/CameraWizardDialog.tsx`、`web/src/components/settings/wizard/Step1NameCamera.tsx`、`web/src/components/settings/wizard/Step4Validation.tsx`；`PhoneCameraDialog` 重构为向导内面板；`web/src/types/cameraWizard.ts`、`web/src/types/phoneCamera.ts`；`web/public/locales/{en,zh-CN}/views/settings.json`。
 - 测试：`web/e2e/specs/phone-camera.spec.ts`、`web/e2e/specs/camera-wizard-local-video.spec.ts`，以及本地视频单元和 HTTP 测试。
 - API：`POST /api/local_videos/probe` 和 `POST /api/local_videos/cameras` 的响应增加音频和循环停顿相关字段，保持向后兼容；手机摄像头 API 不变。

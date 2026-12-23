@@ -30,7 +30,7 @@
 - 前端入口：`web/index.html`、`web/login.html`、`web/public/phone-camera.html`、`web/public/phone-camera.js`。
 - 前端界面：`web/src/components/Logo.tsx` 及其所有使用点、`web/src/components/ErrorBoundaries.tsx`、`web/src/components/menu/GeneralSettings.tsx`、`web/src/components/overlay/LogInfoDialog.tsx`、`web/src/components/config-form/sections/BaseSection.tsx`，以及各页面 `document.title` 依赖的语言文件。
 - 语言资源：`web/public/locales/<language>/**/*.json` 中所有用户可见的 Frigate 与 Frigate+ 文案；以 en 与 zh-CN 为准，其他语言做同字面替换，不新增翻译键。
-- 配置说明：`frigate/config/**/*.py` 中会显示在配置编辑器的 `title` / `description`，`web/public/locales/en/config/*.json` 由 `generate_config_translations.py` 重新生成，`web/public/locales/zh-CN/config/*.json` 手工同步。
-- 后端用户可见消息：`frigate/api/classification.py`、`frigate/api/local_video.py`、`frigate/api/plus_util.py`、`frigate/comms/webpush.py` 等返回给界面的品牌文案。
+- 配置说明：`myVision/config/**/*.py` 中会显示在配置编辑器的 `title` / `description`，`web/public/locales/en/config/*.json` 由 `generate_config_translations.py` 重新生成，`web/public/locales/zh-CN/config/*.json` 手工同步。
+- 后端用户可见消息：`myVision/api/classification.py`、`myVision/api/local_video.py`、`myVision/api/plus_util.py`、`myVision/comms/webpush.py` 等返回给界面的品牌文案。
 - 测试：更新受文案影响的单元测试、e2e 断言与 mock 文本，并新增页签标题与品牌残留检查。
 - 明确不修改：`README.md`、`CONTRIBUTING.md`、`docs/`、运行日志、代码注释、内部符号与上述所有功能标识。

@@ -29,8 +29,8 @@ supervision 的 `MeanAveragePrecision`、`ConfusionMatrix`、`benchmark` 和数�
 
 ## Impact
 
-- 评估核心位于 `frigate/detection_evaluation/`，保留命令行入口 `testing-scripts/detection_eval.py`，并补充对应单元测试与使用文档。
-- 新增仅管理员可用的 `frigate/api/detection_evaluation.py`（在 `frigate/api/fastapi_app.py` 注册），以及 Settings 离线检测评估页面、前端 API 客户端、类型定义、菜单入口与中英文文案。
+- 评估核心位于 `myVision/detection_evaluation/`，保留命令行入口 `testing-scripts/detection_eval.py`，并补充对应单元测试与使用文档。
+- 新增仅管理员可用的 `myVision/api/detection_evaluation.py`（在 `myVision/api/fastapi_app.py` 注册），以及 Settings 离线检测评估页面、前端 API 客户端、类型定义、菜单入口与中英文文案。
 - 同步更新 `docs/static/frigate-api.yaml`、评估文档与前后端测试。
 - 复用现有 Python 依赖，不修改 `docker/main/requirements.txt`。
 - 不修改数据库结构、配置模型或检测运行时处理链；Web 与 API 入口复用同一离线评估核心。

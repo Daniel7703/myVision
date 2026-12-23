@@ -13,7 +13,7 @@ build-boards: $(BOARDS:%=build-%)
 push-boards: $(BOARDS:%=push-%)
 
 version:
-	echo 'VERSION = "$(VERSION)-$(COMMIT_HASH)"' > frigate/version.py
+	echo 'VERSION = "$(VERSION)-$(COMMIT_HASH)"' > myVision/version.py
 	echo 'VITE_GIT_COMMIT_HASH=$(COMMIT_HASH)' > web/.env
 
 local: version
@@ -54,8 +54,8 @@ run: local
 
 run_tests: local
 	docker run --rm --workdir=/opt/frigate --entrypoint= frigate:latest \
-		python3 -u -m frigate.test
+		python3 -u -m myVision.test
 	docker run --rm --workdir=/opt/frigate --entrypoint= frigate:latest \
-		python3 -u -m mypy --config-file frigate/mypy.ini frigate
+		python3 -u -m mypy --config-file myVision/mypy.ini myVision
 
 .PHONY: run_tests

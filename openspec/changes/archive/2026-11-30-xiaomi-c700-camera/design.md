@@ -62,7 +62,7 @@ go2rtc 支持多个 `-config` 参数，按顺序合并；`app.PatchConfig` 写�
 
 ### Decision 4: 在配置 API 层脱敏
 
-在 `frigate/api/app.py` 的 `_redact_go2rtc_credentials` 中增加 `xiaomi` 段处理：遍历账号映射，把每个 token 值替换为固定掩码。该函数已在 `GET /api/config` 中调用，覆盖所有已认证用户。管理员如需完整值，继续使用现有的 raw config 端点（仅管理员）。
+在 `myVision/api/app.py` 的 `_redact_go2rtc_credentials` 中增加 `xiaomi` 段处理：遍历账号映射，把每个 token 值替换为固定掩码。该函数已在 `GET /api/config` 中调用，覆盖所有已认证用户。管理员如需完整值，继续使用现有的 raw config 端点（仅管理员）。
 
 不把 token 写入日志；配置解析和错误信息只输出账号 ID 或流名。
 

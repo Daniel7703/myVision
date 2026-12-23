@@ -5,7 +5,7 @@
     "general": "Všeobecné štatistiky - myVision",
     "enrichments": "Štatistiky AI funkcií - myVision",
     "logs": {
-      "frigate": "Protokoly myVision - myVision",
+      "myVision": "Protokoly myVision - myVision",
       "go2rtc": "Protokoly Go2RTC - myVision",
       "nginx": "Protokoly Ngnix - myVision"
     }

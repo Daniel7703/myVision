@@ -2,9 +2,9 @@
 
 ## Context
 
-car1 的 LPR 使用车辆裁剪路径，因为 `objects.track` 只包含 `person`、`car`、`bicycle`、`motorcycle`，没有 `license_plate`。`frigate/data_processing/common/license_plate/mixin.py` 的 `lpr_process` 会取当前车辆框，把整帧转成 BGR，按运动掩码把非运动区域置黑，裁出车辆并放大一倍，再运行 YOLOv9 车牌检测，直接取置信度最高的车牌。这个流程没有验证车牌属于当前车辆，也没有拒绝贴边裁剪。
+car1 的 LPR 使用车辆裁剪路径，因为 `objects.track` 只包含 `person`、`car`、`bicycle`、`motorcycle`，没有 `license_plate`。`myVision/data_processing/common/license_plate/mixin.py` 的 `lpr_process` 会取当前车辆框，把整帧转成 BGR，按运动掩码把非运动区域置黑，裁出车辆并放大一倍，再运行 YOLOv9 车牌检测，直接取置信度最高的车牌。这个流程没有验证车牌属于当前车辆，也没有拒绝贴边裁剪。
 
-事件侧，`frigate/track/tracked_object.py` 的 `thumbnail_data` 由 `frigate/util/image.py` 的 `is_better_thumbnail` 选择。当前规则只看属性和车辆分数、面积，不看车牌是否可见。`to_dict()` 返回的 `recognized_license_plate` 来自最新的 `obj_data`，而 `frigate/events/maintainer.py` 只在字段非空时覆盖数据库，事件数据里没有车牌帧时间、车牌框、车牌裁剪图或冲突标记。结果是图片、车牌文本和车牌来源帧可以是三个不同的时间点。
+事件侧，`myVision/track/tracked_object.py` 的 `thumbnail_data` 由 `myVision/util/image.py` 的 `is_better_thumbnail` 选择。当前规则只看属性和车辆分数、面积，不看车牌是否可见。`to_dict()` 返回的 `recognized_license_plate` 来自最新的 `obj_data`，而 `myVision/events/maintainer.py` 只在字段非空时覆盖数据库，事件数据里没有车牌帧时间、车牌框、车牌裁剪图或冲突标记。结果是图片、车牌文本和车牌来源帧可以是三个不同的时间点。
 
 现有 LPR 配置中 `format=None`、`min_plate_length=4`、`replace_rules=[]`、`known_plates={}`。`_get_cluster_rep` 按平均字符置信度选择代表，截断字符串字符少，平均置信度往往更高。`京L87802` 的完整版本置信度 0.9737，`京87802` 为 0.9992，`87802` 为 0.9988，截断版本因此稳定胜出。
 
@@ -197,9 +197,9 @@ rank = (distance, -detection_score)
 | `plate_variants` | list | 调试模式下最多 8 个 `{plate, score, count}` |
 | `plate_crop` | string | 车牌裁剪图相对文件名，没有时为 null |
 
-`frigate/track/tracked_object.py` 维护单一的 `plate_evidence` 字典，包含上述字段。LPR 更新时整体替换 `plate_evidence`，不允许只更新车牌文本。`to_dict()` 从 `plate_evidence` 返回事件车牌，不再从最新的 `obj_data["recognized_license_plate"]` 直接取值。
+`myVision/track/tracked_object.py` 维护单一的 `plate_evidence` 字典，包含上述字段。LPR 更新时整体替换 `plate_evidence`，不允许只更新车牌文本。`to_dict()` 从 `plate_evidence` 返回事件车牌，不再从最新的 `obj_data["recognized_license_plate"]` 直接取值。
 
-`frigate/events/maintainer.py` 在写入事件时：
+`myVision/events/maintainer.py` 在写入事件时：
 
 - 如果 `plate_evidence` 完整，一次性写入全部字段。
 - 如果 `plate_evidence` 为空，不覆盖已有完整证据。
@@ -236,7 +236,7 @@ CLIPS_DIR/{camera}-{event_id}-plate.webp
 - 使用未叠加框、未加时间戳的原始车牌裁剪，质量使用 `snapshots.quality`。
 - 如果最佳观测不可用，回退到事件中分数最高且未贴边的车牌裁剪。
 - 没有车牌或没有可用裁剪时不写文件，`plate_crop` 为 null。
-- 新增 `get_event_plate_path(event)`、`get_event_plate_bytes(event)` 和 `delete_event_plate(event)`，路径规则集中在 `frigate/util/file.py`。
+- 新增 `get_event_plate_path(event)`、`get_event_plate_bytes(event)` 和 `delete_event_plate(event)`，路径规则集中在 `myVision/util/file.py`。
 - 新增 `GET /api/events/{event_id}/plate.jpg`，支持 `height` 和 `quality` 参数，权限与事件快照一致。没有文件时返回 404，前端隐藏图片，不显示破图。
 - 删除事件、事件过期和录像清理时同步删除 `-plate.webp`。启动清理可以扫描孤儿文件，但必须只删除符合 `{camera}-{event_id}-plate.webp` 且事件不存在的文件。
 - 车牌裁剪图不得被当作事件快照返回。缩略图接口和快照接口的语义不变。
@@ -261,10 +261,10 @@ CLIPS_DIR/{camera}-{event_id}-plate.webp
 
 应用位置：
 
-- `frigate/events/maintainer.py` 写入 `box` 和 `plate_box` 前。
-- `frigate/track/tracked_object.py` 选择缩略图和计算区域前。
-- `frigate/util/image.py` 的 `get_snapshot_bytes` 在裁剪和画框前再次清洗，容忍历史反向框。
-- `frigate/api/media.py` 的快照接口在读取旧事件时清洗框，避免历史数据导致 500。
+- `myVision/events/maintainer.py` 写入 `box` 和 `plate_box` 前。
+- `myVision/track/tracked_object.py` 选择缩略图和计算区域前。
+- `myVision/util/image.py` 的 `get_snapshot_bytes` 在裁剪和画框前再次清洗，容忍历史反向框。
+- `myVision/api/media.py` 的快照接口在读取旧事件时清洗框，避免历史数据导致 500。
 
 历史 17 个反向框不批量改写，避免在变更中做不可逆的数据修复；渲染层容错后旧事件仍可正常查看。
 

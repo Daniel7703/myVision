@@ -58,7 +58,7 @@ type LogState = { entries: LogEntry[]; shift: boolean; stick: boolean };
 
 function Logs() {
   const { t } = useTranslation(["views/system"]);
-  const [logService, setLogService] = useState<LogType>("frigate");
+  const [logService, setLogService] = useState<LogType>("myVision");
   const isWebsocket = logService === "websocket";
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const logWrapperRef = useRef<HTMLDivElement>(null);
@@ -585,7 +585,7 @@ function Logs() {
             <div
               className={cn(
                 "flex items-center",
-                logService == "frigate" ? "col-span-2" : "col-span-1",
+                logService == "myVision" ? "col-span-2" : "col-span-1",
               )}
             >
               {t("logs.type.tag")}
@@ -593,7 +593,7 @@ function Logs() {
             <div
               className={cn(
                 "col-span-5 flex items-center",
-                logService == "frigate"
+                logService == "myVision"
                   ? "md:col-span-7 lg:col-span-8"
                   : "md:col-span-8 lg:col-span-9",
               )}
@@ -701,7 +701,7 @@ function LogLineData({
       <div
         className={cn(
           "log-section flex size-full items-center pr-2",
-          logService == "frigate" ? "col-span-2" : "col-span-1",
+          logService == "myVision" ? "col-span-2" : "col-span-1",
         )}
       >
         <div className="w-full overflow-hidden text-ellipsis whitespace-nowrap">
@@ -711,7 +711,7 @@ function LogLineData({
       <div
         className={cn(
           "log-content col-span-5 flex size-full items-center justify-between px-2 md:px-0 md:pr-2",
-          logService == "frigate"
+          logService == "myVision"
             ? "md:col-span-7 lg:col-span-8"
             : "md:col-span-8 lg:col-span-9",
         )}

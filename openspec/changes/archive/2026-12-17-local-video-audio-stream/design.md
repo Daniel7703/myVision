@@ -2,7 +2,7 @@
 
 ## Context
 
-本地视频摄像头当前由 `frigate/api/local_video.py` 生成单个 FFmpeg loop 输入，roles 包含 `record`、`detect`、`audio`，但不写 `go2rtc` 配置。Live 无同名 stream 时由前端回退到 JSMpeg，JSMpeg 不支持音频且隐藏音频按钮。多个 FFmpeg 进程分别读取同一 loop 文件并从各自启动时刻开始循环，也会让音频事件、字幕和浏览器画面时间基准不一致。
+本地视频摄像头当前由 `myVision/api/local_video.py` 生成单个 FFmpeg loop 输入，roles 包含 `record`、`detect`、`audio`，但不写 `go2rtc` 配置。Live 无同名 stream 时由前端回退到 JSMpeg，JSMpeg 不支持音频且隐藏音频按钮。多个 FFmpeg 进程分别读取同一 loop 文件并从各自启动时刻开始循环，也会让音频事件、字幕和浏览器画面时间基准不一致。
 
 ## Goals / Non-Goals
 

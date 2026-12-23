@@ -1,7 +1,7 @@
 ## 1. 数据模型与迁移
 
-- [x] 1.1 在 `frigate/models.py` 新增 `TrackedTarget` 模型，包含 `id`、`name`、`kind`、`enabled`、`cameras`、`face_name`、`plate_pattern`、`match_mode`、`match_distance`、`cooldown`、`notify`、`thumbnail_path`、`notes`、`created_at`、`updated_at`
-- [x] 1.2 在 `frigate/models.py` 新增 `TrackedTargetHit` 模型，包含 `id`、`target_id`、`camera`、`event_id`、`object_id`、`kind`、`value`、`score`、`snapshot_path`、`timestamp`
+- [x] 1.1 在 `myVision/models.py` 新增 `TrackedTarget` 模型，包含 `id`、`name`、`kind`、`enabled`、`cameras`、`face_name`、`plate_pattern`、`match_mode`、`match_distance`、`cooldown`、`notify`、`thumbnail_path`、`notes`、`created_at`、`updated_at`
+- [x] 1.2 在 `myVision/models.py` 新增 `TrackedTargetHit` 模型，包含 `id`、`target_id`、`camera`、`event_id`、`object_id`、`kind`、`value`、`score`、`snapshot_path`、`timestamp`
 - [x] 1.3 按现有 Peewee 初始化方式为两个模型建立索引：命中表 `(target_id, timestamp)`、`(camera, timestamp)`，目标表 `(enabled)`
 - [x] 1.4 将两个模型加入数据库建表与关闭清理流程，确认全新数据库和已有数据库都能正常启动
 
@@ -26,7 +26,7 @@
 ## 4. 实时匹配与命中
 
 - [x] 4.1 新增追踪目标匹配模块，负责字符串比较、目标缓存刷新和命中判定，不引入阻塞 IO
-- [x] 4.2 在 `frigate/track/object_processing.py` 的 `set_sub_label` 中匹配人脸目标，命中时带上相机、事件、对象与置信度
+- [x] 4.2 在 `myVision/track/object_processing.py` 的 `set_sub_label` 中匹配人脸目标，命中时带上相机、事件、对象与置信度
 - [x] 4.3 在车牌处理链 `rep_plate` 可用处匹配车牌目标，支持精确匹配与复用 `lpr.match_distance` 的模糊匹配
 - [x] 4.4 实现按 `object_id` 去重，同一对象只产生一条命中
 - [x] 4.5 实现按目标与相机的冷却窗口，默认 60 秒并允许目标覆盖
@@ -37,8 +37,8 @@
 
 ## 5. 实时通知
 
-- [x] 5.1 在 `frigate/comms/ws.py` 的 fail-closed 分类器中把 `watchlist_hit` 登记为 `("camera",)`，防止广播被丢弃
-- [x] 5.2 在 `frigate/comms/webpush.py` 新增 `send_watchlist_hit`，沿用 `send_trigger` 的入队与去重方式
+- [x] 5.1 在 `myVision/comms/ws.py` 的 fail-closed 分类器中把 `watchlist_hit` 登记为 `("camera",)`，防止广播被丢弃
+- [x] 5.2 在 `myVision/comms/webpush.py` 新增 `send_watchlist_hit`，沿用 `send_trigger` 的入队与去重方式
 - [x] 5.3 通知内容包含目标名称、类型、摄像头、识别值与时间，点击后跳转到对应的核查或事件位置
 - [x] 5.4 逐用户检查摄像头访问权限，只向有权限且已注册推送的用户发送
 - [x] 5.5 通知总开关关闭或没有可用订阅时仍写入命中记录并提升核查等级

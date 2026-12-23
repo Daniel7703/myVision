@@ -6,9 +6,9 @@
 
 现状约束（已核对代码）：
 
-- provider 客户端集中在 `frigate/genai`：客户端基类提供 `supports_vision()`、`list_models()`、`list_model_capabilities()`、`chat_with_tools()`、`generate_fast_behavior_triage()` 等能力，`frigate/genai/manager.py` 按 `FrigateConfig.genai` 的 provider 名称与角色管理客户端。
-- 结构化输出已有生产级 schema：`frigate/genai/types.py` 的 `FastTriageOutput`、`frigate/genai/prompts.py` 的 `build_fast_behavior_triage_prompt()` 与 `build_fast_behavior_triage_response_format()`。
-- 聊天工具的 schema 与实现来自同一注册表（`frigate/genai/tool_registry.py` 的 `get_tool_definitions()`、`build_tool_specs()`、`strip_tool_access()`、`get_write_tool_names()`）。
+- provider 客户端集中在 `myVision/genai`：客户端基类提供 `supports_vision()`、`list_models()`、`list_model_capabilities()`、`chat_with_tools()`、`generate_fast_behavior_triage()` 等能力，`myVision/genai/manager.py` 按 `FrigateConfig.genai` 的 provider 名称与角色管理客户端。
+- 结构化输出已有生产级 schema：`myVision/genai/types.py` 的 `FastTriageOutput`、`myVision/genai/prompts.py` 的 `build_fast_behavior_triage_prompt()` 与 `build_fast_behavior_triage_response_format()`。
+- 聊天工具的 schema 与实现来自同一注册表（`myVision/genai/tool_registry.py` 的 `get_tool_definitions()`、`build_tool_specs()`、`strip_tool_access()`、`get_write_tool_names()`）。
 - `scripts/run-regression-tests.sh` 的既有不变式是「不读用户 `config/config.yml`、不访问外部 API」，并在脚本顶部取消代理与 `FRIGATE_CONFIG_FILE`。
 - 基准必须与运行时解耦：不得新增对外业务 API、不得改变聊天与快速行为研判的运行时行为。
 
@@ -34,7 +34,7 @@
 
 ### 1. 运行器形态：独立离线 CLI，不进 Frigate 进程
 
-基准运行器作为独立进程运行，只依赖 `frigate.genai` 的 provider 客户端构造路径，不启动 Frigate 主进程、不写数据库、不注册 WebSocket 主题、不占用描述 worker 池。
+基准运行器作为独立进程运行，只依赖 `myVision.genai` 的 provider 客户端构造路径，不启动 Frigate 主进程、不写数据库、不注册 WebSocket 主题、不占用描述 worker 池。
 
 - 备选 A：在 Frigate 进程内提供管理端触发。拒绝：违反「不新增对外业务 API」，且基准失败或慢请求会影响正常功能。
 - 备选 B：在 chat sidecar 内运行。拒绝：需要 harness 进程与额外网络，破坏离线可重复性。
@@ -75,7 +75,7 @@
 
 ### 8. 视觉夹具：固定字节的合成素材，运行时不再生成
 
-视觉夹具为 AI 生成或程序化合成的素材，以固定文件形式随基准目录提交，并记录生成方式与校验和。运行器只读取固定字节，不在运行时调用模型生成夹具，也不抓取任何相机帧。`frigate/genai/utils.py` 现有的纯灰图只能用于计费测量，不足以支撑场景理解用例，因此需要更有内容的合成场景。
+视觉夹具为 AI 生成或程序化合成的素材，以固定文件形式随基准目录提交，并记录生成方式与校验和。运行器只读取固定字节，不在运行时调用模型生成夹具，也不抓取任何相机帧。`myVision/genai/utils.py` 现有的纯灰图只能用于计费测量，不足以支撑场景理解用例，因此需要更有内容的合成场景。
 
 - 备选 A：运行时抓取相机 preview 帧。拒绝：隐私风险与不确定性。
 - 备选 B：运行时让模型生成图片。拒绝：不确定、需要额外提供方能力。

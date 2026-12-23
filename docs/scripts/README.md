@@ -12,10 +12,10 @@ Instead of manually writing UI instructions for every YAML block, this script re
 
 ### Prerequisites
 
-Run from the repository root. The script imports Frigate's Python config models directly, so the `frigate` package must be importable:
+Run from the repository root. The script imports Frigate's Python config models directly, so the `myVision` package must be importable:
 
 ```bash
-# From repo root -- no extra install needed if your environment can import frigate
+# From repo root -- no extra install needed if your environment can import myVision
 python3 docs/scripts/generate_ui_tabs.py --help
 ```
 
@@ -175,7 +175,7 @@ docs/scripts/
 
 | Source | Path | What it provides |
 |--------|------|------------------|
-| Pydantic models | `frigate/config/` | Field names, types, defaults, nesting |
+| Pydantic models | `myVision/config/` | Field names, types, defaults, nesting |
 | JSON schema | Generated from Pydantic at runtime | Full schema with `$defs` and `$ref` |
 | i18n (global) | `web/public/locales/en/config/global.json` | Field labels for global settings |
 | i18n (cameras) | `web/public/locales/en/config/cameras.json` | Field labels for camera settings |

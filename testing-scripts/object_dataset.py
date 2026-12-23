@@ -2,8 +2,8 @@
 Object classification investigation script.
 
 Standalone replica of Frigate's custom object classification inference pipeline
-(see frigate/data_processing/real_time/custom_classification.py and
-frigate/util/classification.py) for analyzing a training dataset outside the
+(see myVision/data_processing/real_time/custom_classification.py and
+myVision/util/classification.py) for analyzing a training dataset outside the
 running service. Useful for:
 
   - Diagnosing why a class produces false positives / misidentifications

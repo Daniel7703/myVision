@@ -6,7 +6,7 @@
 
 ## What Changes
 
-- 显式纳入版本控制以下交付文件：`frigate/config/phone_camera.py`、`frigate/phone_camera/urls.py`、`frigate/test/test_phone_camera_config.py`、`frigate/test/test_phone_camera_urls.py`、`openspec/specs/chat-event-video/spec.md`，以及两个已归档 change 目录。
+- 显式纳入版本控制以下交付文件：`myVision/config/phone_camera.py`、`myVision/phone_camera/urls.py`、`myVision/test/test_phone_camera_config.py`、`myVision/test/test_phone_camera_urls.py`、`openspec/specs/chat-event-video/spec.md`，以及两个已归档 change 目录。
 - 清理工作区中的运行产物：`logs/`、`docker/chat-agent/logs/`、`.playwright-mcp/` 和空文件 `300000`。
 - 为 `logs/`、`docker/chat-agent/logs/`、`.playwright-mcp/` 增加忽略规则，避免后续再次进入未跟踪列表。
 - 将含本机解释器路径的 `.devrun/run-chat-agent.sh` 加入 `.devrun/.gitignore`，不纳入版本控制。

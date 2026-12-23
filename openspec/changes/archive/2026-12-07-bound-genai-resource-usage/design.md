@@ -34,7 +34,7 @@
 
 ### 1. 使用自定义有界执行器，而不是直接使用 ThreadPoolExecutor
 
-新增 `frigate/data_processing/post/task_executor.py`，实现 `BoundedDescriptionExecutor`。它使用 `threading.Condition` 和 `OrderedDict` 管理待处理任务，启动固定数量的 daemon worker。`submit(key, job)` 的行为：
+新增 `myVision/data_processing/post/task_executor.py`，实现 `BoundedDescriptionExecutor`。它使用 `threading.Condition` 和 `OrderedDict` 管理待处理任务，启动固定数量的 daemon worker。`submit(key, job)` 的行为：
 
 - 同一个 key 已有待处理任务时，用新任务替换旧任务，保留最新结果。
 - 同一个 key 正在执行时，允许保留一个待处理任务；执行结束后再运行一次。
@@ -60,7 +60,7 @@
 
 ### 2.1 快速研判使用独立 daemon 执行器
 
-标准 `ThreadPoolExecutor` 的 worker 是非 daemon 线程，解释器退出时 `concurrent.futures.thread._python_exit` 会 join 它们。如果 provider 不响应 socket 超时，fast triage 会阻塞进程退出。为消除这个边界，在 `frigate/data_processing/post/task_executor.py` 增加 `DaemonTaskExecutor`：
+标准 `ThreadPoolExecutor` 的 worker 是非 daemon 线程，解释器退出时 `concurrent.futures.thread._python_exit` 会 join 它们。如果 provider 不响应 socket 超时，fast triage 会阻塞进程退出。为消除这个边界，在 `myVision/data_processing/post/task_executor.py` 增加 `DaemonTaskExecutor`：
 
 - 固定 2 个 daemon worker，FIFO 队列，`submit()` 返回 `concurrent.futures.Future`。
 - 不做 key 合并或丢弃。fast triage 已有每相机单飞，待处理数量上界为摄像头数，不需要第二套取舍策略。
@@ -95,7 +95,7 @@
 - 对象实时帧使用 `OBJECT_DESCRIPTION_IMAGE_HEIGHT = 256`
 - 对象实时帧使用 `OBJECT_DESCRIPTION_JPEG_QUALITY = 80`
 
-`frigate/util/image.py` 的 `create_thumbnail` 增加可选 `quality` 参数，默认值保持 100，避免影响其他潜在调用方。对象描述调用时传 `height=256, quality=80`。
+`myVision/util/image.py` 的 `create_thumbnail` 增加可选 `quality` 参数，默认值保持 100，避免影响其他潜在调用方。对象描述调用时传 `height=256, quality=80`。
 
 新增一个用于任意 JPEG 字节的压缩函数，按比例缩放到高度不超过 320，再以 quality 85 重新编码。它用于：
 
@@ -109,7 +109,7 @@ Review 预览帧当前已经缩到约 180px，但编码质量仍是 100，改为
 
 ### 5. 对象描述使用短超时和零重试
 
-在 `frigate/genai/__init__.py` 增加：
+在 `myVision/genai/__init__.py` 增加：
 
 - `OBJECT_DESCRIPTION_TIMEOUT = 15`
 - `OBJECT_DESCRIPTION_MAX_RETRIES = 0`
@@ -163,7 +163,7 @@ OpenAI provider 会同时使用 timeout 和 `max_retries`。Gemini 使用 timeou
 
 ### 9. 全局 face/LPR 开关只作为总开关
 
-`frigate/config/config.py` 的 `allowed_fields_map` 中删除 `face_recognition` 和 `lpr` 的 `enabled`，保留 `min_area`、`expire_time`、`enhancement`、`format`。结果是：
+`myVision/config/config.py` 的 `allowed_fields_map` 中删除 `face_recognition` 和 `lpr` 的 `enabled`，保留 `min_area`、`expire_time`、`enhancement`、`format`。结果是：
 
 - 全局 `enabled: true` 不再把摄像头的 `enabled` 改成 true。
 - 摄像头没有写 `enabled` 时保持默认 false。

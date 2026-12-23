@@ -109,7 +109,7 @@ If you are setting up Frigate on a Linux device via SSH, you can use [nano](http
 
 :::note
 
-This `docker-compose.yml` file is just a starter for amd64 devices. You will need to customize it for your setup as detailed in the [Installation docs](/frigate/installation#docker).
+This `docker-compose.yml` file is just a starter for amd64 devices. You will need to customize it for your setup as detailed in the [Installation docs](/myVision/installation#docker).
 
 :::
 `docker-compose.yml`
@@ -137,7 +137,7 @@ Now you should be able to start Frigate by running `docker compose up -d` from w
 
 ## Configuring Frigate
 
-This section assumes that you already have an environment setup as described in [Installation](../frigate/installation.md). You should also configure your cameras according to the [camera setup guide](/frigate/camera_setup). Pay particular attention to the section on choosing a detect resolution.
+This section assumes that you already have an environment setup as described in [Installation](../myVision/installation.md). You should also configure your cameras according to the [camera setup guide](/myVision/camera_setup). Pay particular attention to the section on choosing a detect resolution.
 
 <Tabs
 groupId="setup-method"

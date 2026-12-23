@@ -27,7 +27,7 @@
 
 ### D1: 独立离线包与 CLI
 
-评估核心位于 `frigate/detection_evaluation/`，按职责拆分为数据模型、数据集加载、预测加载、匹配与指标、报告、核对图和 CLI 模块，随主镜像一起分发。`testing-scripts/detection_eval.py` 仍是命令行入口，启动时把仓库根目录加入 `sys.path`，参数采用显式命令行选项。测试放在 `testing-scripts/tests/`。后端 API 与前端页面直接复用同一评估核心，不复制算法。
+评估核心位于 `myVision/detection_evaluation/`，按职责拆分为数据模型、数据集加载、预测加载、匹配与指标、报告、核对图和 CLI 模块，随主镜像一起分发。`testing-scripts/detection_eval.py` 仍是命令行入口，启动时把仓库根目录加入 `sys.path`，参数采用显式命令行选项。测试放在 `testing-scripts/tests/`。后端 API 与前端页面直接复用同一评估核心，不复制算法。
 
 ### D2: 统一内部数据模型
 
@@ -63,7 +63,7 @@ API 将 `EvaluationInputError` 和请求错误转换为 400 响应 `{success: fa
 
 ### D6: 管理界面与 API 评估入口
 
-后端新增仅管理员可调用的 `POST /detection-evaluation/run`，接收 multipart 字段 `format`、`images_zip`、`labels_zip`、`classes_file`、`annotations_file`、`predictions`、`confidence_threshold`、`iou_threshold` 和 `generate_overlays`，在临时目录中安全解压并复用 `frigate/detection_evaluation/` 的加载、匹配、指标和报告逻辑。上传与解压限制为 ZIP 256 MiB、JSON 16 MiB、classes 2 MiB、解压总量 1 GiB、最多 10000 个文件，拒绝加密条目、符号链接、绝对路径、盘符和 `..` 路径，请求完成后清理临时目录且不修改输入。
+后端新增仅管理员可调用的 `POST /detection-evaluation/run`，接收 multipart 字段 `format`、`images_zip`、`labels_zip`、`classes_file`、`annotations_file`、`predictions`、`confidence_threshold`、`iou_threshold` 和 `generate_overlays`，在临时目录中安全解压并复用 `myVision/detection_evaluation/` 的加载、匹配、指标和报告逻辑。上传与解压限制为 ZIP 256 MiB、JSON 16 MiB、classes 2 MiB、解压总量 1 GiB、最多 10000 个文件，拒绝加密条目、符号链接、绝对路径、盘符和 `..` 路径，请求完成后清理临时目录且不修改输入。
 
 前端在 Settings 的系统分组新增管理员页面 `systemDetectionEvaluation`，提供格式选择、文件上传、阈值、核对图开关、运行状态、错误列表、结果表格、`report.json` 和 `report.md` 下载以及核对图预览，并同步 en/zh 文案、OpenAPI 和文档。该入口不修改检测运行时、配置或数据库。
 
@@ -80,7 +80,7 @@ API 将 `EvaluationInputError` 和请求错误转换为 400 响应 `{success: fa
 
 ## Migration Plan
 
-- 评估核心从 `testing-scripts/detection_evaluation/` 迁移到 `frigate/detection_evaluation/`，以随主镜像分发并供 API、CLI 和测试共享。
+- 评估核心从 `testing-scripts/detection_evaluation/` 迁移到 `myVision/detection_evaluation/`，以随主镜像分发并供 API、CLI 和测试共享。
 - 保留 `testing-scripts/detection_eval.py` 命令行入口，并保留原有评估测试路径与命令。
 - 新增管理员 API、设置页面、翻译、OpenAPI 与文档，不涉及数据库或配置迁移。
 - 回滚时移除新增 API、前端页面与文档改动；CLI 可以保留在原入口，或随评估核心一起移除。

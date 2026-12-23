@@ -5,8 +5,8 @@
 当前媒体同步是一个只处理孤立文件的维护任务：
 
 - `POST /api/media/sync` 接收 `dry_run`、`media_types`、`force`、`verbose`，仅管理员可调用。
-- `frigate/jobs/media_sync.py` 用单飞（single-flight）后台线程执行，任务状态通过 WebSocket 广播。
-- `frigate/util/media.py` 的六个 `sync_*` 函数分别扫描磁盘与数据库，找出数据库未引用的文件；默认在删除比例超过 50% 时中止，`force=true` 才绕过。
+- `myVision/jobs/media_sync.py` 用单飞（single-flight）后台线程执行，任务状态通过 WebSocket 广播。
+- `myVision/util/media.py` 的六个 `sync_*` 函数分别扫描磁盘与数据库，找出数据库未引用的文件；默认在删除比例超过 50% 时中止，`force=true` 才绕过。
 - 前端 `MediaSyncSettingsView` 只展示孤立文件相关字段，没有“彻底清空某一类媒体”的入口。
 
 重置模式与普通同步有本质区别：它不寻找孤立文件，而是按用户选择的媒体类型删除全部符合条件的文件和数据库引用。这个操作不可撤销，必须与现有的安全阈值、孤立文件语义分开，避免一次误操作被普通同步复用。
@@ -41,7 +41,7 @@
 
 ### 1. 重置使用独立执行分支，不修改孤立文件同步函数
 
-在 `frigate/util/media.py` 中新增按类型的 `reset_*` 函数和一个 `reset_all_media(media_types)` 入口，由 `sync_all_media(..., reset=True)` 或任务运行器分支调用。现有六个 `sync_*` 函数保持不变。
+在 `myVision/util/media.py` 中新增按类型的 `reset_*` 函数和一个 `reset_all_media(media_types)` 入口，由 `sync_all_media(..., reset=True)` 或任务运行器分支调用。现有六个 `sync_*` 函数保持不变。
 
 理由：
 
@@ -198,7 +198,7 @@ reset: bool = False
 
 后端：
 
-- 新增 `frigate/test/test_media_sync_reset.py`，使用内存 SQLite 和临时目录，覆盖六种类型、`all`、活动录像/核查删除、`Event.has_clip` 清理、缺失文件、部分删除失败、进行中导出保护、普通同步回归。
+- 新增 `myVision/test/test_media_sync_reset.py`，使用内存 SQLite 和临时目录，覆盖六种类型、`all`、活动录像/核查删除、`Event.has_clip` 清理、缺失文件、部分删除失败、进行中导出保护、普通同步回归。
 - API 校验测试覆盖：`reset=true` 与任一普通选项 true 返回 422 且不创建任务；合法重置返回 202；任务状态包含 `reset=true`；非管理员被拒绝。
 - 任务测试覆盖 `start_media_sync_job(reset=True)` 传递到 job 和结果。
 

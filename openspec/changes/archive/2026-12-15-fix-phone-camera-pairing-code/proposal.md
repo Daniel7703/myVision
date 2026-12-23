@@ -24,7 +24,7 @@
 
 ## Impact
 
-- 后端：`frigate/api/phone_camera.py`、`frigate/phone_camera/config.py`，必要时新增一致性检查模块；`frigate/test/http_api/test_http_phone_camera.py` 及手机摄像头相关单元测试。
+- 后端：`myVision/api/phone_camera.py`、`myVision/phone_camera/config.py`，必要时新增一致性检查模块；`myVision/test/http_api/test_http_phone_camera.py` 及手机摄像头相关单元测试。
 - 前端：`web/src/components/settings/phone/PhoneCameraPanel.tsx`、`web/src/types/phoneCamera.ts`、`web/public/locales/{en,zh-CN}/views/settings.json`。`zh-Hant` 当前没有 `phoneCamera` 命名空间，本次不扩展补齐，继续使用英文回退。
 - 测试：`web/e2e/specs/phone-camera.spec.ts` 或手机摄像头向导相关 E2E；开发环境真实 API 冒烟脚本。
 - 配置/状态：`config/config.yml` 与 `config/.phone_camera_state.json` 的现有数据无需手工迁移，由接口在读取或重新配对时兼容处理。

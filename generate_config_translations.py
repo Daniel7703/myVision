@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 from typing import Any, get_args, get_origin
 
-from frigate.config.config import FrigateConfig
-from frigate.util.schema import get_config_schema
+from myVision.config.config import FrigateConfig
+from myVision.util.schema import get_config_schema
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -109,6 +109,14 @@ def extract_translations_from_schema(
                             if k not in ("label", "description")
                         }
                         field_translations.update(nested_without_root)
+            # A closed object (additionalProperties is false) still declares
+            # its own properties, so its nested fields need their labels too
+            elif "properties" in field_schema:
+                nested = extract_translations_from_schema(field_schema, defs=defs)
+                nested_without_root = {
+                    k: v for k, v in nested.items() if k not in ("label", "description")
+                }
+                field_translations.update(nested_without_root)
         # Handle items with $ref (for array types)
         elif "items" in field_schema:
             items = field_schema["items"]
@@ -350,22 +358,22 @@ def main():
         # Add camera-level fields to global config documentation if applicable
         CAMERA_LEVEL_FIELDS = {
             "birdseye": (
-                "frigate.config.camera.birdseye",
+                "myVision.config.camera.birdseye",
                 "BirdseyeCameraConfig",
                 ["order"],
             ),
             "ffmpeg": (
-                "frigate.config.camera.ffmpeg",
+                "myVision.config.camera.ffmpeg",
                 "CameraFfmpegConfig",
                 ["inputs"],
             ),
             "lpr": (
-                "frigate.config.classification",
+                "myVision.config.classification",
                 "CameraLicensePlateRecognitionConfig",
                 ["expire_time"],
             ),
             "semantic_search": (
-                "frigate.config.classification",
+                "myVision.config.classification",
                 "CameraSemanticSearchConfig",
                 ["triggers"],
             ),
@@ -452,13 +460,13 @@ def main():
     # Handle camera-level configs that aren't top-level FrigateConfig fields
     # These are defined as fields in CameraConfig, so we extract title/description from there
     camera_level_configs = {
-        "camera_mqtt": ("frigate.config.camera.mqtt", "CameraMqttConfig", "mqtt"),
-        "camera_ui": ("frigate.config.camera.ui", "CameraUiConfig", "ui"),
-        "onvif": ("frigate.config.camera.onvif", "OnvifConfig", "onvif"),
+        "camera_mqtt": ("myVision.config.camera.mqtt", "CameraMqttConfig", "mqtt"),
+        "camera_ui": ("myVision.config.camera.ui", "CameraUiConfig", "ui"),
+        "onvif": ("myVision.config.camera.onvif", "OnvifConfig", "onvif"),
     }
 
     # Import CameraConfig to extract field metadata
-    from frigate.config.camera.camera import CameraConfig
+    from myVision.config.camera.camera import CameraConfig
 
     camera_config_schema = CameraConfig.model_json_schema()
     camera_properties = camera_config_schema.get("properties", {})
@@ -529,7 +537,7 @@ def main():
         if "camera_config_schema" in locals():
             camera_schema = camera_config_schema
         else:
-            from frigate.config.camera.camera import CameraConfig
+            from myVision.config.camera.camera import CameraConfig
 
             camera_schema = CameraConfig.model_json_schema()
 

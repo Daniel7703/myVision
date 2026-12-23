@@ -4,7 +4,7 @@
     "general": "Thống kê Chung - myVision",
     "enrichments": "Thống kê Làm giàu Dữ liệu - myVision",
     "logs": {
-      "frigate": "Nhật ký myVision - myVision",
+      "myVision": "Nhật ký myVision - myVision",
       "go2rtc": "Nhật ký Go2RTC - myVision",
       "nginx": "Nhật ký Nginx - myVision"
     },

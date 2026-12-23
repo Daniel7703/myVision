@@ -26,7 +26,7 @@
 
 ## Impact
 
-- 后端：`frigate/genai/agent_skills.py`、`frigate/genai/tool_registry.py`、`frigate/api/chat.py`、`frigate/api/chat_harness.py`、`frigate/api/mcp_server.py`、`frigate/config/chat.py`、配置写入辅助模块。
+- 后端：`myVision/genai/agent_skills.py`、`myVision/genai/tool_registry.py`、`myVision/api/chat.py`、`myVision/api/chat_harness.py`、`myVision/api/mcp_server.py`、`myVision/config/chat.py`、配置写入辅助模块。
 - sidecar：`docker/chat-agent/chat_harness/agents.py` 的 `SkillUseRail` 接线与对应测试。
 - 前端：无需新增页面；现有 `ChatAgentSettingsView` 的技能列表在下一次请求即可看到新 skill。
 - 文档：`docs/docs/configuration/genai/config.md`、`docker/chat-agent/README.md` 增补创作流程、挂载与启用名单说明。

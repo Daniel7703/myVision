@@ -26,7 +26,7 @@
 
 ## Impact
 
-- 代码：`frigate/api/local_video.py`、`frigate/util/config.py`、`frigate/util/media.py`、`frigate/review/maintainer.py`、`frigate/comms/` 下的 Review 通信与 dispatcher、相关测试。
+- 代码：`myVision/api/local_video.py`、`myVision/util/config.py`、`myVision/util/media.py`、`myVision/review/maintainer.py`、`myVision/comms/` 下的 Review 通信与 dispatcher、相关测试。
 - 配置：已有本地视频摄像头的 `input_args` 和播放列表会在启动迁移时更新，写入 `config.yml`。
 - 系统：不改变数据库 schema，不改变公开 API 契约；媒体重置仍保持删除全部 Review 记录的行为。
 - 文档：`docs/docs/configuration/local_video.md` 需要同步新的播放列表和迁移行为。

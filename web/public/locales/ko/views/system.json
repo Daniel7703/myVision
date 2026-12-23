@@ -5,7 +5,7 @@
     "general": "일반 통계 - myVision",
     "enrichments": "확장 기능 통계 - myVision",
     "logs": {
-      "frigate": "myVision 로그 - myVision",
+      "myVision": "myVision 로그 - myVision",
       "go2rtc": "Go2RTC 로그 - myVision",
       "nginx": "Nginx 로그 - myVision",
       "websocket": "메시지 로그 - myVision"

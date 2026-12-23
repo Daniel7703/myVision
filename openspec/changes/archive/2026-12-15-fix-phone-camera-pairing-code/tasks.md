@@ -2,17 +2,17 @@
 
 ## 1. 后端配置修复核心
 
-- [x] 1.1 在 `frigate/phone_camera/config.py` 新增 `PhoneCameraConflict`、`PhoneCameraRepairResult` 和 `ensure_phone_camera(config_file, name, allow_existing_camera)`。该函数在现有 `FileLock` 内只补齐缺失的 camera 配置和空 stream，拒绝非空 stream 或非手机摄像头，写入或解析失败时恢复原始 YAML。验证：用临时 YAML 分别构造缺 camera、缺 stream、两者都缺和空孤儿 stream 四种场景，确认返回值和写回内容正确。
+- [x] 1.1 在 `myVision/phone_camera/config.py` 新增 `PhoneCameraConflict`、`PhoneCameraRepairResult` 和 `ensure_phone_camera(config_file, name, allow_existing_camera)`。该函数在现有 `FileLock` 内只补齐缺失的 camera 配置和空 stream，拒绝非空 stream 或非手机摄像头，写入或解析失败时恢复原始 YAML。验证：用临时 YAML 分别构造缺 camera、缺 stream、两者都缺和空孤儿 stream 四种场景，确认返回值和写回内容正确。
 - [x] 1.2 将 `add_phone_camera` 改为调用 `ensure_phone_camera(..., allow_existing_camera=False)`，并新增 `repair_phone_camera` 调用修复模式。验证：确认真实同名摄像头仍抛出 `PhoneCameraExists`，非空 stream 抛出 `PhoneCameraConflict`，空孤儿 stream 可以完成创建。
-- [x] 1.3 新增 `frigate/test/test_phone_camera_config.py`，覆盖缺失 camera/stream 补齐、空孤儿 stream 复用、非空 stream 冲突、非手机 camera 冲突、重复修复幂等和失败回滚。验证：`PYTHONPATH=. .venv/bin/python -u -m unittest frigate.test.test_phone_camera_config`。
-- [x] 1.4 检查 `add_phone_camera` 和 `repair_phone_camera` 的调用方及异常映射，确保严格创建流程和修复流程不会互相改变现有配置。验证：`PYTHONPATH=. .venv/bin/python -u -m unittest frigate.test.test_phone_camera_pairing frigate.test.test_phone_camera_tokens frigate.test.test_phone_camera_state`。
+- [x] 1.3 新增 `myVision/test/test_phone_camera_config.py`，覆盖缺失 camera/stream 补齐、空孤儿 stream 复用、非空 stream 冲突、非手机 camera 冲突、重复修复幂等和失败回滚。验证：`PYTHONPATH=. .venv/bin/python -u -m unittest myVision.test.test_phone_camera_config`。
+- [x] 1.4 检查 `add_phone_camera` 和 `repair_phone_camera` 的调用方及异常映射，确保严格创建流程和修复流程不会互相改变现有配置。验证：`PYTHONPATH=. .venv/bin/python -u -m unittest myVision.test.test_phone_camera_pairing myVision.test.test_phone_camera_tokens myVision.test.test_phone_camera_state`。
 
 ## 2. 后端 API 修复流程
 
-- [x] 2.1 扩展 `frigate/api/phone_camera.py` 的 `_error(message, status_code, code=None)`，让冲突返回 409 `phone_camera_conflict`，修复失败返回 503/500 `phone_camera_repair_failed`，并保持现有 404/400/409 响应的 message 兼容。验证：用临时配置构造冲突和失败场景，确认响应状态码、message 与 `code` 字段符合设计。
-- [x] 2.2 改造 `POST /phone_camera/{camera}/pairing`：状态不存在返回 404；camera 和空 stream 都存在时直接签发配对码；否则调用 `repair_phone_camera`，仅在新增 stream 时调用 `restart_go2rtc`，重启失败时恢复配置并返回 503。修复后调用 `swap_runtime_config`，只有新增 camera 时发布 `CameraConfigUpdateEnum.add`。验证：补充接口测试后运行 `PYTHONPATH=. .venv/bin/python -u -m unittest frigate.test.http_api.test_http_phone_camera`。
+- [x] 2.1 扩展 `myVision/api/phone_camera.py` 的 `_error(message, status_code, code=None)`，让冲突返回 409 `phone_camera_conflict`，修复失败返回 503/500 `phone_camera_repair_failed`，并保持现有 404/400/409 响应的 message 兼容。验证：用临时配置构造冲突和失败场景，确认响应状态码、message 与 `code` 字段符合设计。
+- [x] 2.2 改造 `POST /phone_camera/{camera}/pairing`：状态不存在返回 404；camera 和空 stream 都存在时直接签发配对码；否则调用 `repair_phone_camera`，仅在新增 stream 时调用 `restart_go2rtc`，重启失败时恢复配置并返回 503。修复后调用 `swap_runtime_config`，只有新增 camera 时发布 `CameraConfigUpdateEnum.add`。验证：补充接口测试后运行 `PYTHONPATH=. .venv/bin/python -u -m unittest myVision.test.http_api.test_http_phone_camera`。
 - [x] 2.3 调整 `POST /phone_camera` 创建流程：状态已存在仍返回 409 并引导修复；空孤儿 stream 不再提前拒绝，交给 `add_phone_camera` 复用；非空 stream 和真实同名 camera 仍返回 409。验证：在接口测试中分别构造空 stream、非空 stream 和同名 camera 场景，断言创建结果和配置内容。
-- [x] 2.4 扩展 `frigate/test/http_api/test_http_phone_camera.py`，覆盖状态存在但缺 camera、camera 与 stream 都缺失、非手机 camera 冲突、空孤儿 stream 创建、go2rtc 重启失败回滚，以及修复后 summary 的 `configured` 为 true。验证：`PYTHONPATH=. .venv/bin/python -u -m unittest frigate.test.http_api.test_http_phone_camera`。
+- [x] 2.4 扩展 `myVision/test/http_api/test_http_phone_camera.py`，覆盖状态存在但缺 camera、camera 与 stream 都缺失、非手机 camera 冲突、空孤儿 stream 创建、go2rtc 重启失败回滚，以及修复后 summary 的 `configured` 为 true。验证：`PYTHONPATH=. .venv/bin/python -u -m unittest myVision.test.http_api.test_http_phone_camera`。
 - [x] 2.5 更新 `docs/docs/configuration/phone_camera.md` 的 “Manage the camera” 和 “Troubleshooting” 段落，说明重新配对会安全补齐缺失配置、空孤儿 stream 可重新创建、非空 stream 或非手机摄像头会返回冲突。验证：逐条对照文档中的 `curl` 命令和实际 API 行为，确认路径、状态码与错误码描述一致。
 
 ## 3. 前端配置缺失提示

@@ -8,12 +8,12 @@
 
 ## 2. 显式纳入交付文件
 
-- [x] 2.1 显式暂存以下路径并验证 `git ls-files --error-unmatch` 对每个路径成功：`frigate/config/phone_camera.py`、`frigate/phone_camera/urls.py`、`frigate/test/test_phone_camera_config.py`、`frigate/test/test_phone_camera_urls.py`、`openspec/specs/chat-event-video/spec.md`、`openspec/changes/archive/2026-12-14-add-chat-event-video-tool/`、`openspec/changes/archive/2026-12-15-fix-phone-camera-pairing-code/`
+- [x] 2.1 显式暂存以下路径并验证 `git ls-files --error-unmatch` 对每个路径成功：`myVision/config/phone_camera.py`、`myVision/phone_camera/urls.py`、`myVision/test/test_phone_camera_config.py`、`myVision/test/test_phone_camera_urls.py`、`openspec/specs/chat-event-video/spec.md`、`openspec/changes/archive/2026-12-14-add-chat-event-video-tool/`、`openspec/changes/archive/2026-12-15-fix-phone-camera-pairing-code/`
 - [x] 2.2 暂存当前功能改动的全部已跟踪修改；验证 `git status --short` 中不包含 `logs/`、`docker/chat-agent/logs/`、`.playwright-mcp/`、`300000` 或 `.devrun/run-chat-agent.sh`，且 `git diff --cached --check` 无空白错误
 
 ## 3. 交付完整性核验
 
-- [x] 3.1 核对核心运行时导入文件均已进入版本控制且内容与工作区一致；验证 `git ls-files frigate/config/phone_camera.py frigate/phone_camera/urls.py frigate/test/test_phone_camera_config.py frigate/test/test_phone_camera_urls.py openspec/specs/chat-event-video/spec.md` 返回全部路径，且 `git diff --name-only` 对上述源码路径为空（表示无未暂存差异）
+- [x] 3.1 核对核心运行时导入文件均已进入版本控制且内容与工作区一致；验证 `git ls-files myVision/config/phone_camera.py myVision/phone_camera/urls.py myVision/test/test_phone_camera_config.py myVision/test/test_phone_camera_urls.py openspec/specs/chat-event-video/spec.md` 返回全部路径，且 `git diff --name-only` 对上述源码路径为空（表示无未暂存差异）
 
 ## Workflow follow-up
 

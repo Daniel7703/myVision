@@ -5,7 +5,7 @@
     "general": "Estatísticas Gerais - myVision",
     "enrichments": "Estatísticas de Enriquecimento - myVision",
     "logs": {
-      "frigate": "Registros myVision - myVision",
+      "myVision": "Registros myVision - myVision",
       "go2rtc": "Registros GoRTC - myVision",
       "nginx": "Registros Nginx - myVision",
       "websocket": "Registros de Mensagem - myVision"

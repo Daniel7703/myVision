@@ -35,9 +35,9 @@
 
 ## Impact
 
-- 后端：`frigate/genai/prompts.py` 中的 `FAST_TRIAGE_PROMPT_TEMPLATE`，以及 `frigate/data_processing/post/review_descriptions.py` 中成功结果对 `score`/`risk_level` 的透传和存储；不修改 `FastTriageOutput`、GenAI 客户端或 API 路由。
+- 后端：`myVision/genai/prompts.py` 中的 `FAST_TRIAGE_PROMPT_TEMPLATE`，以及 `myVision/data_processing/post/review_descriptions.py` 中成功结果对 `score`/`risk_level` 的透传和存储；不修改 `FastTriageOutput`、GenAI 客户端或 API 路由。
 - 前端：`FastTriagePromptWidget` 的替换说明、`FastTriageChip` 的风险等级文案及相关 i18n/e2e；内置提示词仍从只读接口读取，不在前端复制模板。
-- 测试：`frigate/test/test_genai_prompts.py`、内置提示词接口测试、`frigate/test/test_fast_triage_models.py`、`frigate/test/test_fast_triage_processor.py`、`frigate/test/test_fast_triage_storage.py`、`web/e2e/specs/settings/fast-triage-config.spec.ts`、`web/e2e/specs/fast-triage.spec.ts` 及相关文案断言。
+- 测试：`myVision/test/test_genai_prompts.py`、内置提示词接口测试、`myVision/test/test_fast_triage_models.py`、`myVision/test/test_fast_triage_processor.py`、`myVision/test/test_fast_triage_storage.py`、`web/e2e/specs/settings/fast-triage-config.spec.ts`、`web/e2e/specs/fast-triage.spec.ts` 及相关文案断言。
 - 文档：快速研判配置说明中关于内置提示词、风险等级、输出字段和 UI 展示的描述。
 - 兼容性：输出 schema、数据库列和 API 不变；成功结果在既有 `fast_triage` JSON 中补充 `score`/`risk_level` 字段，旧结果缺少这些字段时继续使用现有回退逻辑；已存储的 `risk_level` 数值保持不变，仅展示文案按新语义渲染；使用自定义提示词的摄像头继续使用自定义内容，只有恢复为内置提示词后才会获得本次优化。
 - 风险：提示词属于模型行为输入，缩短后需要通过现有测试和代表性场景验证，确保不遗漏危险行为、不把正常活动误报为需要复核；同时需要验证 Level1 与 Level2 的边界，确保提示词列举的行为不会降级为 1。性能收益来自输入和输出精简，不承诺固定的端到端时延数值。

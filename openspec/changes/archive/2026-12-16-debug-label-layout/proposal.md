@@ -24,7 +24,7 @@
 
 ## Impact
 
-- 共享绘制工具：`frigate/util/image.py` 的 `draw_box_with_label` 及新的布局辅助函数。
-- 实时调试调用方：`frigate/camera/state.py` 的调试绘制路径，以及调试叠加相关测试。
-- 测试：补充 `frigate/test/test_debug_drawing.py` 的默认行为兼容、避让、折行、边界和重叠回退用例。
+- 共享绘制工具：`myVision/util/image.py` 的 `draw_box_with_label` 及新的布局辅助函数。
+- 实时调试调用方：`myVision/camera/state.py` 的调试绘制路径，以及调试叠加相关测试。
+- 测试：补充 `myVision/test/test_debug_drawing.py` 的默认行为兼容、避让、折行、边界和重叠回退用例。
 - 不修改前端、API、数据库、配置模型或其他图像生成入口。

@@ -8,7 +8,7 @@ Frigate 当前在 `FrigateApp.start_detectors()` 中按 `models[].devices` 为�
 
 - `ObjectDetectProcess.stop()` 依赖全局 `stop_event`，单独调用会等待 30 秒后强杀，无法只停一个模型。
 - `DetectorRunner` 和 `AsyncDetectorRunner` 的主循环、异步工作线程都只检查全局停止事件。
-- `frigate/watchdog.py` 每 10 秒检查 detector，进程不存活就重启整个 Frigate，无法区分用户主动停止和意外退出。
+- `myVision/watchdog.py` 每 10 秒检查 detector，进程不存活就重启整个 Frigate，无法区分用户主动停止和意外退出。
 - `RemoteObjectDetector.detect()` 把帧放入 scene 队列后等待 ZMQ 响应，默认超时 5 秒；没有 detector 消费时，每个 region 都会空等。
 - 相机 `process_frames()` 已有“检测关闭”分支，但没有模型级暂停状态。
 - `get_detector_stats()` 没有运行时状态字段，停止后仍会暴露旧的速度和进程信息。
@@ -48,7 +48,7 @@ Frigate 当前在 `FrigateApp.start_detectors()` 中按 `models[].devices` 为�
 
 ### 1. 用独立的 `ModelLifecycleManager` 管理模型级状态
 
-新增 `frigate/object_detection/lifecycle.py`，其中定义 `ModelLifecycleManager`。它在 `start_detectors()` 创建完 detector 进程后构建，按 `detector.detector_config.model.scene` 把 `self.detectors` 归组到 scene。管理器持有：
+新增 `myVision/object_detection/lifecycle.py`，其中定义 `ModelLifecycleManager`。它在 `start_detectors()` 创建完 detector 进程后构建，按 `detector.detector_config.model.scene` 把 `self.detectors` 归组到 scene。管理器持有：
 
 - `config`：用于计算受影响相机和模型指纹。
 - `detectors_by_scene: dict[str, list[ObjectDetectProcess]]`。
@@ -316,7 +316,7 @@ fingerprint = hashlib.sha256(
 
 ### 9. 生命周期 API
 
-在 `frigate/api/detection_models.py` 增加：
+在 `myVision/api/detection_models.py` 增加：
 
 - `POST /models/{scene}/start`
 - `POST /models/{scene}/stop`

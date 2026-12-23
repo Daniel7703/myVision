@@ -30,11 +30,11 @@
 
 ## Impact
 
-- 配置模型：`frigate/config/camera/review.py`
-- 快速研判触发与帧选择：`frigate/data_processing/post/fast_triage.py`
-- 快速研判调度、重试、状态与结果发布：`frigate/data_processing/post/review_descriptions.py`
-- GenAI 调用与 provider：`frigate/genai/__init__.py`、`frigate/genai/plugins/openai.py`、`llama_cpp.py`、`ollama.py`、`gemini.py`
+- 配置模型：`myVision/config/camera/review.py`
+- 快速研判触发与帧选择：`myVision/data_processing/post/fast_triage.py`
+- 快速研判调度、重试、状态与结果发布：`myVision/data_processing/post/review_descriptions.py`
+- GenAI 调用与 provider：`myVision/genai/__init__.py`、`myVision/genai/plugins/openai.py`、`llama_cpp.py`、`ollama.py`、`gemini.py`
 - 配置 UI：`web/src/components/config-form/section-configs/review.ts`、`web/src/components/config-form/sectionExtras/CameraReviewClassification.tsx`
 - 本地化与生成配置：`web/public/locales/*/views/settings.json`、`python3 generate_config_translations.py`、`npm run i18n:extract`
-- 测试：`frigate/test/test_fast_triage_processor.py`、`test_fast_triage_trigger_frames.py`、`test_fast_triage_webpush.py`、`test_genai_providers.py`，以及配置/UI 相关测试
+- 测试：`myVision/test/test_fast_triage_processor.py`、`test_fast_triage_trigger_frames.py`、`test_fast_triage_webpush.py`、`test_genai_providers.py`，以及配置/UI 相关测试
 - 兼容性：新增配置字段均有默认值，旧配置无需迁移；行为变化仅限于快速研判，不影响聊天和完整 Review 描述。

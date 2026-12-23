@@ -1566,7 +1566,7 @@
       "variableNameLabel": "Název proměnné",
       "variableNamePlaceholder": "např. MOJE_PROMENNA",
       "loggerNameLabel": "Název loggeru",
-      "loggerNamePlaceholder": "např. frigate.record",
+      "loggerNamePlaceholder": "např. myVision.record",
       "keyPatternError": "Používejte pouze písmena, číslice, spojovníky a podtržítka (bez mezer)"
     },
     "knownPlates": {

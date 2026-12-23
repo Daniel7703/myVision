@@ -25,8 +25,8 @@
 
 ## Impact
 
-- 代码：`frigate/activity_contexts.py`、`frigate/config/camera/review.py`
-- 测试：`frigate/test/test_activity_contexts.py`
+- 代码：`myVision/activity_contexts.py`、`myVision/config/camera/review.py`
+- 测试：`myVision/test/test_activity_contexts.py`
 - 文案：`web/public/locales/{en,zh-CN}/views/settings.json`
 - 文档：`docs/docs/configuration/genai/review_summaries.md`
 - 配置：`review.genai.activity_context: plaza` 或 `road_traffic` 即可使用

@@ -4,7 +4,7 @@
     "storage": "Statistika shrambe - myVision",
     "general": "Splošna statistika - myVision",
     "logs": {
-      "frigate": "myVision dnevniki - myVision",
+      "myVision": "myVision dnevniki - myVision",
       "go2rtc": "Go2RTC dnevniki - myVision",
       "nginx": "Nginx dnevniki - myVision",
       "websocket": "Dnevniki sporočil - myVision"

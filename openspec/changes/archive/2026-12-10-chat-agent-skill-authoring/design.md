@@ -6,7 +6,7 @@
 
 今天没有任何写路径。管理员设置页只读取发现结果并保存 `chat.skills.enabled`；智能体的文件工具被限制在 `<checkpoint_dir>/workspace`，无法访问 skill 根；工具注册表只有 12 个只读或摄像头状态工具。写工具进入注册表后会自然获得暂停审批、always-allow、MCP 暴露与只读模式过滤，这是本变更选择工具而非文件系统写入的原因。
 
-约束：工具 handler 签名为 `(request, arguments, allowed_cameras)`，实现须在 `frigate/api/chat.py` 注册；工具 schema 与 `access` 在 `frigate/genai/tool_registry.py` 中定义；skill 是全局资源，不绑定单个摄像头；sidecar 以只读方式挂载 skill 根，写入只能由 Frigate 完成。
+约束：工具 handler 签名为 `(request, arguments, allowed_cameras)`，实现须在 `myVision/api/chat.py` 注册；工具 schema 与 `access` 在 `myVision/genai/tool_registry.py` 中定义；skill 是全局资源，不绑定单个摄像头；sidecar 以只读方式挂载 skill 根，写入只能由 Frigate 完成。
 
 ## Goals / Non-Goals
 
@@ -36,7 +36,7 @@
 - `update_skill(name, description?, body?)`，`access: "write"`
 - `delete_skill(name)`，`access: "write"`
 
-工具实现放在新的 `frigate/genai/agent_skill_store.py`，由 `frigate/api/chat.py` 注册。返回 `{"success": true, "action": "create|update|delete", "name": ..., "enabled": bool}`；失败返回 `{"success": false, "error": ..., "field": ...}`，由现有工具结果通道回给模型。
+工具实现放在新的 `myVision/genai/agent_skill_store.py`，由 `myVision/api/chat.py` 注册。返回 `{"success": true, "action": "create|update|delete", "name": ..., "enabled": bool}`；失败返回 `{"success": false, "error": ..., "field": ...}`，由现有工具结果通道回给模型。
 
 不采用让模型调用沙箱 `write_file` 的方案：沙箱到不了 skill 根，且会绕过审批与角色校验。
 

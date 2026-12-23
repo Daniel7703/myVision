@@ -5,15 +5,15 @@ import frigateHttpApiSidebar from "./docs/integrations/api/sidebar";
 const sidebars: SidebarsConfig = {
   docs: {
     Frigate: [
-      "frigate/index",
-      "frigate/hardware",
-      "frigate/planning_setup",
-      "frigate/installation",
-      "frigate/updating",
-      "frigate/camera_setup",
-      "frigate/video_pipeline",
-      "frigate/network_requirements",
-      "frigate/glossary",
+      "myVision/index",
+      "myVision/hardware",
+      "myVision/planning_setup",
+      "myVision/installation",
+      "myVision/updating",
+      "myVision/camera_setup",
+      "myVision/video_pipeline",
+      "myVision/network_requirements",
+      "myVision/glossary",
     ],
     Guides: [
       "guides/getting_started",

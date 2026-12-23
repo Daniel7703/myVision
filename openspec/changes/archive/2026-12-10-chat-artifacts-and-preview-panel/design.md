@@ -4,7 +4,7 @@
 
 聊天响应通过 `POST /chat/completion` 的 NDJSON 流传输，工具结果只携带 id 与结构化字段，前端从 event id 自行拼缩略图。`create_export` 是唯一会落盘为文件的工具，但只返回 `export_id`；文档类结果没有任何生成能力，主镜像也没有 Word、Excel 或 PDF 写入库。聊天页没有右侧面板，Markdown 中的同源链接是普通跳转。
 
-现有媒体鉴权由 `frigate/api/media_auth.py` 负责，`/exports/{filename}` 依赖 `Export.video_path` 查库判定摄像头级权限。聊天不走 WebSocket，块与内容都通过 NDJSON chunk 下发。会话、消息与思考块由 `ChatConversation`、`ChatMessage`、`ChatTraceBlock` 持久化，删除会话在 `_chat_atomic()` 中级联清理。工具 handler 的统一签名是 `(request, arguments, allowed_cameras)`，harness 路径经 MCP 调用时由 `_synthetic_request` 合成请求，目前只传用户与角色。
+现有媒体鉴权由 `myVision/api/media_auth.py` 负责，`/exports/{filename}` 依赖 `Export.video_path` 查库判定摄像头级权限。聊天不走 WebSocket，块与内容都通过 NDJSON chunk 下发。会话、消息与思考块由 `ChatConversation`、`ChatMessage`、`ChatTraceBlock` 持久化，删除会话在 `_chat_atomic()` 中级联清理。工具 handler 的统一签名是 `(request, arguments, allowed_cameras)`，harness 路径经 MCP 调用时由 `_synthetic_request` 合成请求，目前只传用户与角色。
 
 ## Goals / Non-Goals
 

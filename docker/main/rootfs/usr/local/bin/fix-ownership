@@ -15,7 +15,7 @@
 # Top-level /config additionally grants group frigate-data TRAVERSE ONLY
 # (g+rx) so the separate go2rtc user can reach its pre-created HomeKit file
 # on hosts where /config is mounted 0700. Never g+w: directory write means
-# unlink rights over frigate.db/config.yml, and would let a compromised
+# unlink rights over the database/config.yml, and would let a compromised
 # go2rtc plant /config/go2rtc, which the go2rtc run script executes
 # preferentially, as root under the escape hatch.
 

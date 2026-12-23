@@ -23,7 +23,7 @@
 
 ## Impact
 
-- 受影响代码：`frigate/genai/agent_skills.py`、`agent_skill_store.py`、聊天 harness 侧技能目录与工具暴露、管理 API 与前端技能页面。
+- 受影响代码：`myVision/genai/agent_skills.py`、`agent_skill_store.py`、聊天 harness 侧技能目录与工具暴露、管理 API 与前端技能页面。
 - 受影响配置：技能启用列表语义不变，新增运行时启用开关；资源上限与超时在本变更内为代码级默认值，不新增配置项。
 - 依赖：技能进程需要独立运行环境，进程级隔离起步，容器化作为后续可选。
 - 风险：协议与沙箱是最容易出安全问题的部分，MUST 先定义边界再放开能力；范围过大时先落地清单与注册信息这一层。

@@ -32,7 +32,7 @@ logger:
   default: info
   # Optional: module by module log level configuration
   logs:
-    frigate.mqtt: error
+    myVision.mqtt: error
 ```
 
 </TabItem>
@@ -42,9 +42,9 @@ Available log levels are: `debug`, `info`, `warning`, `error`, `critical`
 
 Examples of available modules are:
 
-- `frigate.app`
-- `frigate.mqtt`
-- `frigate.object_detection.base`
+- `myVision.app`
+- `myVision.mqtt`
+- `myVision.object_detection.base`
 - `detector.<detector_name>`
 - `watchdog.<camera_name>`
 - `ffmpeg.<camera_name>.<sorted_roles>` NOTE: All FFmpeg logs are sent as `error` level.
@@ -174,7 +174,7 @@ Referencing a name that no source defines is a config validation error naming th
 
 ### `database`
 
-Tracked object and recording information is managed in a sqlite database at `/config/frigate.db`. If that database is deleted, recordings will be orphaned and will need to be cleaned up manually. They also won't show up in the Media Browser within Home Assistant.
+Tracked object and recording information is managed in a sqlite database at `/config/myVision.db`. If that database is deleted, recordings will be orphaned and will need to be cleaned up manually. They also won't show up in the Media Browser within Home Assistant.
 
 If you are storing your database on a network share (SMB, NFS, etc), you may get a `database is locked` error message on startup. You can customize the location of the database if necessary.
 
@@ -185,14 +185,14 @@ This may need to be in a custom location if network storage is used for the medi
 
 Navigate to <NavPath path="Settings > System > Database" />.
 
-- Set **Database path** to the custom path for the Frigate database file (default: `/config/frigate.db`)
+- Set **Database path** to the custom path for the Frigate database file (default: `/config/myVision.db`)
 
 </TabItem>
 <TabItem value="yaml">
 
 ```yaml
 database:
-  path: /path/to/frigate.db
+  path: /path/to/myVision.db
 ```
 
 </TabItem>
@@ -409,7 +409,7 @@ To do this:
 
 Both binaries have to be executable by Frigate's unprivileged runtime user, so `chmod 755` them after extracting. go2rtc runs as its own user, so the build must be world-executable for go2rtc to use it (`ffmpeg:` sources, the birdseye restream and transcoded live streams). The startup ownership sweep runs only once, so anything you add to `/config` later keeps whatever ownership and mode you gave it.
 
-There is one exception, and it only affects [`FRIGATE_ROOT_SERVICES`](/configuration/non_root#keeping-individual-services-root) listing `frigate` or `go2rtc`. That mode runs the listed service as root while still handing `/config` to the unprivileged runtime user, so anything running as that user could swap the binary and gain root. A build inside any of Frigate's writable volumes (`/config`, `/media/frigate`, the cache and shm dirs) is ignored by the root service, which uses the bundled one and logs a warning. A service that is not listed keeps using the custom build. Keep the build somewhere root-owned (any absolute `ffmpeg.path` works, so a read-only bind mount such as `/opt/custom-ffmpeg` is enough) if you need both. The default mode and `FRIGATE_RUN_AS_ROOT=true` are unaffected and behave exactly as they always have.
+There is one exception, and it only affects [`FRIGATE_ROOT_SERVICES`](/configuration/non_root#keeping-individual-services-root) listing `myVision` or `go2rtc`. That mode runs the listed service as root while still handing `/config` to the unprivileged runtime user, so anything running as that user could swap the binary and gain root. A build inside any of Frigate's writable volumes (`/config`, `/media/frigate`, the cache and shm dirs) is ignored by the root service, which uses the bundled one and logs a warning. A service that is not listed keeps using the custom build. Keep the build somewhere root-owned (any absolute `ffmpeg.path` works, so a read-only bind mount such as `/opt/custom-ffmpeg` is enough) if you need both. The default mode and `FRIGATE_RUN_AS_ROOT=true` are unaffected and behave exactly as they always have.
 
 ### Custom go2rtc version
 
@@ -451,6 +451,6 @@ docker run                                \
   -v $(pwd)/config.yml:/config/config.yml \
   --entrypoint python3                    \
   ghcr.io/blakeblackshear/frigate:stable  \
-  -u -m frigate                           \
+  -u -m myVision                          \
   --validate-config
 ```

@@ -25,9 +25,9 @@
 
 ## Impact
 
-- 后端：`frigate/api/local_video.py` 删除 go2rtc 流创建、别名和响应字段；`frigate/api/auth.py`、路由注册和配置写入接口不变。
+- 后端：`myVision/api/local_video.py` 删除 go2rtc 流创建、别名和响应字段；`myVision/api/auth.py`、路由注册和配置写入接口不变。
 - 前端：`web/src/components/settings/CameraWizardDialog.tsx`、`web/src/types/cameraWizard.ts` 和本地视频保存流程；网络摄像头流程不变。
 - 文档：`docs/docs/configuration/local_video.md`、`docs/static/frigate-api.yaml`（由生成脚本更新）。
-- 测试：`frigate/test/test_local_video.py`、`frigate/test/http_api/test_http_local_video.py`、`web/e2e/specs/camera-wizard-local-video.spec.ts`。
+- 测试：`myVision/test/test_local_video.py`、`myVision/test/http_api/test_http_local_video.py`、`web/e2e/specs/camera-wizard-local-video.spec.ts`。
 - 国际化：`web/public/locales/en/views/settings.json`、`web/public/locales/zh-CN/views/settings.json`。
 - 兼容性：现有含 go2rtc 流的本地视频摄像头不受影响；不新增数据库迁移；不修改 `config/config.yml`。

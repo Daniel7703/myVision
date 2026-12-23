@@ -2,7 +2,7 @@
 
 ## Why
 
-开发环境缺少 `/cpu_audio_model.tflite` 时，`frigate.audio_manager` 与 `audio_detector` 会周期性崩溃，实时字幕与音频事件检测都无法工作。当前 `.devrun/models` 被 git 忽略，`.devrun/up.sh` 只在模型存在时条件挂载，新环境或模型缺失时没有自动准备和明确失败提示。Docker 镜像已有官方 YamNet 下载步骤，开发脚本缺少同样保障。
+开发环境缺少 `/cpu_audio_model.tflite` 时，`myVision.audio_manager` 与 `audio_detector` 会周期性崩溃，实时字幕与音频事件检测都无法工作。当前 `.devrun/models` 被 git 忽略，`.devrun/up.sh` 只在模型存在时条件挂载，新环境或模型缺失时没有自动准备和明确失败提示。Docker 镜像已有官方 YamNet 下载步骤，开发脚本缺少同样保障。
 
 ## What Changes
 

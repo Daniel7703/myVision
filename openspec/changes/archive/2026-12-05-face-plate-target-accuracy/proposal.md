@@ -26,7 +26,7 @@
 
 - API: 扩展 `GET /{camera}/recordings/{frame_time}/snapshot.{format}` 或新增候选检测端点，返回候选框、置信度、裁剪图和识别结果；沿用相机访问权限。
 - Frontend: `RecordingView`、`TargetSelectionLayer`、`TargetCaptureDialog` 以及候选覆盖层；新增质量提示、候选选择和最佳帧 UI。
-- Backend: `frigate/api/media.py` 或 `frigate/api/tracked_targets.py`、`FaceDetector`/LPR 适配、候选评分与裁剪；不改变现有识别模型。
+- Backend: `myVision/api/media.py` 或 `myVision/api/tracked_targets.py`、`FaceDetector`/LPR 适配、候选评分与裁剪；不改变现有识别模型。
 - Config: 不新增破坏性配置；诊断使用现有 `detect`、`face_recognition`、`lpr` 配置；文档增加夜间调优和 detect 分辨率建议。
 - Performance: 候选检测只在暂停帧执行；最佳帧采样限制帧数和并发，避免多次 ffmpeg 读取造成卡顿。
 - Tests: 后端候选检测、质量评分和 API 权限测试，前端候选选择与最佳帧 E2E，配置诊断测试。

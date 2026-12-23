@@ -8,11 +8,11 @@
 
 - `web/src/components/settings/CameraWizardDialog.tsx` 按 `sourceType` 分支处理 `network`、`local_video` 和 `phone`，新增来源需要扩展类型、步骤和保存分支。
 - `web/src/views/settings/CameraManagementView.tsx` 的 `CameraDetailsEditor` 目前只编辑 `friendly_name`、`webui_url`、`ui.dashboard` 和 `ui.review`。
-- `frigate/api/config_write.py` 已经实现配置锁、完整校验、原子写入、打码路径恢复和失败回滚；`frigate/config/camera/updater.py` 已支持 ffmpeg 输入的热更新。
-- `frigate/phone_camera/` 已实现空 go2rtc 流、restream 摄像头、短期发布凭据、WHIP 发布、在线状态和删除清理，浏览器摄像头可以复用其模型。
-- `frigate/api/local_video.py` 已实现本地视频路径约束、探测、循环生成物和目录 manifest；连接信息编辑可以复用这些函数。
-- `frigate/config/chat.py` 已有 `chat.harness` 和 `chat.skills`；`frigate/api/chat_harness.py` 已把 run 请求发送给 sidecar；sidecar 目前只从环境变量构建模型。
-- `frigate/genai/agent_skills.py` 已实现 skill 发现根、来源和问题集合，但缺少面向管理界面的只读接口。
+- `myVision/api/config_write.py` 已经实现配置锁、完整校验、原子写入、打码路径恢复和失败回滚；`myVision/config/camera/updater.py` 已支持 ffmpeg 输入的热更新。
+- `myVision/phone_camera/` 已实现空 go2rtc 流、restream 摄像头、短期发布凭据、WHIP 发布、在线状态和删除清理，浏览器摄像头可以复用其模型。
+- `myVision/api/local_video.py` 已实现本地视频路径约束、探测、循环生成物和目录 manifest；连接信息编辑可以复用这些函数。
+- `myVision/config/chat.py` 已有 `chat.harness` 和 `chat.skills`；`myVision/api/chat_harness.py` 已把 run 请求发送给 sidecar；sidecar 目前只从环境变量构建模型。
+- `myVision/genai/agent_skills.py` 已实现 skill 发现根、来源和问题集合，但缺少面向管理界面的只读接口。
 
 行为要求见 `specs/local-camera-source/spec.md`、`specs/camera-connection-info/spec.md`、`specs/chat-agent-settings/spec.md`，以及对 `chat-agent-harness` 和 `chat-agent-skills` 的增量要求。
 
@@ -136,7 +136,7 @@
 
 ### D8. OpenJiuwen 配置模型采用可选模型覆盖加运行参数
 
-扩展 `frigate/config/chat.py`：
+扩展 `myVision/config/chat.py`：
 
 - 新增 `ChatModelConfig`：`base_url`、`model`、`api_key: EnvString | None`。`None` 表示使用 sidecar 环境变量。
 - 新增 `ChatRuntimeConfig`：`temperature`、`max_tokens`、`timeout_seconds`、`max_retries`。
@@ -177,7 +177,7 @@ sidecar 在 `driver.py` 中增加模型注册表：按 `provider + base_url + mo
 
 ### D12. 配置脱敏与配置写入扩展
 
-在 `frigate/api/app.py` 的 `/config` 响应中，对 `chat.harness.model.api_key` 调用 `redact_credential`。在 `frigate/api/config_write.py` 中增加针对该字段的占位符处理：如果提交值等于 `REDACTED_CREDENTIAL_SENTINEL`，从已保存配置解析原值并移除该字段；如果无法解析，返回可读错误而不是写入占位符。现有 `_find_masked_update` 继续拦截其他未处理的打码值。
+在 `myVision/api/app.py` 的 `/config` 响应中，对 `chat.harness.model.api_key` 调用 `redact_credential`。在 `myVision/api/config_write.py` 中增加针对该字段的占位符处理：如果提交值等于 `REDACTED_CREDENTIAL_SENTINEL`，从已保存配置解析原值并移除该字段；如果无法解析，返回可读错误而不是写入占位符。现有 `_find_masked_update` 继续拦截其他未处理的打码值。
 
 选择在后端处理而不是只依赖前端省略，是因为配置写入接口是公共入口，脚本和其他客户端也可能提交占位符。备选方案“只在 UI 层省略”无法保证 API 安全，被拒绝。
 

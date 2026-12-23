@@ -19,6 +19,6 @@
 
 ## Impact
 
-- 后端：`frigate/genai/plugins/openai.py`、GenAI 配置模型/解析、`frigate/data_processing/real_time/audio_transcription.py` 与 post transcription 调用方。
+- 后端：`myVision/genai/plugins/openai.py`、GenAI 配置模型/解析、`myVision/data_processing/real_time/audio_transcription.py` 与 post transcription 调用方。
 - 配置与文档：`config/config.example.yml`、GenAI 配置文档与 provider 示例。
-- 测试：`frigate/test/test_genai_providers.py`、音频转录相关测试。
+- 测试：`myVision/test/test_genai_providers.py`、音频转录相关测试。

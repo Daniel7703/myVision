@@ -26,6 +26,6 @@
 ## Impact
 
 - 前端：`web/src/utils/chatUtil.ts`、`web/src/components/chat/ChatArtifactPanel.tsx`，以及相关聊天事件缩略图逻辑和测试。
-- 后端：`frigate/api/chat_artifacts.py`、`frigate/api/media.py`、`frigate/chat_artifacts/registry.py`（如需要补充配额语义保障）、`frigate/api/phone_camera.py`、`frigate/phone_camera/config.py`。
+- 后端：`myVision/api/chat_artifacts.py`、`myVision/api/media.py`、`myVision/chat_artifacts/registry.py`（如需要补充配额语义保障）、`myVision/api/phone_camera.py`、`myVision/phone_camera/config.py`。
 - 测试：聊天工具结果解析、产物面板展示、产物内容端点、事件短片流式读取、手机摄像头修复回滚的单元/接口测试。
 - 行为兼容：HTTP 路径、响应字段和现有产物读取行为保持不变；事件短片继续引用现有录像，不复制文件。

@@ -5,7 +5,7 @@
     "general": "Общая статистика - myVision",
     "enrichments": "Статистика обогащений - myVision",
     "logs": {
-      "frigate": "Логи myVision - myVision",
+      "myVision": "Логи myVision - myVision",
       "go2rtc": "Логи Go2RTC - myVision",
       "nginx": "Логи Nginx - myVision",
       "websocket": "Логи сообщений - myVision"

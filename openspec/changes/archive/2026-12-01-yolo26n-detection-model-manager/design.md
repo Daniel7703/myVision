@@ -79,7 +79,7 @@ Manage 视图通过现有 `GET /config` 读取 `models` 和 `cameras.*.detect.sc
 
 ### 4. 模型资产 API 只负责文件生命周期
 
-新增 `frigate/api/detection_models.py`，注册到 `create_fastapi_app`，使用独立的 `Tags.models`。建议接口：
+新增 `myVision/api/detection_models.py`，注册到 `create_fastapi_app`，使用独立的 `Tags.models`。建议接口：
 
 - `GET /api/models`：列出导入资产及元数据；已认证用户可读。
 - `POST /api/models/import/upload`：multipart，管理员；字段包括模型文件、可选 OpenVINO `.bin`、可选 labelmap 和 JSON 元数据。

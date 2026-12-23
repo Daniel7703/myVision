@@ -10,8 +10,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from frigate.detection_evaluation.dataset import load_coco_dataset, load_yolo_dataset
-from frigate.detection_evaluation.models import EvaluationInputError
+from myVision.detection_evaluation.dataset import load_coco_dataset, load_yolo_dataset
+from myVision.detection_evaluation.models import EvaluationInputError
 
 
 def write_image(path: Path, width: int = 100, height: int = 100) -> None:

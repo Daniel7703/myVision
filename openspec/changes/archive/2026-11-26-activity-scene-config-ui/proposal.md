@@ -27,6 +27,6 @@
 ## Impact
 
 - 前端：`web/src/components/config-form/section-configs/review.ts`（字段顺序与字典编辑器 uiSchema）、`web/src/components/config-form/theme/templates/WrapIfAdditionalTemplate.tsx`（新增值标签覆盖与竖排卡片布局选项）、`web/public/locales/{en,zh-CN}`（配置字段文案与通用标签）。
-- 后端：`frigate/config/camera/review.py` 中 `GenAIReviewConfig` 的字段定义顺序（schema 顺序决定配置界面顺序），随后重新生成英文配置翻译。
+- 后端：`myVision/config/camera/review.py` 中 `GenAIReviewConfig` 的字段定义顺序（schema 顺序决定配置界面顺序），随后重新生成英文配置翻译。
 - 文档：`docs/docs/configuration/genai/review_summaries.md`、`docs/docs/configuration/genai/config.md` 中引用界面字段名与路径的段落。
 - 不受影响：运行时模板解析与提示词注入、配置校验、`GET /api/genai/activity_contexts`、已有 `config.yml` 与 e2e mock 数据中的取值。

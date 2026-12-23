@@ -64,7 +64,7 @@ If hardware acceleration isn't working:
 
 **Priority: Critical**
 
-Choosing the right detector for your hardware is the single most important factor for detection performance. The detector is responsible for running the AI model that identifies objects in video frames. Different detector types have vastly different performance characteristics and hardware requirements, as detailed in the [hardware documentation](../frigate/hardware).
+Choosing the right detector for your hardware is the single most important factor for detection performance. The detector is responsible for running the AI model that identifies objects in video frames. Different detector types have vastly different performance characteristics and hardware requirements, as detailed in the [hardware documentation](../myVision/hardware).
 
 ### Understanding Detector Performance
 
@@ -74,7 +74,7 @@ Frigate uses motion detection as a first-line check before running expensive obj
 
 ### Choosing the Right Detector
 
-Different detectors have vastly different performance characteristics, see the expected performance for object detectors in [the hardware docs](../frigate/hardware)
+Different detectors have vastly different performance characteristics, see the expected performance for object detectors in [the hardware docs](../myVision/hardware)
 
 ### Multiple Detector Instances
 
@@ -126,6 +126,6 @@ Detection, tracking, and recording continue while frames are dropped. Zone [iner
 To reduce dropped frames:
 
 - Check CPU use and any CPU limits on the container or VM (`cpus`, `cpuset`, or the cores assigned to a VM or LXC container). A rising `nr_throttled` in `/sys/fs/cgroup/cpu.stat` means a limit is throttling Frigate.
-- Use a detect fps of 5, and no more than 10. See [choosing a detect frame rate](../frigate/camera_setup.md#choosing-a-detect-frame-rate).
+- Use a detect fps of 5, and no more than 10. See [choosing a detect frame rate](../myVision/camera_setup.md#choosing-a-detect-frame-rate).
 - Lower the detect resolution. The snapshot saved when an object ends is encoded from the full detect frame.
 - Keep `/media/frigate` on local storage, since the processor writes snapshots and thumbnails itself.

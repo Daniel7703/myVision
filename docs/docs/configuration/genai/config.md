@@ -276,7 +276,7 @@ Cloud providers run on remote infrastructure and require an API key for authenti
 
 :::info
 
-Cloud Generative AI providers require an active internet connection to send images and prompts for processing. Local providers like llama.cpp and Ollama (with local models) do not require internet. See [Network Requirements](/frigate/network_requirements#generative-ai) for details.
+Cloud Generative AI providers require an active internet connection to send images and prompts for processing. Local providers like llama.cpp and Ollama (with local models) do not require internet. See [Network Requirements](/myVision/network_requirements#generative-ai) for details.
 
 :::
 
@@ -388,7 +388,7 @@ Other HTTP options are available, see the [python-genai documentation](https://g
 
 Gemini can serve the `embeddings` role for [Semantic Search](/configuration/semantic_search#genai-provider) with a multimodal embedding model such as `gemini-embedding-2`. Give that model its own provider entry.
 
-Reindexing sends every stored thumbnail to Google and uses API quota. See [Network Requirements](/frigate/network_requirements#generative-ai).
+Reindexing sends every stored thumbnail to Google and uses API quota. See [Network Requirements](/myVision/network_requirements#generative-ai).
 
 ```yaml
 genai:
@@ -586,7 +586,7 @@ chat:
 
 Skills are re-read for every run, so adding, editing or removing a skill takes effect on the next message, with no restart. A skill that is missing its `description` is skipped with a warning in the log, and the rest keep working.
 
-A skill name is a single directory name. Names that contain a path separator, `..`, or an absolute path are refused, a directory that resolves outside its skills root through a symlink is skipped, and the sidecar refuses to start when a skills root holds `.jwt_secret` or `frigate.db`, so a mistake cannot expose the config root.
+A skill name is a single directory name. Names that contain a path separator, `..`, or an absolute path are refused, a directory that resolves outside its skills root through a symlink is skipped, and the sidecar refuses to start when a skills root holds `.jwt_secret` or either database filename (`myVision.db` or the legacy `frigate.db`), so a mistake cannot expose the config root.
 
 The sidecar only sees the skills it can mount. `FRIGATE_HARNESS_SKILLS_DIRS` is a comma separated list and the first root that holds a skill name wins, so put `<config>/chat_skills` first. The skills that ship with Frigate are not inside the sidecar image: mount `skills/` as well if you want the agent to use them.
 
@@ -795,9 +795,9 @@ Frigate's Generative AI features are configured and enabled separately. [Review 
      default: info
      logs:
        # highlight-start
-       frigate.genai: debug
-       frigate.data_processing.post.object_descriptions: debug
-       frigate.data_processing.post.review_descriptions: debug
+       myVision.genai: debug
+       myVision.data_processing.post.object_descriptions: debug
+       myVision.data_processing.post.review_descriptions: debug
        # highlight-end
    ```
 

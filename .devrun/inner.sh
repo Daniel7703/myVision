@@ -16,7 +16,7 @@ if [ "${1:-up}" = "shell" ]; then
 fi
 
 if [ "${1:-up}" = "validate" ]; then
-  exec .venv/bin/python -m frigate --validate-config
+  exec .venv/bin/python -m myVision --validate-config
 fi
 
 mkdir -p /tmp/cache "$LOGS"
@@ -40,10 +40,10 @@ else
   echo "[devrun] go2rtc not found, live view will not work"
 fi
 
-echo "[devrun] start frigate backend"
-.venv/bin/python -m frigate >"$LOGS/frigate.log" 2>&1 &
+echo "[devrun] start myVision backend"
+.venv/bin/python -m myVision >"$LOGS/myVision.log" 2>&1 &
 FRIGATE_PID=$!
-echo "[devrun] frigate pid=$FRIGATE_PID (log: $LOGS/frigate.log)"
+echo "[devrun] myVision pid=$FRIGATE_PID (log: $LOGS/myVision.log)"
 
 cleanup() {
   kill "$FRIGATE_PID" 2>/dev/null || true

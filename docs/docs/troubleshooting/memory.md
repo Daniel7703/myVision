@@ -15,12 +15,12 @@ services:
   frigate:
     ...
     environment:
-      - FRIGATE_MEMRAY_MODULES=frigate.embeddings,frigate.capture
+      - FRIGATE_MEMRAY_MODULES=myVision.embeddings,myVision.capture
 ```
 
 ```bash
 # docker run example
-docker run -e FRIGATE_MEMRAY_MODULES="frigate.embeddings" \
+docker run -e FRIGATE_MEMRAY_MODULES="myVision.embeddings" \
    ...
    --name frigate <frigate_image>
 ```
@@ -29,21 +29,21 @@ docker run -e FRIGATE_MEMRAY_MODULES="frigate.embeddings" \
 
 Frigate processes are named using a module-based naming scheme. Common module names include:
 
-- `frigate.review_segment_manager` - Review segment processing
-- `frigate.recording_manager` - Recording management
-- `frigate.capture` - Camera capture processes (all cameras with this module name)
-- `frigate.process` - Camera processing/tracking (all cameras with this module name)
-- `frigate.output` - Output processing
-- `frigate.audio_manager` - Audio processing
-- `frigate.embeddings` - Embeddings processing
+- `myVision.review_segment_manager` - Review segment processing
+- `myVision.recording_manager` - Recording management
+- `myVision.capture` - Camera capture processes (all cameras with this module name)
+- `myVision.process` - Camera processing/tracking (all cameras with this module name)
+- `myVision.output` - Output processing
+- `myVision.audio_manager` - Audio processing
+- `myVision.embeddings` - Embeddings processing
 
 You can also specify the full process name (including camera-specific identifiers) if you want to profile a specific camera:
 
 ```bash
-FRIGATE_MEMRAY_MODULES=frigate.capture:front_door
+FRIGATE_MEMRAY_MODULES=myVision.capture:front_door
 ```
 
-When you specify a module name (e.g., `frigate.capture`), all processes with that module prefix will be profiled. For example, `frigate.capture` will profile all camera capture processes.
+When you specify a module name (e.g., `myVision.capture`), all processes with that module prefix will be profiled. For example, `myVision.capture` will profile all camera capture processes.
 
 ## How It Works
 

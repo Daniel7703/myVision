@@ -19,6 +19,6 @@ Live 实时字幕此前出现字幕内容超过视频进度的问题。虽然已
 
 ## Impact
 
-- 后端：`frigate/data_processing/real_time/audio_transcription.py`、`frigate/events/audio.py`、`frigate/comms/dispatcher.py` 或 WS 发布路径。
+- 后端：`myVision/data_processing/real_time/audio_transcription.py`、`myVision/events/audio.py`、`myVision/comms/dispatcher.py` 或 WS 发布路径。
 - 前端：`web/src/views/live/LiveCameraView.tsx`、`web/src/api/ws.ts`、`web/src/components/player/` 播放器时间/延迟接口。
 - 测试与文档：转录单元测试、WS 协议测试、Playwright 字幕同步测试及配置文档。

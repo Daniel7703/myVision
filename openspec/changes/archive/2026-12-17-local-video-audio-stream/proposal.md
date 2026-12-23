@@ -20,6 +20,6 @@
 
 ## Impact
 
-- 后端：`frigate/api/local_video.py`、`frigate/config/config.py`、配置写入和删除清理路径。
+- 后端：`myVision/api/local_video.py`、`myVision/config/config.py`、配置写入和删除清理路径。
 - 前端：本地视频向导仍可复用现有 Live 播放器，无需破坏 JSMpeg 回退；音频输出按钮在 Restream 模式可用。
-- 文档与测试：`docs/docs/configuration/local_video.md`、`frigate/test/test_local_video.py`、`frigate/test/http_api/test_http_local_video.py` 以及相关 E2E 配置 fixture。
+- 文档与测试：`docs/docs/configuration/local_video.md`、`myVision/test/test_local_video.py`、`myVision/test/http_api/test_http_local_video.py` 以及相关 E2E 配置 fixture。

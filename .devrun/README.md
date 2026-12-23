@@ -9,16 +9,16 @@
 |------|------|------|
 | 5000 | gateway.mjs | **内部端口**，等价于 `networking.listen.internal`，声明自己是内部端口，免登录 |
 | 8971 | gateway.mjs | **对外端口**，等价于 `networking.listen.external`，强制 JWT 校验 |
-| 5001 | frigate api | FastAPI（只监听 127.0.0.1） |
-| 5002 | frigate ws | WebSocket 服务 |
-| 8082 | frigate jsmpeg | jsmpeg 直播流 |
+| 5001 | myVision api | FastAPI（只监听 127.0.0.1） |
+| 5002 | myVision ws | WebSocket 服务 |
+| 8082 | myVision jsmpeg | jsmpeg 直播流 |
 | 1984 / 8554 / 8555 | go2rtc | API / RTSP / WebRTC |
 | 5173 | vite | 前端 dev server，按模式把 `/api`、`/ws`、`/live` 代理到 5000 或 8971 |
 
 ## 启动
 
 ```bash
-# 1. 后端（chroot 内的 go2rtc + frigate）
+# 1. 后端（chroot 内的 go2rtc + myVision）
 # setsid 让它在终端/代理会话结束后继续跑，否则父 shell 退出会连带 SIGTERM
 setsid nohup ./.devrun/up.sh > .devrun/logs/up.out 2>&1 < /dev/null &
 
@@ -42,12 +42,12 @@ GATEWAY_AUTH_MODE=internal ./.devrun/dev-frontend.sh
 * `external`（默认）：vite -> 8971，未登录访问任何页面都会 401 并带 `Location: /login`
 * `internal`：vite -> 5000，等于内部端口，所有请求以 `anonymous/admin` 放行
 
-登录账号为 `admin`，初始密码在首次启动日志里打印一次（`grep -i "password" .devrun/logs/frigate.log`），
+登录账号为 `admin`，初始密码在首次启动日志里打印一次（`grep -i "password" .devrun/logs/myVision.log`），
 也可以用容器内命令重置：
 
 ```bash
 ./.devrun/up.sh shell -c 'cd /opt/frigate && .venv/bin/python -c "
-from frigate.api.auth import hash_password
+from myVision.api.auth import hash_password
 print(hash_password(\"new-password\"))"'
 ```
 
@@ -55,7 +55,7 @@ print(hash_password(\"new-password\"))"'
 
 | 账号 | 密码 | 角色 | 可见摄像头 |
 |------|------|------|-----------|
-| `admin` | 首次启动日志里打印（`grep -i "password" .devrun/logs/frigate.log`） | admin | 全部 |
+| `admin` | 首次启动日志里打印（`grep -i "password" .devrun/logs/myVision.log`） | admin | 全部 |
 | `viewer1` | `devpass-viewer1-2026` | viewer | 全部（只读） |
 | `camlimited` | `devpass-camlimited-2026` | camera_limited | 仅 `cam2` |
 
@@ -143,7 +143,7 @@ done
 
 | 文件 | 内容 |
 |------|------|
-| `.devrun/logs/frigate.log` | 后端主日志 |
+| `.devrun/logs/myVision.log` | 后端主日志 |
 | `.devrun/logs/go2rtc.log` | go2rtc |
 | `.devrun/logs/gateway.log` | 网关，`GATEWAY_DEBUG=1` 时逐请求打印 `/auth` 结果与身份 |
 
@@ -177,9 +177,9 @@ ss -ltnp | grep -E ':(5001|1984) ' | grep -oP 'pid=\K[0-9]+' | sort -u | xargs -
 
 ## 已知限制
 
-* `/vod/*` 由网关内的 `vod.mjs` 兼容层按需切片，等价于镜像里 nginx-vod 的 mapped 模式：先用请求者身份取后端 mapping JSON，再用 ffmpeg 把所选录像片段拼成 fMP4 HLS，缓存在 `/tmp/frigate-vod`。设置 `GATEWAY_VOD=off` 可退回 501
+* `/vod/*` 由网关内的 `vod.mjs` 兼容层按需切片，等价于镜像里 nginx-vod 的 mapped 模式：先用请求者身份取后端 mapping JSON，再用 ffmpeg 把所选录像片段拼成 fMP4 HLS，缓存在 `/tmp/myVision-vod`。设置 `GATEWAY_VOD=off` 可退回 501
 * `/live/jsmpeg/<camera>` 不受摄像头级权限约束，受限角色仍可看到该路画面（后端既有行为，只改接入层无法覆盖）
 * 内网直连 1984（go2rtc API）不经过网关，无鉴权
 * 语义搜索依赖本地 `jinaai/jina-clip-v1`（`config/model_cache`，约 350 MB）。`huggingface.co` 在本机网络不可达，`inner.sh` 默认把 `HF_ENDPOINT` 指向 `https://hf-mirror.com`；首次启动会下载模型，下载完成前 embeddings 进程会重启几次
-* `/api/logs/frigate` 返回 500，镜像里的日志来自 s6 管道（`/dev/shm/logs`），本地没有这层
+* `/api/logs/myVision` 返回 500，镜像里的日志来自 s6 管道（`/dev/shm/logs`），本地没有这层
 * 摄像头 `demo` / `cam2` 播放循环 mp4 文件，不是真实 RTSP 源；`webcam` 是真实 V4L2 设备，切换方式与限制见上文「摄像头来源」

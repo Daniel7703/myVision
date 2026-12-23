@@ -28,7 +28,7 @@
 
 在 `section-special-cases.ts` 增加 `review` 分支：取出 `genai.activity_context`，从解析后的 `anyOf` 中带 `enum` 的分支读出内置模板名，拼上已保存配置里 `activity_context_templates` 的键和当前取值，写成 `{ ...rest, type: "string", enum: choices }`，并丢弃 `anyOf` / `oneOf`。
 
-理由：`transformSchema` 对带 `enum` 的字段自动生成 `select` 控件，不需要新控件；选项来源仍是后端枚举，不会与 `frigate/activity_contexts.py` 漂移。
+理由：`transformSchema` 对带 `enum` 的字段自动生成 `select` 控件，不需要新控件；选项来源仍是后端枚举，不会与 `myVision/activity_contexts.py` 漂移。
 
 备选方案：
 

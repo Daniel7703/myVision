@@ -157,7 +157,7 @@ function useHelpfulLinks(content: string | undefined) {
     if (content.includes("The current SHM size of")) {
       links.push({
         link: getLocaleDocUrl(
-          "frigate/installation/#calculating-required-shm-size",
+          "myVision/installation#calculating-required-shm-size",
         ),
         text: "Calculate Correct SHM Size",
       });

@@ -42,14 +42,14 @@ if str(REPO_ROOT) not in sys.path:
 import uvicorn  # noqa: E402
 from joserfc.jwk import OctKey  # noqa: E402
 
-from frigate.api.agent_permissions import AlwaysAllowPolicy  # noqa: E402
-from frigate.api.agent_tokens import (  # noqa: E402
+from myVision.api.agent_permissions import AlwaysAllowPolicy  # noqa: E402
+from myVision.api.agent_tokens import (  # noqa: E402
     FULL_MODE,
     READONLY_MODE,
     create_run_token,
 )
-from frigate.api.mcp_server import MCP_PATH, create_mcp_app  # noqa: E402
-from frigate.config.classification import SemanticSearchModelEnum  # noqa: E402
+from myVision.api.mcp_server import MCP_PATH, create_mcp_app  # noqa: E402
+from myVision.config.classification import SemanticSearchModelEnum  # noqa: E402
 
 WRITE_TOOLS = {
     "set_camera_state",
@@ -221,7 +221,7 @@ class FrigateMcpEndpoint:
         )
 
         self._patcher = patch(
-            "frigate.api.mcp_server._execute_tool_internal", new=self._execute
+            "myVision.api.mcp_server._execute_tool_internal", new=self._execute
         )
         self._patcher.start()
 

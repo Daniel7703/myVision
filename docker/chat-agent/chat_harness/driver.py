@@ -430,6 +430,7 @@ def _history_messages(request: c.CreateRunRequest) -> list[Any]:
         )
     return history
 
+
 def _context_engine(agent: Any) -> Any:
     """Return the context engine of an agent, wherever it lives."""
     engine = getattr(agent, "context_engine", None)

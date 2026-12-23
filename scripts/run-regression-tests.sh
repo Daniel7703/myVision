@@ -39,7 +39,7 @@ Groups:
   sidecar        Chat agent sidecar contract tests
   e2e            Build the web app and run key Playwright specs
   fast           fast-backend + fast-frontend + sidecar
-  backend-full   Full python3 -u -m frigate.test suite
+  backend-full   Full python3 -u -m myVision.test suite
   e2e-full       Build and run the full Playwright suite
   all            fast + backend-full + e2e
   genai-benchmark  Offline GenAI behavior benchmark against a configured provider
@@ -61,14 +61,14 @@ run_backend_module() {
 }
 
 run_fast_backend() {
-  run_backend_module frigate.test.test_regression_hardening
-  run_backend_module frigate.test.test_chat_attachments
-  run_backend_module frigate.test.test_local_video
-  run_backend_module frigate.test.http_api.test_http_local_video
-  run_backend_module frigate.test.http_api.test_http_camera
-  run_backend_module frigate.test.test_genai_providers
-  run_backend_module frigate.test.test_audio_transcription_genai
-  run_backend_module frigate.test.test_audio_event_retention
+  run_backend_module myVision.test.test_regression_hardening
+  run_backend_module myVision.test.test_chat_attachments
+  run_backend_module myVision.test.test_local_video
+  run_backend_module myVision.test.http_api.test_http_local_video
+  run_backend_module myVision.test.http_api.test_http_camera
+  run_backend_module myVision.test.test_genai_providers
+  run_backend_module myVision.test.test_audio_transcription_genai
+  run_backend_module myVision.test.test_audio_event_retention
 }
 
 run_fast_frontend() {
@@ -107,7 +107,7 @@ run_e2e() {
 
 run_backend_full() {
   printf '\n[regression] full backend tests\n'
-  "$BACKEND_PYTHON" -u -m frigate.test
+  "$BACKEND_PYTHON" -u -m myVision.test
 }
 
 run_e2e_full() {
@@ -174,10 +174,10 @@ run_genai_benchmark() {
     args+=(--baseline "$GENAI_BENCHMARK_BASELINE")
   fi
 
-  printf '[regression] %s -u -m frigate.genai.benchmark %s\n' "$BACKEND_PYTHON" "${args[*]}"
+  printf '[regression] %s -u -m myVision.genai.benchmark %s\n' "$BACKEND_PYTHON" "${args[*]}"
 
   local status=0
-  "$BACKEND_PYTHON" -u -m frigate.genai.benchmark "${args[@]}" || status=$?
+  "$BACKEND_PYTHON" -u -m myVision.genai.benchmark "${args[@]}" || status=$?
 
   if [ "$status" -eq 0 ]; then
     printf '[regression] genai-benchmark: results in %s/results.json, report in %s/report.html\n' "$output" "$output"

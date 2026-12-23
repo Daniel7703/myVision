@@ -11,7 +11,7 @@
 - 复用 `detect.scene` 已有的机制：在配置分区 schema 的特例处理中，把该字段的 `anyOf` 扁平化为带 `enum` 的字符串字段。后端字段类型、校验规则、运行时解析逻辑都不变。
 - 选项标签本地化：内置模板名在配置界面显示为当前界面语言的名称（例如中文显示"室内办公"），自定义模板名按用户定义的原样显示。
 - 补齐中文翻译：`web/public/locales/zh-CN/config/{cameras,global}.json` 增加 `review.genai.activity_context` 与 `activity_context_templates` 的 label / description，与同表单其他字段一致；`views/settings.json` 增加内置模板名的选项文案（中英）。
-- 修正字段描述：`frigate/config/camera/review.py` 中 `activity_context` 的 description 不再枚举具体模板名（避免每次新增模板都要改描述并重新生成翻译），改为说明"内置模板 + 自定义模板"的选择方式；重新生成 `web/public/locales/en/config/*.json`。
+- 修正字段描述：`myVision/config/camera/review.py` 中 `activity_context` 的 description 不再枚举具体模板名（避免每次新增模板都要改描述并重新生成翻译），改为说明"内置模板 + 自定义模板"的选择方式；重新生成 `web/public/locales/en/config/*.json`。
 - 文档：在 `docs/docs/configuration/genai/review_summaries.md` 的模板章节说明配置界面提供下拉选择，自定义模板名在编辑时立即出现在列表中。
 - **BREAKING** 无。配置格式不变，已有 `activity_context` 取值继续有效。
 
@@ -28,7 +28,7 @@
 ## Impact
 
 - 前端代码：`web/src/components/config-form/sections/section-special-cases.ts`（新增 review 分区的 schema 特例与实时选项合并）、`web/src/components/config-form/sections/BaseSection.tsx`（用当前表单状态覆盖已保存的选项列表）、`web/src/components/config-form/section-configs/review.ts`（uiSchema 选项）、`web/src/types/frigateConfig.ts`（补 `review.genai` 的字段类型，供 schema 特例读取已保存与实时的自定义模板）。
-- 后端代码：`frigate/config/camera/review.py` 只改字段 description 文本，无逻辑变更。
+- 后端代码：`myVision/config/camera/review.py` 只改字段 description 文本，无逻辑变更。
 - 翻译文件：`web/public/locales/{en,zh-CN}/config/{cameras,global}.json`、`web/public/locales/{en,zh-CN}/views/settings.json`。en 由 `generate_config_translations.py` 生成，zh-CN 手工补齐；其余语言沿用 en 回退，后续通过 Weblate 同步。
 - 文档：`docs/docs/configuration/genai/review_summaries.md`。
 - 无 API 变更、无数据库变更、无配置格式变更。

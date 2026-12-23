@@ -29,6 +29,6 @@
 ## Impact
 
 - 前端：`web/src/views/settings/ChatAgentSettingsView.tsx`、`web/src/pages/Chat.tsx`、`web/src/components/chat/ChatComposer.tsx`、`web/src/components/chat/ChatStartingState.tsx`、`web/src/utils/chatUtil.ts`、`web/src/types/chat.ts`、`web/src/api/chatSettings.ts`、`web/src/types/frigateConfig.ts`、en/zh-CN `views/settings.json` 与 `views/chat.json`。
-- 后端：`frigate/api/defs/request/chat_body.py`、`frigate/api/chat.py`、`frigate/api/chat_harness.py`、`frigate/api/chat_settings.py`、`frigate/genai/manager.py`、`frigate/genai/__init__.py`、`frigate/genai/plugins/*`、`frigate/config/chat.py`。
+- 后端：`myVision/api/defs/request/chat_body.py`、`myVision/api/chat.py`、`myVision/api/chat_harness.py`、`myVision/api/chat_settings.py`、`myVision/genai/manager.py`、`myVision/genai/__init__.py`、`myVision/genai/plugins/*`、`myVision/config/chat.py`。
 - 配置与文档：`chat.harness.model` 和 `chat.harness.runtime` 标记弃用；更新 `docker/chat-agent/README.md` 以及聊天/智能体配置文档。
 - 测试：更新设置页 e2e、后台聊天与 harness 单测、GenAI manager 测试、sidecar 契约测试；新增对话模型选择器 e2e。

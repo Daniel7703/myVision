@@ -2,13 +2,13 @@
 
 ## 上下文
 
-活动上下文的模板正文定义在 `frigate/activity_contexts.py`，运行时由 `resolve_activity_context()` 解析后拼进生成式 AI 提示词。前端只拿到 `ActivityContextEnum` 的 8 个名字，没有正文。要让配置界面展示正文，必须由后端提供一个只读来源。
+活动上下文的模板正文定义在 `myVision/activity_contexts.py`，运行时由 `resolve_activity_context()` 解析后拼进生成式 AI 提示词。前端只拿到 `ActivityContextEnum` 的 8 个名字，没有正文。要让配置界面展示正文，必须由后端提供一个只读来源。
 
 ## 决策
 
 ### 1. 后端提供模板目录，前端不复制正文
 
-在 `frigate/activity_contexts.py` 增加：
+在 `myVision/activity_contexts.py` 增加：
 
 ```python
 def activity_context_catalog() -> list[dict[str, object]]:
@@ -21,7 +21,7 @@ def activity_context_catalog() -> list[dict[str, object]]:
 
 ### 2. 新增只读接口而不是扩展 schema
 
-在 `frigate/api/app.py` 的 `/genai/models`、`/genai/roles` 旁边新增：
+在 `myVision/api/app.py` 的 `/genai/models`、`/genai/roles` 旁边新增：
 
 ```
 GET /api/genai/activity_contexts

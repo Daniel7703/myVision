@@ -25,7 +25,7 @@
 
 ## Impact
 
-- 后端：`frigate/data_processing/types.py`、`frigate/data_processing/post/review_descriptions.py`、`frigate/stats/util.py`，以及快速研判与统计数据测试。
+- 后端：`myVision/data_processing/types.py`、`myVision/data_processing/post/review_descriptions.py`、`myVision/stats/util.py`，以及快速研判与统计数据测试。
 - 前端：`web/src/types/stats.ts`、`web/src/views/system/EnrichmentMetrics.tsx`、`web/public/locales/en/views/system.json`、`web/public/locales/zh-CN/views/system.json`，以及 `web/e2e/specs/system.spec.ts`。
 - API：不新增端点；`GET /api/stats` 的 `embeddings` 对象增加两个可选数值字段，现有字段不变。
 - 配置：不新增或修改配置键，不改变快速研判触发、帧数、冷却、重试、超时、通知或结果写入逻辑。

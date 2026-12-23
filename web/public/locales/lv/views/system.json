@@ -5,7 +5,7 @@
     "general": "Vispārīgā statistika - myVision",
     "enrichments": "Bagātināšanas statistika - myVision",
     "logs": {
-      "frigate": "myVision konfigurācija - myVision",
+      "myVision": "myVision konfigurācija - myVision",
       "go2rtc": "Logi Go2RTC - myVision",
       "nginx": "Logi Nginx - myVision"
     }

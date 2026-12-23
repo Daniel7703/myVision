@@ -27,8 +27,8 @@
 
 ## Impact
 
-- 后端配置与处理逻辑：`frigate/config/camera/review.py`、`frigate/data_processing/post/fast_triage.py`、`frigate/data_processing/post/review_descriptions.py`。
-- 后端测试：`frigate/test/test_fast_triage_config.py`、`frigate/test/test_fast_triage_processor.py`。
+- 后端配置与处理逻辑：`myVision/config/camera/review.py`、`myVision/data_processing/post/fast_triage.py`、`myVision/data_processing/post/review_descriptions.py`。
+- 后端测试：`myVision/test/test_fast_triage_config.py`、`myVision/test/test_fast_triage_processor.py`。
 - 前端配置与文案：`web/src/components/config-form/section-configs/review.ts`、`web/src/components/config-form/sectionExtras/CameraReviewClassification.tsx`、设置页翻译及配置翻译生成产物。
 - 前端 E2E：`web/e2e/specs/settings/fast-triage-config.spec.ts`。
 - 配置与文档：`config/config.yml`、`docs/docs/configuration/genai/review_summaries.md`、`docs/myVision-PRD.md`。

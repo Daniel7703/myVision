@@ -5,7 +5,7 @@
     "general": "إحصاءات عامة - فرايجيت",
     "enrichments": "إحصاء العمليات",
     "logs": {
-      "frigate": "سجلات myVision - myVision",
+      "myVision": "سجلات myVision - myVision",
       "go2rtc": "Go2RTC  سجلات  -  myVision",
       "nginx": "سجلات إنجنإكس - myVision",
       "websocket": "سجلات الرسائل"

@@ -25,7 +25,7 @@
 
 ### 在现有 `FastTriageOutput` 中新增必填字段
 
-在 `frigate/genai/types.py` 的 `FastTriageOutput` 中新增必填字段 `possible_fare_evasion: FastBehaviorFinding`，并更新模型 docstring。严格 Schema 会由 Pydantic 自动包含该字段，因此模型必须返回四类行为，缺少该字段的响应会被判定为无效。
+在 `myVision/genai/types.py` 的 `FastTriageOutput` 中新增必填字段 `possible_fare_evasion: FastBehaviorFinding`，并更新模型 docstring。严格 Schema 会由 Pydantic 自动包含该字段，因此模型必须返回四类行为，缺少该字段的响应会被判定为无效。
 
 备选方案是把它做成可选字段。拒绝的原因是快速研判的输出契约应当稳定，可选字段会让模型在不确定时省略该行为，前端也无法区分“没有发生”和“模型没有评估”。历史结果兼容由前端单独处理，不靠放宽模型的输出契约。
 
@@ -47,7 +47,7 @@
 
 ### 通知映射按现有模式扩展
 
-`frigate/comms/webpush.py` 的 `behavior_names` 增加 `"possible_fare_evasion": "fare evasion"`。现有逻辑已经支持一至多个行为的标题拼接，因此不需要改变通知的触发条件、去重或冷却。
+`myVision/comms/webpush.py` 的 `behavior_names` 增加 `"possible_fare_evasion": "fare evasion"`。现有逻辑已经支持一至多个行为的标题拼接，因此不需要改变通知的触发条件、去重或冷却。
 
 ### 使用现有测试层次覆盖四类行为
 

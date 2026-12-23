@@ -2,8 +2,8 @@
 Face recognition investigation script.
 
 Standalone replica of Frigate's ArcFace pipeline (see
-frigate/data_processing/common/face/model.py and
-frigate/embeddings/onnx/face_embedding.py) for analyzing a face collection
+myVision/data_processing/common/face/model.py and
+myVision/embeddings/onnx/face_embedding.py) for analyzing a face collection
 outside the running service. Useful for:
 
   - Diagnosing why a person's collection produces false positives
@@ -384,7 +384,7 @@ def vector_outlier_test(
     """Measure the shipped vector-wise outlier filter at various thresholds.
 
     The production filter at `build_class_mean` in
-    frigate/data_processing/common/face/model.py uses T=0.30. This test
+    myVision/data_processing/common/face/model.py uses T=0.30. This test
     sweeps T so you can see which images would be dropped on a new collection
     and how that affects the negative scores.
 

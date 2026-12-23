@@ -27,9 +27,9 @@ test.describe("Auth — admin access @high", () => {
     ).toBeVisible({ timeout: 15_000 });
   });
 
-  test("admin /logs renders frigate tab", async ({ frigateApp }) => {
+  test("admin /logs renders myVision tab", async ({ frigateApp }) => {
     await frigateApp.goto("/logs");
-    await expect(systemTab(frigateApp, "frigate")).toBeVisible({
+    await expect(systemTab(frigateApp, "myVision")).toBeVisible({
       timeout: 5_000,
     });
   });

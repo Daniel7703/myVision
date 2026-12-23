@@ -2,7 +2,7 @@
 
 ## Context
 
-见 `proposal.md` 的 Why。当前 `frigate/api/phone_camera.py` 创建流程按“状态、camera 配置、stream 必须同时不存在”做前置检查，`POST /phone_camera/{camera}/pairing` 只检查 camera 是否存在，因此状态文件与 `config.yml` 一旦漂移，重新配对会直接返回 409。现有 `add_phone_camera` 还会把任何同名 stream 都当作冲突，即使它只是失败创建留下的空 stream。
+见 `proposal.md` 的 Why。当前 `myVision/api/phone_camera.py` 创建流程按“状态、camera 配置、stream 必须同时不存在”做前置检查，`POST /phone_camera/{camera}/pairing` 只检查 camera 是否存在，因此状态文件与 `config.yml` 一旦漂移，重新配对会直接返回 409。现有 `add_phone_camera` 还会把任何同名 stream 都当作冲突，即使它只是失败创建留下的空 stream。
 
 前端 `PhoneCameraPanel` 已经拿到 `configured` 字段，但列表和详情都没有使用它，所有条目都显示“重新配对”，失败时统一显示 `phoneCamera.pairError`。
 
@@ -26,7 +26,7 @@
 
 ### 1. 用幂等的 `ensure_phone_camera` 统一创建和修复
 
-在 `frigate/phone_camera/config.py` 增加内部函数 `ensure_phone_camera(config_file, name, allow_existing_camera)`，在现有 `FileLock` 内完成：
+在 `myVision/phone_camera/config.py` 增加内部函数 `ensure_phone_camera(config_file, name, allow_existing_camera)`，在现有 `FileLock` 内完成：
 
 - 读取原始 YAML。
 - 如果 `cameras.<name>` 已存在：只有当 ffmpeg 输入指向 `rtsp://127.0.0.1:8554/<name>` 时才视为手机摄像头。`allow_existing_camera=False` 时抛出 `PhoneCameraExists`；修复模式则保留该 camera 不动。
@@ -86,8 +86,8 @@
 
 ### 5. 测试策略
 
-- 新增 `frigate/test/test_phone_camera_config.py`：使用临时 YAML 验证缺 camera、缺 stream、空孤儿 stream、非空 stream 冲突、非手机 camera 冲突、重复修复幂等、失败回滚。
-- 扩展 `frigate/test/http_api/test_http_phone_camera.py`：
+- 新增 `myVision/test/test_phone_camera_config.py`：使用临时 YAML 验证缺 camera、缺 stream、空孤儿 stream、非空 stream 冲突、非手机 camera 冲突、重复修复幂等、失败回滚。
+- 扩展 `myVision/test/http_api/test_http_phone_camera.py`：
   - 创建后手动删除 `cameras.phone` 并同步 `app.frigate_config`，重新配对应 200 且配置恢复。
   - 删除 camera 和 stream 后重新配对应重建两者并调用 `restart_go2rtc`。
   - `cameras.phone` 换成非手机配置时返回 409 和 `phone_camera_conflict`。

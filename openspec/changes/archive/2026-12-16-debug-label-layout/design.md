@@ -2,9 +2,9 @@
 
 ## Context
 
-`frigate/util/image.py::draw_box_with_label` 使用 OpenCV Hershey Simplex 字体、固定的 0.5 字体缩放和调用方传入的框线及文字描边参数。它默认按 `position` 在框上方或下方放置单行标签，在上下空间不足时尝试另一侧，并在左右方向做简单边界裁剪。函数被实时调试画面、检测流程和其他图像工具共用。
+`myVision/util/image.py::draw_box_with_label` 使用 OpenCV Hershey Simplex 字体、固定的 0.5 字体缩放和调用方传入的框线及文字描边参数。它默认按 `position` 在框上方或下方放置单行标签，在上下空间不足时尝试另一侧，并在左右方向做简单边界裁剪。函数被实时调试画面、检测流程和其他图像工具共用。
 
-`frigate/test/test_debug_drawing.py` 通过 mock OpenCV 断言默认参数和绘制调用，`debug-view-drawing` 规范要求实时调试画面使用细线框和抗锯齿文字，同时明确调试绘制调整不能改变检测预览、鸟瞰图、事件快照、缩略图或导出图片的默认输出。
+`myVision/test/test_debug_drawing.py` 通过 mock OpenCV 断言默认参数和绘制调用，`debug-view-drawing` 规范要求实时调试画面使用细线框和抗锯齿文字，同时明确调试绘制调整不能改变检测预览、鸟瞰图、事件快照、缩略图或导出图片的默认输出。
 
 ## Goals / Non-Goals
 
@@ -25,7 +25,7 @@
 
 ### D1: 显式调试布局对象
 
-在 `frigate/util/image.py` 中新增 `LabelLayout` 对象，保存当前画面已占用标签矩形、边距和最大标签宽度。`draw_box_with_label` 增加可选关键字参数：
+在 `myVision/util/image.py` 中新增 `LabelLayout` 对象，保存当前画面已占用标签矩形、边距和最大标签宽度。`draw_box_with_label` 增加可选关键字参数：
 
 - `label_layout: LabelLayout | None = None`
 - `max_label_width: int | None = None`
@@ -73,6 +73,6 @@
 ## Migration Plan
 
 - 新增参数带默认值，现有调用方无需修改即可保持原行为。
-- 先在 `frigate/util/image.py` 实现布局对象与可选路径，再修改 `CameraState.get_current_frame` 调试路径启用。
-- 补齐 `frigate/test/test_debug_drawing.py` 测试并运行相关测试与 Ruff 检查。
+- 先在 `myVision/util/image.py` 实现布局对象与可选路径，再修改 `CameraState.get_current_frame` 调试路径启用。
+- 补齐 `myVision/test/test_debug_drawing.py` 测试并运行相关测试与 Ruff 检查。
 - 无配置、数据库、API 或前端迁移；回滚可移除调试路径的布局参数，共享工具默认路径不受影响。

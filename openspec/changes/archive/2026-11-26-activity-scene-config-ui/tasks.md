@@ -1,6 +1,6 @@
 ## 1. 后端字段顺序与英文文案
 
-- [x] 1.1 在 `frigate/config/camera/review.py` 把 `additional_concerns` 字段定义移动到 `activity_context_prompt` 之后，保持默认值、title、description 不变
+- [x] 1.1 在 `myVision/config/camera/review.py` 把 `additional_concerns` 字段定义移动到 `activity_context_prompt` 之后，保持默认值、title、description 不变
 - [x] 1.2 更新 `activity_context` 的 title 为 `Activity scene`、`activity_context_templates` 的 title 为 `Custom activity scenes`，并同步 description 用词（引用「自定义活动场景」，不枚举模板名）
 - [x] 1.3 运行 `python3 generate_config_translations.py`，确认 `web/public/locales/en/config/{global,cameras}.json` 只有预期的 label/description 与顺序变化
 

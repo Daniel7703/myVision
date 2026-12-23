@@ -8,7 +8,7 @@
 
 - 补全 6 个能力的 Purpose 文本，使 `openspec validate --specs --strict` 通过：`dev-harness`、`flow-counting`、`genai-config-ui`、`language-settings`、`live-debug-flow-overlay`、`tracked-targets`。
 - 补齐 `web/public/locales/zh-CN/config/global.json` 相对英文版本缺失的配置翻译键（含 `chat.artifacts.*`、`chat.camera_tuning.*`、`chat.harness.*`、`phone_camera.public_url.*` 等）。
-- 在开发环境安装并验证 `ruff`，确保可执行 `ruff format --check frigate/` 和 `ruff check frigate/`，并补充必要的开发环境说明。
+- 在开发环境安装并验证 `ruff`，确保可执行 `ruff format --check myVision/` 和 `ruff check myVision/`，并补充必要的开发环境说明。
 - 仅更新规格文案、翻译资源和开发工具配置，不改变系统运行时行为。
 
 ## Capabilities

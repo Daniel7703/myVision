@@ -5,7 +5,7 @@
     "storage": "ストレージ統計 - myVision",
     "enrichments": "高度解析統計 - myVision",
     "logs": {
-      "frigate": "myVision ログ - myVision",
+      "myVision": "myVision ログ - myVision",
       "go2rtc": "Go2RTC ログ - myVision",
       "nginx": "Nginx ログ - myVision",
       "websocket": "メッセージログ - myVision"

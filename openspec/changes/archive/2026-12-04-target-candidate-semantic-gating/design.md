@@ -117,7 +117,7 @@
 
 ### 3. 宿主框按采样时刻定位并限制数量
 
-**选择：** 事件查询在 `frigate/api/media.py` 完成。纯坐标计算放在 `frigate/data_processing/common/target_candidates.py`，包括路径插值、相对框转像素框、裁剪、排序和上限。
+**选择：** 事件查询在 `myVision/api/media.py` 完成。纯坐标计算放在 `myVision/data_processing/common/target_candidates.py`，包括路径插值、相对框转像素框、裁剪、排序和上限。
 
 **事件宿主时间定位：**
 

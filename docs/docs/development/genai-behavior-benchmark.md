@@ -5,7 +5,7 @@ title: GenAI Behavior Benchmark
 
 ## Overview
 
-`python -m frigate.genai.benchmark` is an offline, repeatable behavior benchmark for the
+`python -m myVision.genai.benchmark` is an offline, repeatable behavior benchmark for the
 GenAI and vision models that Frigate already uses. It runs as its own process, reads only
 the `genai` section of an explicitly given configuration file, and writes a machine
 readable results file plus a self-contained HTML report.
@@ -30,7 +30,7 @@ Every run needs an explicit configuration path, an output directory outside the 
 worktree, and at least one target:
 
 ```shell
-.venv/bin/python -u -m frigate.genai.benchmark \
+.venv/bin/python -u -m myVision.genai.benchmark \
   --config /path/to/config.yml \
   --target <entry> \
   --mode llm \
@@ -39,7 +39,7 @@ worktree, and at least one target:
 ```
 
 The examples use the repository virtualenv from the repository root. `python3 -m
-frigate.genai.benchmark` works the same way when the backend dependencies are installed in
+myVision.genai.benchmark` works the same way when the backend dependencies are installed in
 the interpreter on `PATH`. Replace the configuration path, the target, and the output
 directory with the values of your deployment.
 
@@ -71,7 +71,7 @@ silently ignored.
 ### Selecting suites, cases, repeats, and the timeout
 
 ```shell
-.venv/bin/python -u -m frigate.genai.benchmark \
+.venv/bin/python -u -m myVision.genai.benchmark \
   --config /path/to/config.yml \
   --target <entry> \
   --suite error_recovery \
@@ -111,7 +111,7 @@ timed out case still produces its `test_result` event, and the run always reache
 ### Baseline comparison
 
 ```shell
-.venv/bin/python -u -m frigate.genai.benchmark \
+.venv/bin/python -u -m myVision.genai.benchmark \
   --config /path/to/config.yml \
   --target <entry> \
   --baseline /tmp/genai-benchmark-before/results.json \
@@ -126,7 +126,7 @@ unqualified.
 ### Regenerating the report
 
 ```shell
-.venv/bin/python -u -m frigate.genai.benchmark \
+.venv/bin/python -u -m myVision.genai.benchmark \
   --report-only /tmp/genai-benchmark/results.json \
   --output /tmp/genai-benchmark
 ```
@@ -191,10 +191,10 @@ The benchmark's own unit tests need no provider and no network:
 
 ```shell
 .venv/bin/python -u -m unittest \
-  frigate.test.test_genai_benchmark_data \
-  frigate.test.test_genai_benchmark_checkers \
-  frigate.test.test_genai_benchmark_config \
-  frigate.test.test_genai_benchmark_runner \
-  frigate.test.test_genai_benchmark_results \
-  frigate.test.test_genai_benchmark_cli
+  myVision.test.test_genai_benchmark_data \
+  myVision.test.test_genai_benchmark_checkers \
+  myVision.test.test_genai_benchmark_config \
+  myVision.test.test_genai_benchmark_runner \
+  myVision.test.test_genai_benchmark_results \
+  myVision.test.test_genai_benchmark_cli
 ```

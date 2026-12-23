@@ -63,7 +63,7 @@
     "storage": "Speicherstatistiken - myVision",
     "general": "Allgemeine Statistiken - myVision",
     "logs": {
-      "frigate": "myVision Protokolle – myVision",
+      "myVision": "myVision Protokolle – myVision",
       "go2rtc": "Go2RTC Protokolle - myVision",
       "nginx": "Nginx Protokolle - myVision",
       "websocket": "Nachrichten Protokolle - myVision"

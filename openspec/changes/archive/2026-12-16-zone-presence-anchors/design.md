@@ -2,7 +2,7 @@
 
 ## Context
 
-区域配置位于 `frigate/config/camera/zone.py` 的 `ZoneConfig`，当前没有锚点字段。`frigate/track/tracked_object.py` 在每次更新时计算目标框底边中点 `(centroid[0], box[3])`，并对每个启用且对象标签匹配的区域调用 `cv2.pointPolygonTest(zone.contour, bottom_center, False) >= 0` 判断成员身份。判定结果驱动 `zone_score`、`current_zones`、`entered_zones`、loitering、speed zone、区域过滤和调试区域占用显示。
+区域配置位于 `myVision/config/camera/zone.py` 的 `ZoneConfig`，当前没有锚点字段。`myVision/track/tracked_object.py` 在每次更新时计算目标框底边中点 `(centroid[0], box[3])`，并对每个启用且对象标签匹配的区域调用 `cv2.pointPolygonTest(zone.contour, bottom_center, False) >= 0` 判断成员身份。判定结果驱动 `zone_score`、`current_zones`、`entered_zones`、loitering、speed zone、区域过滤和调试区域占用显示。
 
 前端区域编辑界面位于 `web/src/components/settings/ZoneEditPane.tsx`，区域表单位于 `web/src/types/canvas.ts`，配置类型位于 `web/src/types/frigateConfig.ts`。配置翻译脚本根据 Pydantic 字段生成英文配置文案，中文配置文案需要同步维护。
 

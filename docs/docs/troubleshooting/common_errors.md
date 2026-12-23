@@ -127,7 +127,7 @@ This comes from the NVIDIA container runtime while starting the container, not f
 The process was killed by the CPU for executing an unsupported instruction. There are two distinct causes in Frigate:
 
 - **A Coral EdgeTPU** on a newer kernel with an outdated gasket driver. See [EdgeTPU: Illegal instruction](/troubleshooting/edgetpu#attempting-to-load-tpu-as-pci--fatal-python-error-illegal-instruction).
-- **A CPU without AVX/AVX2**, when enabling semantic search, face recognition, license plate recognition, classification, or audio transcription. These features use libraries compiled with AVX and crash immediately on CPUs that lack it (commonly Intel Celeron/Pentium before the 2020 Tiger Lake generation). See the [CPU requirements](/frigate/planning_setup#cpu).
+- **A CPU without AVX/AVX2**, when enabling semantic search, face recognition, license plate recognition, classification, or audio transcription. These features use libraries compiled with AVX and crash immediately on CPUs that lack it (commonly Intel Celeron/Pentium before the 2020 Tiger Lake generation). See the [CPU requirements](/myVision/planning_setup#cpu).
 
 </FaqItem>
 
@@ -157,7 +157,7 @@ See [GPU: no supported devices found](/troubleshooting/gpu#cant-get-optimization
 
 Frigate ran out of shared memory (`/dev/shm`). The container's `shm_size` is too small for the number and resolution of your detect streams, or you added cameras after startup without increasing it.
 
-See [Calculating required shm-size](/frigate/installation#calculating-required-shm-size). If you cannot increase `shm_size`, lowering the `SHM_MAX_FRAMES` environment variable reduces how many frames Frigate buffers per camera.
+See [Calculating required shm-size](/myVision/installation#calculating-required-shm-size). If you cannot increase `shm_size`, lowering the `SHM_MAX_FRAMES` environment variable reduces how many frames Frigate buffers per camera.
 
 </FaqItem>
 
@@ -189,35 +189,35 @@ See [Database is locked](/troubleshooting/faqs#error-database-is-locked).
 
 The SQLite database file is corrupted, typically after hard power loss, a network-share database, or a filesystem with unsafe write semantics. Frigate does not repair it automatically, but the database can usually be recovered by hand.
 
-**Stop Frigate first**, then work on the database file directly (by default `/config/frigate.db`). Start by checking what is actually wrong:
+**Stop Frigate first**, then work on the database file directly (by default `/config/myVision.db`). Start by checking what is actually wrong:
 
 ```bash
-sqlite3 frigate.db "PRAGMA integrity_check;"
+sqlite3 myVision.db "PRAGMA integrity_check;"
 ```
 
 If the only problems reported are index-related (lines such as `row 14 missing from index recordings_path` or `non-unique entry in index ...`), rebuilding the indexes is usually enough and is the least destructive fix:
 
 ```bash
-sqlite3 frigate.db "REINDEX;"
+sqlite3 myVision.db "REINDEX;"
 ```
 
 If the integrity check reports page or byte-level corruption instead (for example `Multiple uses for byte 2706 of page 142272`), dump the readable contents into a new database:
 
 ```bash
 # dump what can still be read
-sqlite3 frigate.db .dump > frigate.dump
+sqlite3 myVision.db .dump > myVision.dump
 
 # keep the corrupt file, then rebuild from the dump
-mv frigate.db frigate.db.bak
-cat frigate.dump | sqlite3 frigate.db
+mv myVision.db myVision.db.bak
+cat myVision.dump | sqlite3 myVision.db
 
 # confirm the rebuilt database is clean, this should print "ok"
-sqlite3 frigate.db "PRAGMA integrity_check;"
+sqlite3 myVision.db "PRAGMA integrity_check;"
 ```
 
 Rows stored in the corrupted pages cannot be recovered, so expect to lose some tracked objects, review items, or thumbnails. Recordings themselves are files on disk and are not affected.
 
-As a last resort, stop Frigate, delete `frigate.db`, and restart. Frigate recreates it, but existing recordings lose all of their metadata. If a `backup.db` exists next to your database, Frigate wrote it before the last schema migration and restoring it recovers everything up to that point.
+As a last resort, stop Frigate, delete `myVision.db`, and restart. Frigate recreates it, but existing recordings lose all of their metadata. If a `backup.db` exists next to your database, Frigate wrote it before the last schema migration and restoring it recovers everything up to that point.
 
 Repeat corruption usually points at the underlying storage: move the database off a network share, and on Raspberry Pi check power delivery and the SD card or SSD.
 

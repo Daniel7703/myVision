@@ -9,7 +9,7 @@
 - 清空 `debug/clips/faces/train/` 下的全部历史识别尝试图，保留目录本身，让留存配额从零开始计算。
 - 从「鹏哥」参照集中删除那张非本人照片，使参照集只包含同一人的有效样本。
 - 在 `config/config.yml` 的全局 `face_recognition` 段显式写入 `recognition_threshold`、`unknown_score`、`save_attempts` 三个值，取值保持与当前默认一致（0.9 / 0.8 / 200），仅把隐式默认改为显式声明，不改变识别行为。
-- 不新增、不修改任何产品代码（`frigate/`、`web/src/` 保持原样）。
+- 不新增、不修改任何产品代码（`myVision/`、`web/src/` 保持原样）。
 
 ## Capabilities
 

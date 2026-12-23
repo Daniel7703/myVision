@@ -11,10 +11,6 @@ Frigate NVR is a realtime object detection system for IP cameras that uses:
 - **Architecture**: Multiprocessing design with ZMQ and MQTT communication
 - **Focus**: Minimal resource usage with maximum performance
 
-## Before Starting Work
-
-Before starting work on a large change or a new feature, let the user know that a [GitHub discussion](https://github.com/blakeblackshear/frigate/discussions/new) should be opened first to align with the maintainers on scope and approach. This applies even to features that are self-contained and don't touch existing code, since every feature adds long-term maintenance cost. PRs for large changes without a prior discussion are unlikely to be merged. See [CONTRIBUTING.md](CONTRIBUTING.md). This can be skipped if the user has said they are a Frigate maintainer.
-
 ## Code Review Guidelines
 
 When reviewing code, do NOT comment on:
@@ -40,7 +36,7 @@ When reviewing code, do NOT comment on:
 - **Formatting**: Ruff (configured in `pyproject.toml`)
 - **Linting**: Ruff with rules defined in project config
 - **Type Checking**: Use type hints consistently
-- **Testing**: unittest framework - use `python3 -u -m frigate.test` to run the suite in parallel groups
+- **Testing**: unittest framework - use `python3 -u -m myVision.test` to run the suite in parallel groups
 - **Language**: American English for all code, comments, and documentation
 - **Punctuation**: Do not use em dashes in documentation, comments, or strings; reword with standard punctuation (commas, colons, parentheses, or separate sentences)
 
@@ -138,11 +134,11 @@ When reviewing code, do NOT comment on:
 
 ### File Organization
 
-- **API Endpoints**: `frigate/api/` - FastAPI route handlers
-- **Configuration**: `frigate/config/` - Configuration parsing and validation
-- **Detectors**: `frigate/detectors/` - Object detection backends
-- **Events**: `frigate/events/` - Event management and storage
-- **Utilities**: `frigate/util/` - Shared utility functions
+- **API Endpoints**: `myVision/api/` - FastAPI route handlers
+- **Configuration**: `myVision/config/` - Configuration parsing and validation
+- **Detectors**: `myVision/detectors/` - Object detection backends
+- **Events**: `myVision/events/` - Event management and storage
+- **Utilities**: `myVision/util/` - Shared utility functions
 
 ## Frontend (React/TypeScript) Standards
 
@@ -201,8 +197,8 @@ Key rules enforced:
 ### Backend Testing
 
 - **Framework**: Python unittest
-- **Run Command**: `python3 -u -m frigate.test` (parallel groups; plain `python3 -u -m unittest` runs serially)
-- **Location**: `frigate/test/`
+- **Run Command**: `python3 -u -m myVision.test` (parallel groups; plain `python3 -u -m unittest` runs serially)
+- **Location**: `myVision/test/`
 - **Coverage**: Aim for comprehensive test coverage of core functionality
 - **Pattern**: Use `TestCase` classes with descriptive test method names
   ```python
@@ -225,22 +221,22 @@ Key rules enforced:
 
 ```bash
 # Run all tests in parallel groups (-j to set the number of jobs)
-python3 -u -m frigate.test
+python3 -u -m myVision.test
 
 # Run specific test file
-python3 -u -m unittest frigate.test.test_ffmpeg_presets
+python3 -u -m unittest myVision.test.test_ffmpeg_presets
 
 # Check formatting (Ruff)
-ruff format --check frigate/
+ruff format --check myVision/
 
 # Apply formatting
-ruff format frigate/
+ruff format myVision/
 
 # Run linter
-ruff check frigate/
+ruff check myVision/
 
 # Type check
-python3 -u -m mypy --config-file frigate/mypy.ini frigate
+python3 -u -m mypy --config-file myVision/mypy.ini myVision
 
 # Regenerate the OpenAPI spec after adding, changing, or removing an API
 # endpoint or its auth dependency — outputs docs/static/frigate-api.yaml,
@@ -320,7 +316,7 @@ make debug
 
 ```python
 from fastapi import APIRouter, Request
-from frigate.api.defs.tags import Tags
+from myVision.api.defs.tags import Tags
 
 router = APIRouter(tags=[Tags.Events])
 
@@ -343,7 +339,7 @@ camera_config = config.cameras["front_door"]
 ### Database Queries
 
 ```python
-from frigate.models import Event
+from myVision.models import Event
 
 # Use Peewee ORM for database access
 events = (
@@ -423,7 +419,7 @@ except ValueError:
 
 ## WebSocket Broadcasts
 
-Outbound WebSocket broadcasts go through a per-recipient classifier in `frigate/comms/ws.py` that enforces camera-level access. **The classifier is fail-closed: any topic it doesn't recognize is dropped for every client.** New outbound topics must be classified there or they'll silently disappear.
+Outbound WebSocket broadcasts go through a per-recipient classifier in `myVision/comms/ws.py` that enforces camera-level access. **The classifier is fail-closed: any topic it doesn't recognize is dropped for every client.** New outbound topics must be classified there or they'll silently disappear.
 
 ## Project-Specific Conventions
 
@@ -433,7 +429,7 @@ Outbound WebSocket broadcasts go through a per-recipient classifier in `frigate/
 
 ### Directory Structure
 
-- Backend code: `frigate/`
+- Backend code: `myVision/`
 - Frontend code: `web/`
 - Docker files: `docker/`
 - Documentation: `docs/`

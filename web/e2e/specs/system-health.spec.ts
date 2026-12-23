@@ -1275,7 +1275,7 @@ test.describe("System — Health notices sources @medium", () => {
     await frigateApp.installDefaults({
       profile: viewerProfile(),
       stats: {
-        cpu_usages: { "frigate.full_system": { cpu: "12.0" } },
+        cpu_usages: { "myVision.full_system": { cpu: "12.0" } },
         cameras: { front_door: { camera_fps: 0 } },
       },
     });

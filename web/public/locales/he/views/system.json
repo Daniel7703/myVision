@@ -13,7 +13,7 @@
     "general": "סטטיסטיקה כללית - myVision",
     "enrichments": "סטטיסטיקת העשרה - myVision",
     "logs": {
-      "frigate": "לוגים - myVision",
+      "myVision": "לוגים - myVision",
       "go2rtc": "לוגים - Go2RTC - myVision",
       "nginx": "לוגים - Nginx - myVision"
     }

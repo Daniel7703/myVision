@@ -14,7 +14,7 @@ LPR works best when the license plate is clearly visible to the camera. For movi
 
 :::info
 
-License plate recognition requires a one-time internet connection to download OCR and detection models from GitHub. Once cached, models work fully offline. See [Network Requirements](/frigate/network_requirements#one-time-model-downloads) for details.
+License plate recognition requires a one-time internet connection to download OCR and detection models from GitHub. Once cached, models work fully offline. See [Network Requirements](/myVision/network_requirements#one-time-model-downloads) for details.
 
 :::
 
@@ -424,7 +424,7 @@ The event snapshot remains a vehicle snapshot. Frigate never replaces it with th
 
 #### Diagnostic signals
 
-Enable debug logging for `frigate.data_processing.common.license_plate` and look for these fields. Each line is prefixed with the camera name.
+Enable debug logging for `myVision.data_processing.common.license_plate` and look for these fields. Each line is prefixed with the camera name.
 
 | Signal                        | Meaning                                                                    |
 | ----------------------------- | -------------------------------------------------------------------------- |
@@ -837,14 +837,14 @@ lpr:
 </ConfigTabs>
 
 2. Enable debug logs to see exactly what Frigate is doing.
-   - Enable debug logs for LPR by adding `frigate.data_processing.common.license_plate: debug` to your `logger` configuration. These logs are _very_ verbose, so only keep this enabled when necessary. Restart Frigate after this change.
+   - Enable debug logs for LPR by adding `myVision.data_processing.common.license_plate: debug` to your `logger` configuration. These logs are _very_ verbose, so only keep this enabled when necessary. Restart Frigate after this change.
 
      ```yaml
      logger:
        default: info
        logs:
          # highlight-next-line
-         frigate.data_processing.common.license_plate: debug
+         myVision.data_processing.common.license_plate: debug
      ```
 
 3. Ensure your plates are being _detected_.

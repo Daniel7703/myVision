@@ -5,7 +5,7 @@
 现状与约束：
 
 - `review` 分区的字段顺序来自后端 `GenAIReviewConfig` 的 properties 顺序，`review.ts` 的 `fieldOrder` 只把 `genai.enabled` 提到最前。
-- 场景正文的唯一来源是后端：内置场景在 `frigate/activity_contexts.py`，前端通过 `GET /api/genai/activity_contexts` 读取；自定义场景正文保存在表单的 `activity_context_templates` 里。
+- 场景正文的唯一来源是后端：内置场景在 `myVision/activity_contexts.py`，前端通过 `GET /api/genai/activity_contexts` 读取；自定义场景正文保存在表单的 `activity_context_templates` 里。
 - `activity_context` 下拉目前由 `review.ts` 的 `enumI18nPrefix` 驱动，前端 `SelectWidget` 负责翻译选项。
 - `BaseSection` 已经对 `sectionPath === "review"` 做了特例：用 `buildActivityContextChoices` 把自定义场景名合并进下拉，并且它持有分区权威表单数据（`pendingData || formData`），也已经在用 `AlertDialog`。
 - rjsf 的自定义 widget 只能写自己绑定的字段；要同时写 `activity_context` 和 `activity_context_prompt`，必须走分区级数据更新。

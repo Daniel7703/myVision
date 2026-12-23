@@ -24,7 +24,7 @@
 
 ## Impact
 
-- 代码：`frigate/activity_contexts.py`、`frigate/config/camera/review.py`
-- 测试：`frigate/test/test_activity_contexts.py`、`frigate/test/test_genai_prompts.py`
+- 代码：`myVision/activity_contexts.py`、`myVision/config/camera/review.py`
+- 测试：`myVision/test/test_activity_contexts.py`、`myVision/test/test_genai_prompts.py`
 - 文档：`docs/docs/configuration/genai/review_summaries.md`
 - 配置：不新增字段，`review.genai.activity_context: subway_station` 即可使用

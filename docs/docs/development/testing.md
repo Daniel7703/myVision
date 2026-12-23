@@ -17,7 +17,7 @@ prints the executed command, exits non-zero on failure, and does not read
 | `scripts/run-regression-tests.sh sidecar` | Chat agent sidecar contract tests (`docker/chat-agent/tests`) | `OK` |
 | `scripts/run-regression-tests.sh e2e` | Production build plus key Playwright specs (tracking errors, config enum i18n, HLS audio, chat attachments, local video audio, live transcription) | all desktop/mobile projects pass (strict error mode is opt-in via `E2E_STRICT_ERRORS=1`) |
 | `scripts/run-regression-tests.sh fast` | `fast-backend` + `fast-frontend` + `sidecar` | all pass |
-| `scripts/run-regression-tests.sh backend-full` | Full `python3 -u -m frigate.test` suite | `OK` |
+| `scripts/run-regression-tests.sh backend-full` | Full `python3 -u -m myVision.test` suite | `OK` |
 | `scripts/run-regression-tests.sh all` | Fast groups, full backend and key E2E | all pass |
 | `scripts/run-regression-tests.sh genai-benchmark` | Offline GenAI behavior benchmark against a configured provider; explicit selection only, never part of `fast` or `all` | non-blocking: `results.json` and `report.html` are written for review and the group never fails or gates the other groups |
 | `python3 scripts/check-openspec.sh` (with OpenSpec CLI in `PATH`) | Strict validation of active changes and main specs | all active changes pass |
@@ -30,9 +30,9 @@ Individual shortcuts used while developing:
 
 ```shell
 # Backend (from repository root; .venv is optional if dependencies are installed)
-.venv/bin/python -u -m unittest frigate.test.test_regression_hardening
-.venv/bin/ruff format frigate migrations docker *.py
-.venv/bin/ruff check frigate migrations docker *.py
+.venv/bin/python -u -m unittest myVision.test.test_regression_hardening
+.venv/bin/ruff format myVision migrations docker *.py
+.venv/bin/ruff check myVision migrations docker *.py
 
 # Sidecar (needs sidecar dependencies such as openjiuwen)
 cd docker/chat-agent && python -m unittest discover -s tests -t .
@@ -51,8 +51,8 @@ bash .devrun/test-prepare-audio-model.sh
 ## Fixtures and determinism
 
 - Backend tests build configs and media in temporary directories via
-  `frigate/test/regression_helpers.py`. Tests wrap `load_labels` through
-  `frigate/test/__init__.py` so `/labelmap.txt` and `/audio-labelmap.txt` fall
+  `myVision/test/regression_helpers.py`. Tests wrap `load_labels` through
+  `myVision/test/__init__.py` so `/labelmap.txt` and `/audio-labelmap.txt` fall
   back to the repository files on hosts without container root mounts.
 - Never read the developer's `config/config.yml`, credentials, or network. Mock
   model, ASR, and push endpoints with `unittest.mock`; fixed timestamps come from

@@ -2,7 +2,7 @@
 
 ## Context
 
-`frigate/api/chat.py` 和 `web/src/pages/Chat.tsx` 在大规模功能迭代后成为集中式大文件，包含多个领域与协议逻辑。此前附件上传、harness 多模态、工具帧队列、错误处理和 UI 状态修复都需要在巨大文件中定位与修改。重构的主要目标是为后续变更提供清晰边界，而不是改变行为。
+`myVision/api/chat.py` 和 `web/src/pages/Chat.tsx` 在大规模功能迭代后成为集中式大文件，包含多个领域与协议逻辑。此前附件上传、harness 多模态、工具帧队列、错误处理和 UI 状态修复都需要在巨大文件中定位与修改。重构的主要目标是为后续变更提供清晰边界，而不是改变行为。
 
 ## Goals / Non-Goals
 

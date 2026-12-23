@@ -1,15 +1,15 @@
 ## 1. 后端润色端点
 
-- [x] 1.1 在 `frigate/genai/prompts.py` 增加提示词构建函数（如 `build_activity_prompt_polish_prompt(language)`），要求保持原信息与分级结构、输出结构化 markdown、使用指定语言且不加解释性开场与结语
-- [x] 1.2 在 `frigate/api/app.py` 增加 `POST /genai/polish`（`require_role(["admin"])`，body `{text, language}`）：文本为空、超过 20000 字符、未配置 chat 角色返回 400，成功返回 `{markdown}`，provider 异常返回 502
+- [x] 1.1 在 `myVision/genai/prompts.py` 增加提示词构建函数（如 `build_activity_prompt_polish_prompt(language)`），要求保持原信息与分级结构、输出结构化 markdown、使用指定语言且不加解释性开场与结语
+- [x] 1.2 在 `myVision/api/app.py` 增加 `POST /genai/polish`（`require_role(["admin"])`，body `{text, language}`）：文本为空、超过 20000 字符、未配置 chat 角色返回 400，成功返回 `{markdown}`，provider 异常返回 502
 - [x] 1.3 在端点内对模型返回做外层 markdown 围栏剥离，避免预览出现多余代码块
-- [x] 1.4 在 `frigate/test/test_genai_prompts.py` 补提示词构建测试（语言约束、markdown 要求、不要求枚举模板名）
-- [x] 1.5 在 `frigate/test/http_api/` 补端点测试：无 chat 角色 400、空文本 400、超长 400、成功返回 markdown、provider 异常 502
+- [x] 1.4 在 `myVision/test/test_genai_prompts.py` 补提示词构建测试（语言约束、markdown 要求、不要求枚举模板名）
+- [x] 1.5 在 `myVision/test/http_api/` 补端点测试：无 chat 角色 400、空文本 400、超长 400、成功返回 markdown、provider 异常 502
 - [x] 1.6 运行 `python3 generate_api_auth_spec.py` 更新 `docs/static/frigate-api.yaml`，并用 `--check` 确认同步
 
 ## 2. 字段顺序与移除只读预览
 
-- [x] 2.1 在 `frigate/config/camera/review.py` 把 `activity_context_templates` 移到 `additional_concerns` 之后，其余字段顺序不变
+- [x] 2.1 在 `myVision/config/camera/review.py` 把 `activity_context_templates` 移到 `additional_concerns` 之后，其余字段顺序不变
 - [x] 2.2 运行 `.venv/bin/python generate_config_translations.py`，确认英文配置文案只有顺序变化
 - [x] 2.3 从 `web/src/components/config-form/section-configs/review.ts` 移除 `activity_context` 的 `"ui:after": { render: "ActivityContextPreview" }`
 - [x] 2.4 删除 `web/src/components/config-form/sectionExtras/ActivityContextPreview.tsx` 与 `sectionExtras/registry.ts` 中的注册，确认没有其他引用
@@ -48,7 +48,7 @@
 
 ## 7. 验证
 
-- [x] 7.1 后端：`.venv/bin/python -m unittest frigate.test.test_genai_prompts` 与新增端点测试通过，`uv tool run ruff@0.14.5 check` 通过
+- [x] 7.1 后端：`.venv/bin/python -m unittest myVision.test.test_genai_prompts` 与新增端点测试通过，`uv tool run ruff@0.14.5 check` 通过
 - [x] 7.2 前端：`npx tsc --noEmit`、`npm run lint`、`npm run build` 通过
 - [x] 7.3 浏览器实测：选择内置场景填满空文本框；已有内容时确认覆盖与取消回退两条路径；选择自定义场景填入自定义正文；解析不到的场景名保持原值并提示
 - [x] 7.4 浏览器实测润色：主提示词与自定义场景两处按钮分别工作，预览为 markdown，应用后写回，取消不改内容，空内容与未配置 chat 时有对应提示

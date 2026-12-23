@@ -4,11 +4,11 @@
 
 动机见 `proposal.md` 的 Why 与 What Changes；本文件只描述实现方式与取舍。实现前需要知道以下现状约束：
 
-- `frigate/config/camera/detect.py` 的 `DetectConfig.fps` 是 int，默认 5；`frigate/config/config.py` 在 `detect.fps` 超过 10 时只给出警告，没有硬性拒绝，也没有档位概念。
-- 采集线程（`frigate/video/ffmpeg.py`）把帧写入共享内存环形槽位，再以非阻塞方式放入 `camera_metrics.frame_queue`（`frigate/camera/__init__.py` 中 maxsize 为 2），队列满时丢弃并累计 `skipped_eps`。帧队列是先进先出，不保证最新帧优先。
-- 检测进程 `frigate/video/detect.py` 的 `track_objects` 逐帧取帧，按区域同步调用检测；`RemoteObjectDetector.detect`（`frigate/object_detection/base.py`）先清空陈旧的 ZMQ 结果，再把输入写入共享内存、提交连接标识并等待结果，超时返回空检测。
-- detector 子进程（`DetectorRunner` 与 `AsyncDetectorRunner`）只上报平均推理速度（`InferenceSpeed`）与 `detection_start`；统计侧 `frigate/stats/util.py` 的 `get_detector_stats` 聚合为 `inference_speed`、`detection_start`、`pid`、`state`。
-- `frigate/object_detection/lifecycle.py` 的 `ModelLifecycleManager` 维护 running、starting、stopping、stopped、error 与持久化停止条目（`.model_runtime_state.json`，条目带模型配置指纹），并通过 `model_paused` 让相机暂停目标检测；`frigate/app.py` 在启动时按持久化条目设置暂停。
+- `myVision/config/camera/detect.py` 的 `DetectConfig.fps` 是 int，默认 5；`myVision/config/config.py` 在 `detect.fps` 超过 10 时只给出警告，没有硬性拒绝，也没有档位概念。
+- 采集线程（`myVision/video/ffmpeg.py`）把帧写入共享内存环形槽位，再以非阻塞方式放入 `camera_metrics.frame_queue`（`myVision/camera/__init__.py` 中 maxsize 为 2），队列满时丢弃并累计 `skipped_eps`。帧队列是先进先出，不保证最新帧优先。
+- 检测进程 `myVision/video/detect.py` 的 `track_objects` 逐帧取帧，按区域同步调用检测；`RemoteObjectDetector.detect`（`myVision/object_detection/base.py`）先清空陈旧的 ZMQ 结果，再把输入写入共享内存、提交连接标识并等待结果，超时返回空检测。
+- detector 子进程（`DetectorRunner` 与 `AsyncDetectorRunner`）只上报平均推理速度（`InferenceSpeed`）与 `detection_start`；统计侧 `myVision/stats/util.py` 的 `get_detector_stats` 聚合为 `inference_speed`、`detection_start`、`pid`、`state`。
+- `myVision/object_detection/lifecycle.py` 的 `ModelLifecycleManager` 维护 running、starting、stopping、stopped、error 与持久化停止条目（`.model_runtime_state.json`，条目带模型配置指纹），并通过 `model_paused` 让相机暂停目标检测；`myVision/app.py` 在启动时按持久化条目设置暂停。
 - 另一个在途 change `detector-hardware-autotune` 也会修改 `detection-model-manager`（模型目录与状态），本 change 不触碰同一 requirement。
 
 ## Goals / Non-Goals

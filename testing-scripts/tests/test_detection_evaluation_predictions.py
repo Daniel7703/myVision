@@ -7,12 +7,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from frigate.detection_evaluation.models import (
+from myVision.detection_evaluation.models import (
     EvaluationDataset,
     EvaluationInputError,
     ImageRecord,
 )
-from frigate.detection_evaluation.predictions import load_predictions
+from myVision.detection_evaluation.predictions import load_predictions
 
 
 def make_dataset() -> EvaluationDataset:

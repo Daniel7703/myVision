@@ -6,7 +6,7 @@
 
 快速研判在 `ReviewDescriptionProcessor._run_fast_triage` 中执行：先等待并加载 4 到 6 张 preview 帧，再把 `generate_fast_behavior_triage` 提交到 `_fast_triage_executor`，最后通过 `_finish_fast_triage` 写入状态。现有结果的 `elapsed_ms` 从 worker 启动开始计时，包含等待 preview 帧和加载帧的时间，不能直接当作模型推理延迟。
 
-增强功能统计已经有成熟链路：`DataProcessorMetrics` 保存跨进程指标，`frigate/stats/util.py` 的 `embeddings_stats` 把指标写入 `GET /api/stats` 的 `embeddings` 对象，前端 `EnrichmentMetrics` 按 `<base>_speed` 和 `<base>_events_per_second` 自动分组并复用现有图表。核查总结和目标描述已经使用 `InferenceSpeed` 与 `EventsPerSecond` 计算平均延迟和每秒完成次数。
+增强功能统计已经有成熟链路：`DataProcessorMetrics` 保存跨进程指标，`myVision/stats/util.py` 的 `embeddings_stats` 把指标写入 `GET /api/stats` 的 `embeddings` 对象，前端 `EnrichmentMetrics` 按 `<base>_speed` 和 `<base>_events_per_second` 自动分组并复用现有图表。核查总结和目标描述已经使用 `InferenceSpeed` 与 `EventsPerSecond` 计算平均延迟和每秒完成次数。
 
 约束：
 
@@ -36,7 +36,7 @@
 
 ### 1. 复用现有跨进程指标代理
 
-在 `frigate/data_processing/types.py` 的 `DataProcessorMetrics` 中新增：
+在 `myVision/data_processing/types.py` 的 `DataProcessorMetrics` 中新增：
 
 - `fast_triage_speed: ValueProxy[float]`
 - `fast_triage_dps: ValueProxy[float]`
@@ -77,7 +77,7 @@ self.fast_triage_dps.update()
 
 ### 4. 在统计输出中按需暴露字段
 
-`frigate/stats/util.py` 的 `embeddings_stats` 中，当 `fast_triage_speed.value > 0.0` 时写入：
+`myVision/stats/util.py` 的 `embeddings_stats` 中，当 `fast_triage_speed.value > 0.0` 时写入：
 
 - `fast_triage_speed`: `round(fast_triage_speed.value * 1000, 2)`，单位毫秒
 - `fast_triage_events_per_second`: `round(fast_triage_dps.value, 2)`
@@ -107,7 +107,7 @@ fast_triage_events_per_second?: number;
 
 ### 6. 测试策略
 
-- 后端处理器测试：在 `frigate/test/test_fast_triage_processor.py` 的 `make_processor` 中补充 `metrics`、`fast_triage_speed` 和 `fast_triage_dps` 的 mock；成功用例断言速度更新一次且耗时为正、每秒次数更新一次；超时、失败、不可用和跳过用例断言两者都不更新。
+- 后端处理器测试：在 `myVision/test/test_fast_triage_processor.py` 的 `make_processor` 中补充 `metrics`、`fast_triage_speed` 和 `fast_triage_dps` 的 mock；成功用例断言速度更新一次且耗时为正、每秒次数更新一次；超时、失败、不可用和跳过用例断言两者都不更新。
 - 后端统计测试：扩展现有统计测试，验证零值时 `embeddings_stats` 不输出两个键，设置代理值后输出毫秒和每秒次数。
 - 前端构建与静态检查：`npx tsc --noEmit`、`npm run lint`、`npm run i18n:extract:ci`。
 - 前端端到端：在 `web/e2e/specs/system.spec.ts` 中增加快速研判统计用例，使用固定的 `stats/history` 和实时 stats 数据，验证卡片、秒单位、次/秒单位以及无指标时不显示。测试内可以直接注册 `**/api/stats/history` 路由，避免依赖尚未统一 mock 的接口。

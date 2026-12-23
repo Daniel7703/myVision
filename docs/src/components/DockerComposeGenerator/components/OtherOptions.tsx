@@ -90,7 +90,7 @@ export default function OtherOptions({
           ) : (
             <p className={styles.helpText}>
               See{" "}
-              <a href="/frigate/installation#calculating-required-shm-size">
+              <a href="/myVision/installation#calculating-required-shm-size">
                 calculating required SHM size
               </a>{" "}
               for the correct value.

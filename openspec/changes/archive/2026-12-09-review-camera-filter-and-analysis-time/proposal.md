@@ -50,9 +50,9 @@
   - `web/src/types/review.ts`
   - `web/public/locales/{en,zh-CN}/views/{explore,review}.json`
 - 后端：
-  - `frigate/data_processing/post/types.py`
-  - `frigate/genai/__init__.py`
-  - `frigate/genai/prompts.py`
+  - `myVision/data_processing/post/types.py`
+  - `myVision/genai/__init__.py`
+  - `myVision/genai/prompts.py`
   - Review 摘要持久化与相关测试
 - 测试：
   - 新增或更新 review/recording 摄像头筛选 e2e；

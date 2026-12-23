@@ -12,7 +12,7 @@ Face recognition identifies known individuals by matching detected faces with pr
 
 :::info
 
-Face recognition requires a one-time internet connection to download detection and embedding models from GitHub. Once cached, models work fully offline. See [Network Requirements](/frigate/network_requirements#one-time-model-downloads) for details.
+Face recognition requires a one-time internet connection to download detection and embedding models from GitHub. Once cached, models work fully offline. See [Network Requirements](/myVision/network_requirements#one-time-model-downloads) for details.
 
 :::
 
@@ -258,18 +258,18 @@ Once front-facing images are performing well, start choosing slightly off-angle 
 Start with the [Usage](#usage) section and re-read the [Model Requirements](#model-requirements) above.
 
 1. Enable debug logs to see exactly what Frigate is doing.
-   - Enable debug logs for face recognition by adding `frigate.data_processing.real_time.face: debug` to your `logger` configuration. Restart Frigate after this change.
+   - Enable debug logs for face recognition by adding `myVision.data_processing.real_time.face: debug` to your `logger` configuration. Restart Frigate after this change.
 
      ```yaml
      logger:
        default: info
        logs:
          # highlight-next-line
-         frigate.data_processing.real_time.face: debug
+         myVision.data_processing.real_time.face: debug
      ```
 
    - These logs report where the pipeline stopped for each `person` object, such as no face being found within the person's bounding box, the detected face being smaller than `min_area`, or a face being recognized but scoring too low.
-   - If you see no face-related messages at all, also add `frigate.embeddings.maintainer: debug` to confirm that the face processor was created at startup and that `person` updates are reaching it.
+   - If you see no face-related messages at all, also add `myVision.embeddings.maintainer: debug` to confirm that the face processor was created at startup and that `person` updates are reaching it.
 
 2. Ensure `person` is being _detected_. A `person` will automatically be scanned by Frigate for a face. Any detected faces will appear in the Recent Recognitions tab in the Frigate UI's Face Library.
 

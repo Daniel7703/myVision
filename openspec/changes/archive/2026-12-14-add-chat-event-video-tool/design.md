@@ -26,13 +26,13 @@
 
 ### 1. 新增只读 `get_event_video` 工具
 
-工具 schema 放在 `frigate/genai/tool_registry.py`，`access` 为 `read`，参数只有必填的 `event_id`。描述要求模型使用 `search_objects`、`find_similar_objects` 或附件事件中的事件 ID。注册表同时驱动内部工具循环和 MCP，因此只读模式会自动暴露，无需审批。
+工具 schema 放在 `myVision/genai/tool_registry.py`，`access` 为 `read`，参数只有必填的 `event_id`。描述要求模型使用 `search_objects`、`find_similar_objects` 或附件事件中的事件 ID。注册表同时驱动内部工具循环和 MCP，因此只读模式会自动暴露，无需审批。
 
 不采用 `create_export` 的原因：它是写工具，在只读模式会被隐藏，而且会创建新的导出文件。事件短片已经存在，直接引用更符合用户“查视频”的诉求。
 
 ### 2. 工具执行复用事件校验和摄像头范围
 
-在 `frigate/api/chat.py` 中新增 `_execute_get_event_video`，流程与 `_execute_get_event_image` 对齐：
+在 `myVision/api/chat.py` 中新增 `_execute_get_event_video`，流程与 `_execute_get_event_image` 对齐：
 
 1. 校验 `event_id` 类型和格式。
 2. 加载 `Event`，不存在或不属于 `allowed_cameras` 时统一返回“事件不存在或访问被拒绝”，避免泄露其他摄像头的事件。
@@ -58,12 +58,12 @@
 
 ### 4. 状态解析和内容端点支持事件短片
 
-`frigate/chat_artifacts/status.py` 的 `resolve_artifact_status` 先看 `preview.source`：
+`myVision/chat_artifacts/status.py` 的 `resolve_artifact_status` 先看 `preview.source`：
 
 - `event_clip`：事件存在、`has_clip` 为真、事件时间范围内存在可用的 `Recordings` 记录时为 ready，否则立即 failed，不进入导出等待期。
 - 其他视频：保持现有 `Export` 解析逻辑。
 
-`frigate/api/chat_artifacts.py` 的内容端点对事件短片分支直接调用 `frigate/api/media.py` 的共享流式 helper，返回与事件短片端点相同的 `StreamingResponse`。`download=1` 时附加 `Content-Disposition` 附件文件名；不额外实现 Range，行为与现有 `GET /events/{event_id}/clip.mp4` 一致。
+`myVision/api/chat_artifacts.py` 的内容端点对事件短片分支直接调用 `myVision/api/media.py` 的共享流式 helper，返回与事件短片端点相同的 `StreamingResponse`。`download=1` 时附加 `Content-Disposition` 附件文件名；不额外实现 Range，行为与现有 `GET /events/{event_id}/clip.mp4` 一致。
 
 ### 5. 复用现有产物面板
 
@@ -71,7 +71,7 @@
 
 ### 6. 短片生成只保留一份
 
-事件短片端点与产物内容端点必须使用同一个流式生成 helper。实现时从 `frigate/api/media.py` 提取 `stream_event_clip`，内部继续调用现有 `recording_clip`；两个端点都通过它生成短片。这样录像查找、ffmpeg 参数和响应格式变化时不会出现两套规则。
+事件短片端点与产物内容端点必须使用同一个流式生成 helper。实现时从 `myVision/api/media.py` 提取 `stream_event_clip`，内部继续调用现有 `recording_clip`；两个端点都通过它生成短片。这样录像查找、ffmpeg 参数和响应格式变化时不会出现两套规则。
 
 ## Risks / Trade-offs
 

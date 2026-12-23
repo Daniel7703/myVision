@@ -2,9 +2,9 @@
 
 ## 1. 后端模板目录
 
-- [x] 1.1 在 `frigate/activity_contexts.py` 新增 `activity_context_catalog()`，按注册顺序返回每个模板的 `name`、`title`、`description`、`prompt`、`concerns`，并加入 `__all__`；验证：`.venv/bin/python -c "from frigate.activity_contexts import activity_context_catalog as c; print([x['name'] for x in c()])"` 输出 8 个模板名且顺序与 `ACTIVITY_CONTEXTS` 一致
-- [x] 1.2 在 `frigate/api/app.py` 新增 `GET /genai/activity_contexts`，依赖 `allow_any_authenticated()`，返回 `activity_context_catalog()`，并写 summary / description；验证：重启后带 cookie 请求 `GET http://127.0.0.1:8971/api/genai/activity_contexts` 返回 200 和 8 个条目
-- [x] 1.3 在 `frigate/test/test_activity_contexts.py` 增加目录测试：条目数等于 `ACTIVITY_CONTEXTS`，字段齐全，正文非空，关注事项为字符串列表；验证：`.venv/bin/python -m unittest frigate.test.test_activity_contexts` 通过
+- [x] 1.1 在 `myVision/activity_contexts.py` 新增 `activity_context_catalog()`，按注册顺序返回每个模板的 `name`、`title`、`description`、`prompt`、`concerns`，并加入 `__all__`；验证：`.venv/bin/python -c "from myVision.activity_contexts import activity_context_catalog as c; print([x['name'] for x in c()])"` 输出 8 个模板名且顺序与 `ACTIVITY_CONTEXTS` 一致
+- [x] 1.2 在 `myVision/api/app.py` 新增 `GET /genai/activity_contexts`，依赖 `allow_any_authenticated()`，返回 `activity_context_catalog()`，并写 summary / description；验证：重启后带 cookie 请求 `GET http://127.0.0.1:8971/api/genai/activity_contexts` 返回 200 和 8 个条目
+- [x] 1.3 在 `myVision/test/test_activity_contexts.py` 增加目录测试：条目数等于 `ACTIVITY_CONTEXTS`，字段齐全，正文非空，关注事项为字符串列表；验证：`.venv/bin/python -m unittest myVision.test.test_activity_contexts` 通过
 - [x] 1.4 运行 `python3 generate_api_auth_spec.py` 更新 `docs/static/frigate-api.yaml`，再运行 `python3 generate_api_auth_spec.py --check`；验证：`--check` 退出码为 0
 
 ## 2. 前端预览
@@ -32,5 +32,5 @@
 - 填写 `activity_context_prompt` 后出现覆盖说明，预览仍显示模板正文（与该提示的优先级一致）
 - 刷新放弃未保存改动后，预览回到 `indoor_office`，保存按钮为 disabled
 - `npx tsc --noEmit`、`npm run lint`、`npm run build`、`npm run i18n:extract:ci`、`openspec validate --strict` 均通过
-- `.venv/bin/python -m unittest frigate.test.test_activity_contexts` 通过（13 tests）
+- `.venv/bin/python -m unittest myVision.test.test_activity_contexts` 通过（13 tests）
 - `python3 generate_api_auth_spec.py --check` 通过

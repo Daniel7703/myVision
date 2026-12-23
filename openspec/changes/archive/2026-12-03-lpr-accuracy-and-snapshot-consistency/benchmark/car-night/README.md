@@ -26,7 +26,7 @@ ffmpeg -y -i debug/car-night.mp4 \
 运行命令：
 
 ```bash
-timeout -k 5s 50s /tmp/opencode/run-night-bench.sh .venv/bin/python -m frigate \
+timeout -k 5s 50s /tmp/opencode/run-night-bench.sh .venv/bin/python -m myVision \
   > /tmp/opencode/night-bench/run2.log 2>&1
 ```
 

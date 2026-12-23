@@ -27,7 +27,7 @@
 ## Impact
 
 - 前端：`web/src/components/chat/ChatComposer.tsx`、`ChatStartingState.tsx`、`ChatMessage.tsx`、新增附件选择/预览组件、`web/src/pages/Chat.tsx`、`web/src/api/chat.ts`、`web/src/types/chat.ts`、`web/src/utils/chatUtil.ts`、i18n `views/chat` 文案及 E2E。
-- 后端：`frigate/api/chat.py`、`frigate/api/defs/request/chat_body.py`、`frigate/models.py`、数据库迁移、附件存储/清理模块、`frigate/genai/tool_registry.py`、`frigate/genai/tool_images.py`、`frigate/api/chat_harness.py`。
+- 后端：`myVision/api/chat.py`、`myVision/api/defs/request/chat_body.py`、`myVision/models.py`、数据库迁移、附件存储/清理模块、`myVision/genai/tool_registry.py`、`myVision/genai/tool_images.py`、`myVision/api/chat_harness.py`。
 - Skill：新增内置 `skills/video-analysis/SKILL.md`。
 - Sidecar：`docker/chat-agent/chat_harness/contract.py`、`docker/chat-agent/chat_harness/driver.py` 及对应测试。
 - 规格：新增 `openspec/specs/chat-agent-media-attachments/spec.md`，同步更新 `openspec/specs/chat-agent-harness/spec.md`。

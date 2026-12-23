@@ -178,7 +178,7 @@
 
 - **WHEN** 用户在下拉中选择任一内置活动场景，且提示词文本框为空
 - **THEN** 提示词文本框 MUST 立即填入该场景的提示词正文
-- **AND** 填入内容 MUST 与 `frigate/activity_contexts.py` 中该场景的正文一致
+- **AND** 填入内容 MUST 与 `myVision/activity_contexts.py` 中该场景的正文一致
 - **AND** 用户 MUST 能在保存前直接修改填入内容
 
 #### Scenario: 选中自定义场景后填充提示词

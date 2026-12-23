@@ -20,7 +20,7 @@
 
 ## 3. 发布鉴权与 go2rtc 接入
 
-- [x] 3.1 在 `frigate/api/auth.py` 增加 phone token 分支，只允许 `/api/go2rtc/webrtc` 且 `dst` 与 token 的 camera 一致；验证：单测覆盖有效请求、错误 dst、缺失 token、过期 token、已撤销 token 和非 webrtc 路径
+- [x] 3.1 在 `myVision/api/auth.py` 增加 phone token 分支，只允许 `/api/go2rtc/webrtc` 且 `dst` 与 token 的 camera 一致；验证：单测覆盖有效请求、错误 dst、缺失 token、过期 token、已撤销 token 和非 webrtc 路径
 - [x] 3.2 在 token 校验通过后更新 `last_publish_at`，并在撤销时递增版本号使旧 token 立即失效；验证：单测覆盖撤销后旧 token 被拒绝、重新配对后新 token 可用
 - [x] 3.3 确认现有 `src` 检查和受限角色逻辑不会误伤 `dst` 发布；验证：集成测试同时请求 `src` 直播和 `dst` 发布，两者按预期分别放行或拒绝
 - [x] 3.4 为发布鉴权补充日志和失败原因，避免记录完整 token；验证：日志测试确认只出现 camera、结果和截断标识，不出现 token 原文

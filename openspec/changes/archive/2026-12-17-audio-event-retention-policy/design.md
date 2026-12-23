@@ -2,7 +2,7 @@
 
 ## Context
 
-`frigate/record/maintainer.py` 当前根据 continuous/motion 保留天数和重叠的 Review 项决定缓存分段是否移动到长期录像目录。speech/audio 事件不属于当前 review alerts/detections 类别，因此没有其他 Review 覆盖的摄像头（如 police2）不会保留任何分段，事件虽然 `has_clip=1`，VOD 仍返回 404。用户需要能显式选择是否保留音频事件录像，并获得可预期的行为。
+`myVision/record/maintainer.py` 当前根据 continuous/motion 保留天数和重叠的 Review 项决定缓存分段是否移动到长期录像目录。speech/audio 事件不属于当前 review alerts/detections 类别，因此没有其他 Review 覆盖的摄像头（如 police2）不会保留任何分段，事件虽然 `has_clip=1`，VOD 仍返回 404。用户需要能显式选择是否保留音频事件录像，并获得可预期的行为。
 
 ## Goals / Non-Goals
 

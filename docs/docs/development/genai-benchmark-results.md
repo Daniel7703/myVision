@@ -11,7 +11,7 @@ A benchmark run writes two files into the output directory:
 - `report.html`: a self-contained report rendered from `results.json`.
 
 The report can be regenerated from a results file at any time with
-`python3 -m frigate.genai.benchmark --report-only <results.json> --output <dir>`, and the
+`python3 -m myVision.genai.benchmark --report-only <results.json> --output <dir>`, and the
 regenerated file is byte for byte identical to the one the run wrote.
 
 Every field below was checked against a real run's `results.json` and `report.html`.
@@ -20,7 +20,7 @@ Every field below was checked against a real run's `results.json` and `report.ht
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `schema` | string | Fixed value `frigate.genai.benchmark.results/1`. A file with another schema is refused when it is loaded as a baseline. |
+| `schema` | string | Fixed value `myVision.genai.benchmark.results/1`. A file with another schema is refused when it is loaded as a baseline. |
 | `benchmark_version` | string | Version of the benchmark definition, for example `1.0.0`. |
 | `cases_digest` | string | `sha256:` digest of the suite and case set. It separates a changed input from changed model behavior. |
 | `mode` | string | `llm`, `vlm`, or `full`. |
@@ -30,7 +30,7 @@ Every field below was checked against a real run's `results.json` and `report.ht
 | `repeats` | integer | Explicit attempts per case. Always `1` unless `--repeat` was given. |
 | `timeout_seconds` | number | Per attempt bound that was applied. |
 | `environment` | object | `python` (interpreter version) and `platform` (operating system name). |
-| `prompt_sources` | object | Maps each case kind to the production prompt builder that produced its input, for example `fast_triage` to `frigate.genai.prompts.build_fast_behavior_triage_prompt`. |
+| `prompt_sources` | object | Maps each case kind to the production prompt builder that produced its input, for example `fast_triage` to `myVision.genai.prompts.build_fast_behavior_triage_prompt`. |
 | `tool_registry_digest` | string | `sha256:` digest of the tool registry definitions the cases offered. |
 | `suites` | array | Every suite of the benchmark, in declaration order. |
 | `counts` | object | Case counts by status across all targets. |

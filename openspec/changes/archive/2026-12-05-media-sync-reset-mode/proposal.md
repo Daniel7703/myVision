@@ -35,7 +35,7 @@
 ## Impact
 
 - API：`POST /api/media/sync` 请求体新增 `reset`，任务状态与结果新增重置相关字段；端点继续仅限 admin。
-- Backend：`frigate/jobs/media_sync.py`、`frigate/util/media.py`、`frigate/api/defs/request/app_body.py`、`frigate/api/app.py`；新增按类型重置逻辑、录像/核查全量删除和 `has_clip` 清理规则。
+- Backend：`myVision/jobs/media_sync.py`、`myVision/util/media.py`、`myVision/api/defs/request/app_body.py`、`myVision/api/app.py`；新增按类型重置逻辑、录像/核查全量删除和 `has_clip` 清理规则。
 - Frontend：`web/src/views/settings/MediaSyncSettingsView.tsx` 增加重置开关、互斥状态、确认对话框和重置结果展示；`web/src/types/ws.ts` 扩展任务结果类型。
 - Database：仅删除或清空既有记录/字段，不新增表或列；`ReviewSegment` 及其 `UserReviewStatus` 会随 `review_thumbnails` 重置删除。
 - Docs/Tests：更新 `docs/docs/configuration/record.md`，新增后端重置测试、API 校验测试和设置页 E2E；重新生成 `docs/static/frigate-api.yaml`。

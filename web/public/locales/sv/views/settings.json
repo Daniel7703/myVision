@@ -1547,7 +1547,7 @@
       "variableNameLabel": "Variabelnamn",
       "variableNamePlaceholder": "t.ex. MY_VARIABLE",
       "loggerNameLabel": "Loggnamn",
-      "loggerNamePlaceholder": "t.ex. frigate.record",
+      "loggerNamePlaceholder": "t.ex. myVision.record",
       "keyPatternError": "Använd endast bokstäver, siffror, bindestreck och understreck (inga blanksteg)"
     },
     "timezone": {

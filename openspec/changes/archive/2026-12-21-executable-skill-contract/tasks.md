@@ -4,7 +4,7 @@
 
 - [x] 1.1 复核 `specs/` 下两个增量与 proposal 的能力清单一致（新增 `executable-skill-runtime`、修改 `chat-agent-skills` 且不含 `## Purpose`），验证：`openspec validate executable-skill-contract --type change --strict` 通过
 - [x] 1.2 逐条对照 `design.md` 的 Decisions 与两个增量，确认没有只在 design 里出现却缺少规范性行为的条目，验证：对照记录无缺口，且 strict 校验仍然通过
-- [x] 1.3 记录既有提示词型 skill 的回归基线，验证：改动前 `python3 -u -m unittest frigate.test.test_chat_agent_skills frigate.test.test_agent_skill_store frigate.test.http_api.test_http_chat_settings frigate.test.http_api.test_http_agent_skill_tools` 全部通过
+- [x] 1.3 记录既有提示词型 skill 的回归基线，验证：改动前 `python3 -u -m unittest myVision.test.test_chat_agent_skills myVision.test.test_agent_skill_store myVision.test.http_api.test_http_chat_settings myVision.test.http_api.test_http_agent_skill_tools` 全部通过
 
 ## 2. 清单扩展、类型判定与失败报告
 
@@ -13,12 +13,12 @@
 - [x] 2.3 实现能力声明与版本标识校验（能力必须是非空字符串列表，版本必须是合法版本标识），验证：单元测试覆盖无效版本与无效能力两种失败
 - [x] 2.4 无效扩展元数据走既有失败通道，产出目录名加可读原因且不影响其他 skill，验证：发现结果测试断言其他有效 skill 继续返回、失败原因不含 `SKILL.md` 正文与配置根内容
 - [x] 2.5 实现技能类型判定：声明运行期能力即进程型，未声明保持提示词型，验证：测试断言进程型正文不常驻上下文、提示词型渐进披露与按名字启用行为不变
-- [x] 2.6 保持写工具只产出提示词型 `SKILL.md`，拒绝可执行内容与运行期能力声明，验证：`frigate.test.test_agent_skill_store` 新增用例断言请求被拒绝且磁盘无变化
+- [x] 2.6 保持写工具只产出提示词型 `SKILL.md`，拒绝可执行内容与运行期能力声明，验证：`myVision.test.test_agent_skill_store` 新增用例断言请求被拒绝且磁盘无变化
 - [x] 2.7 补充技能清单文档，说明可选扩展字段、类型判定规则与失败报告行为，验证：按文档写出的示例 `SKILL.md` 能被发现逻辑接受或按文档描述的方式失败
 
 ## 3. 管理接口、参数与注册信息
 
-- [x] 3.1 在管理员只读技能接口中返回声明的参数（名称、类型、是否必填、默认值、取值约束）与注册信息（来源、状态、版本、能力），且不返回正文、脚本、密钥或数据库信息，验证：`frigate.test.http_api.test_http_chat_settings` 覆盖管理员成功与非管理员 403，并运行 `python3 generate_api_auth_spec.py --check` 通过
+- [x] 3.1 在管理员只读技能接口中返回声明的参数（名称、类型、是否必填、默认值、取值约束）与注册信息（来源、状态、版本、能力），且不返回正文、脚本、密钥或数据库信息，验证：`myVision.test.http_api.test_http_chat_settings` 覆盖管理员成功与非管理员 403，并运行 `python3 generate_api_auth_spec.py --check` 通过
 - [x] 3.2 实现 Frigate 侧能力目录，按已声明能力推导平台与依赖要求提示以及可解锁界面项，未知能力不产生提示，验证：单元测试覆盖已知能力、未知能力与未声明能力三种情形
 - [x] 3.3 设置页技能区渲染类型化参数字段与只读注册信息，不提供修改来源、状态、版本或能力的入口，文案走 react-i18next，验证：`npm run lint` 与 `npm run i18n:extract:ci` 通过，且组件测试或 e2e 断言字段类型与无编辑入口
 - [x] 3.4 参数值提交按声明校验，非法值被拒绝且不生效，合法值经用户技能根内的专用参数存储保存并在后续请求中下发，验证：测试断言非法值返回可读错误且存储不变、合法值保存后下一次请求携带该值
@@ -42,7 +42,7 @@
 
 - [x] 5.1 端到端集成：进程型技能以普通聊天工具形式经现有工具注册表暴露，run 令牌、摄像头过滤与审批仍然生效，验证：集成测试覆盖只读与完全权限两种模式下的工具暴露与审批暂停
 - [x] 5.2 运行时启用开关默认关闭，关闭时行为与现状一致，验证：配置测试断言默认不启用任何进程型技能且关闭时提示词型行为不变
-- [x] 5.3 全量回归：后端测试、前端 lint 与类型检查全部通过，验证：`python3 -u -m frigate.test`、`npm run lint`、`npm run build` 无失败
+- [x] 5.3 全量回归：后端测试、前端 lint 与类型检查全部通过，验证：`python3 -u -m myVision.test`、`npm run lint`、`npm run build` 无失败
 - [x] 5.4 实现与增量一致性收口：若实现过程中行为与 `specs/` 或 `design.md` 有偏差，先更新对应产物再继续，验证：`openspec validate executable-skill-contract --type change --strict` 通过且增量描述与实际行为一致
 
 ## Workflow follow-up

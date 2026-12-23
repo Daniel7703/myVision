@@ -2,8 +2,8 @@ import { LogLine, LogSeverity, LogType } from "@/types/log";
 
 const pythonSeverity = /(DEBUG)|(INFO)|(WARNING)|(ERROR)/;
 
-const frigateDateStamp = /\[[\d\s-:]*]/;
-const frigateSection = /[\w.]*/;
+const myVisionDateStamp = /\[[\d\s-:]*]/;
+const myVisionSection = /[\w.]*/;
 
 const goSeverity = /(DEB )|(INF )|(WRN )|(ERR )/;
 const goSection = /\[[\w]*]/;
@@ -11,10 +11,10 @@ const goSection = /\[[\w]*]/;
 const httpMethods = /(GET)|(POST)|(PUT)|(PATCH)|(DELETE)/;
 
 export function parseLogLines(logService: LogType, logs: string[]) {
-  if (logService == "frigate") {
+  if (logService == "myVision") {
     return logs
       .map((line) => {
-        const match = frigateDateStamp.exec(line);
+        const match = myVisionDateStamp.exec(line);
 
         if (!match) {
           const infoIndex = line.indexOf("[INFO]");
@@ -55,7 +55,7 @@ export function parseLogLines(logService: LogType, logs: string[]) {
           };
         }
 
-        const sectionMatch = frigateSection.exec(
+        const sectionMatch = myVisionSection.exec(
           line.substring(match.index + match[0].length).trim(),
         );
 

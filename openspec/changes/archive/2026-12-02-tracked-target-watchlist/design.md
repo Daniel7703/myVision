@@ -2,7 +2,7 @@
 
 核查页的单画面回放由 `RecordingView` 驱动，内部使用 `HlsVideoPlayer` 和 `VideoControls`，已经持有 `videoRef`、`currentTime`、`isPlaying`，并叠加了 `ObjectTrackOverlay`。暂停时可以直接读取当前帧，具备框选和裁剪的页面条件。
 
-识别侧现成的链路是 `sub_label`：人脸处理器在加权匹配后发布 `sub_label`，LPR 处理器在命中 `lpr.known_plates` 后发布 `sub_label`，`frigate/track/object_processing.py` 的 `set_sub_label` 负责写回事件、时间线和核查片段。核查片段已经收集 `sub_labels`，Web Push 也已有成熟的发送路径。
+识别侧现成的链路是 `sub_label`：人脸处理器在加权匹配后发布 `sub_label`，LPR 处理器在命中 `lpr.known_plates` 后发布 `sub_label`，`myVision/track/object_processing.py` 的 `set_sub_label` 负责写回事件、时间线和核查片段。核查片段已经收集 `sub_labels`，Web Push 也已有成熟的发送路径。
 
 限制也很明确：没有“目标”实体，人脸库与车牌配置各自独立；车牌 `sub_label` 只对已配置的 `known_plates` 产生，任意车牌必须从原始 OCR 文本匹配；现有通知在核查片段结束时触发，不具备实时性。
 
@@ -44,7 +44,7 @@
 
 ### 3. 匹配钩子放在已有识别链路内
 
-- 人脸：在 `frigate/track/object_processing.py` 的 `set_sub_label` 中匹配。这里已经能拿到事件 ID、被跟踪对象和相机状态，且只处理已经识别成功的人脸。
+- 人脸：在 `myVision/track/object_processing.py` 的 `set_sub_label` 中匹配。这里已经能拿到事件 ID、被跟踪对象和相机状态，且只处理已经识别成功的人脸。
 - 车牌：在 LPR 处理链中拿到 `rep_plate` 后匹配。该处同时拥有相机、对象 ID、时间戳和置信度，不必依赖 `known_plates` 命中。
 
 匹配器保持无阻塞：只做字符串比较和内存冷却判断，命中后把事件放入队列，由通知和数据库写入异步处理，避免拖慢识别线程。
@@ -53,9 +53,9 @@
 
 ### 4. 即时通知使用新的相机级主题
 
-新增 dispatcher 主题 `watchlist_hit`，载荷包含目标 ID、名称、类型、相机、事件 ID、对象 ID、识别值、置信度和时间戳。`frigate/comms/ws.py` 的分类器必须把它登记为 `("camera",)`，否则会被 fail-closed 丢弃。
+新增 dispatcher 主题 `watchlist_hit`，载荷包含目标 ID、名称、类型、相机、事件 ID、对象 ID、识别值、置信度和时间戳。`myVision/comms/ws.py` 的分类器必须把它登记为 `("camera",)`，否则会被 fail-closed 丢弃。
 
-`frigate/comms/webpush.py` 新增 `send_watchlist_hit`，参照 `send_trigger` 的做法：检查全局通知配置、按用户相机权限过滤、使用目标级冷却、立即入队发送。通知标题包含目标名称和相机名，正文包含识别类型与置信度，点击跳转到对应核查片段或事件。
+`myVision/comms/webpush.py` 新增 `send_watchlist_hit`，参照 `send_trigger` 的做法：检查全局通知配置、按用户相机权限过滤、使用目标级冷却、立即入队发送。通知标题包含目标名称和相机名，正文包含识别类型与置信度，点击跳转到对应核查片段或事件。
 
 不复用 `triggers` 主题，避免把追踪目标耦合到语义搜索的触发器配置和动作模型。
 

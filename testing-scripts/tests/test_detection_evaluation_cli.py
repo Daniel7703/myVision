@@ -15,12 +15,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from frigate.detection_evaluation.cli import run
-from frigate.detection_evaluation.report import (
+from myVision.detection_evaluation.cli import run
+from myVision.detection_evaluation.report import (
     REPORT_JSON_FILENAME,
     REPORT_MARKDOWN_FILENAME,
 )
-from frigate.detection_evaluation.visualization import OVERLAY_SUBDIR
+from myVision.detection_evaluation.visualization import OVERLAY_SUBDIR
 
 
 def write_image(path: Path, width: int = 100, height: int = 100) -> None:

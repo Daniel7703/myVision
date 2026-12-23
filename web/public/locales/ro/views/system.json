@@ -6,7 +6,7 @@
     "logs": {
       "go2rtc": "Jurnale Go2RTC - myVision",
       "nginx": "Jurnale Nginx - myVision",
-      "frigate": "Jurnale myVision - myVision",
+      "myVision": "Jurnale myVision - myVision",
       "websocket": "Jurnale de mesaje - myVision"
     },
     "enrichments": "Statistici Procesări Avansate - myVision",

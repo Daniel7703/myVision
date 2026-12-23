@@ -4,11 +4,11 @@
 
 动机见 `proposal.md` 的 Why 与 What Changes；本文件只描述实现方式与取舍。实现前需要知道以下现状约束：
 
-- `frigate/detectors/plugins/` 下有 14 个后端插件，各自负责加载模型。只有 ONNX 插件通过 `frigate/detectors/detection_runners.py` 的 `get_optimized_runner` 做隐式后端选择（RKNN 自动转换、lighter ANE、MIGraphX、OpenVINO GPU/NPU、CUDA graph），其余插件依赖显式配置；选择链写死在函数里，没有探测结论、没有状态、没有等价性校验。
-- `frigate/detectors/hardware.py` 已有只读文件系统探测（`hardware_prober`、`DetectionHardware`）和仅管理员可用的 `/hardware/probe`。它回答"有什么硬件"，不回答"哪个后端现在可加载、可导出"。
-- `frigate/util/rknn_converter.py` 的 `auto_convert_model` 把产物与锁文件写在原始模型旁边，可能落在只读目录或模型缓存目录之外；工具链缺失时会在运行时尝试安装依赖。
-- `frigate/api/detection_models.py` 管理 `MODEL_CACHE_DIR/imported/<model_id>/`，含 `metadata.json`、labelmap、路径安全工具（`is_contained_in`、`safe_join`、`sanitize_path_component`）、URL 地址限制与许可提示。`GET /models` 对已认证用户开放，导入、校验、删除仅管理员。
-- `frigate/object_detection/lifecycle.py` 管理 running、starting、stopping、stopped、error 与持久化停止条目，指纹基于模型配置且不含文件内容哈希。
+- `myVision/detectors/plugins/` 下有 14 个后端插件，各自负责加载模型。只有 ONNX 插件通过 `myVision/detectors/detection_runners.py` 的 `get_optimized_runner` 做隐式后端选择（RKNN 自动转换、lighter ANE、MIGraphX、OpenVINO GPU/NPU、CUDA graph），其余插件依赖显式配置；选择链写死在函数里，没有探测结论、没有状态、没有等价性校验。
+- `myVision/detectors/hardware.py` 已有只读文件系统探测（`hardware_prober`、`DetectionHardware`）和仅管理员可用的 `/hardware/probe`。它回答"有什么硬件"，不回答"哪个后端现在可加载、可导出"。
+- `myVision/util/rknn_converter.py` 的 `auto_convert_model` 把产物与锁文件写在原始模型旁边，可能落在只读目录或模型缓存目录之外；工具链缺失时会在运行时尝试安装依赖。
+- `myVision/api/detection_models.py` 管理 `MODEL_CACHE_DIR/imported/<model_id>/`，含 `metadata.json`、labelmap、路径安全工具（`is_contained_in`、`safe_join`、`sanitize_path_component`）、URL 地址限制与许可提示。`GET /models` 对已认证用户开放，导入、校验、删除仅管理员。
+- `myVision/object_detection/lifecycle.py` 管理 running、starting、stopping、stopped、error 与持久化停止条目，指纹基于模型配置且不含文件内容哈希。
 - 检测器运行在子进程，加载期产生的信息需要跨进程上报；现有做法是进程内记录加 stats 侧快照聚合（`loaded_devices`、`snapshot_loaded_devices`）。
 
 ## Goals / Non-Goals

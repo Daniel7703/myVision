@@ -31,7 +31,7 @@
 
 ### 1. 后端输出新增 `score` 和 `risk_level`
 
-`frigate/genai/types.py` 的 `FastTriageOutput` 增加：
+`myVision/genai/types.py` 的 `FastTriageOutput` 增加：
 
 - `score: float`，范围 0 到 1，表示本次总体判断的可信度或紧急程度。
 - `risk_level: int`，范围 0 到 2，语义与完整 Review 的 `ThreatLevel` 一致：0 正常，1 需要复核，2 安全关注。
@@ -120,7 +120,7 @@ const isTerminalJob =
 
 ### 6. 测试策略
 
-- 后端在 `frigate/test/test_genai_prompts.py` 覆盖提示词包含分值和风险等级要求，在快速研判相关测试中覆盖 schema 校验、空行为归零和有行为时风险等级不能为 0。
+- 后端在 `myVision/test/test_genai_prompts.py` 覆盖提示词包含分值和风险等级要求，在快速研判相关测试中覆盖 schema 校验、空行为归零和有行为时风险等级不能为 0。
 - 前端为 `normalizeFastTriageResult` 增加新旧结果、缺失字段、越界字段和矛盾字段的单元测试。
 - Playwright 更新 `web/e2e/specs/fast-triage.spec.ts`，覆盖核查卡片标题、四字段弹窗、分值百分比、风险等级和旧结果回退。
 - Playwright 更新 `web/e2e/specs/fast-triage-video-title.spec.ts`，继续覆盖顶部标题、完整摘要优先级和失败不显示。

@@ -2,8 +2,8 @@
 
 ## 1. 后端配置与区域判定
 
-- [x] 1.1 在 `frigate/config/camera/zone.py` 为 `ZoneConfig` 增加 `anchors` 与 `require_all_anchors` 字段、默认值、英文 title/description 及空列表/重复/未知/类型错误校验，验证 `frigate/test/test_zone_config.py` 通过
-- [x] 1.2 在 `frigate/track/tracked_object.py` 实现七种锚点坐标计算与任一/全部锚点成员判定，并接入现有区域状态、过滤、速度、停留与调试占用流程，验证区域判定与跟踪对象测试通过
+- [x] 1.1 在 `myVision/config/camera/zone.py` 为 `ZoneConfig` 增加 `anchors` 与 `require_all_anchors` 字段、默认值、英文 title/description 及空列表/重复/未知/类型错误校验，验证 `myVision/test/test_zone_config.py` 通过
+- [x] 1.2 在 `myVision/track/tracked_object.py` 实现七种锚点坐标计算与任一/全部锚点成员判定，并接入现有区域状态、过滤、速度、停留与调试占用流程，验证区域判定与跟踪对象测试通过
 
 ## 2. 前端与配置翻译
 

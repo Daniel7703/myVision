@@ -2,7 +2,7 @@
 
 ## Context
 
-本地视频摄像头目前由 `frigate/api/local_video.py` 的 `build_camera_config()` 生成单文件输入，`input_args` 固定为 `-stream_loop -1 -re`。FFmpeg 在文件结尾立即重新开始，因此 Live、检测和录制都看不到轮次边界。`probe_local_video()` 只返回视频流信息，没有音频元数据，创建逻辑无法判断是否需要生成静音间隙。
+本地视频摄像头目前由 `myVision/api/local_video.py` 的 `build_camera_config()` 生成单文件输入，`input_args` 固定为 `-stream_loop -1 -re`。FFmpeg 在文件结尾立即重新开始，因此 Live、检测和录制都看不到轮次边界。`probe_local_video()` 只返回视频流信息，没有音频元数据，创建逻辑无法判断是否需要生成静音间隙。
 
 手机摄像头目前由摄像头管理页顶部的独立按钮打开 `PhoneCameraDialog` 完成创建、配对、重新配对、撤销和删除。添加摄像头向导只支持 `network` 和 `local_video` 两种来源，`CameraSourceType` 没有 `phone`。
 
@@ -145,8 +145,8 @@ file '/config/.local_video_loop/<camera>/gap.mkv'
 
 后端：
 
-- `frigate/test/test_local_video.py`：播放列表路径转义（空格、单引号、反斜杠、换行拒绝）、编码器映射、音频元数据到间隙参数、`build_camera_config()` 的 `path` 和 `input_args`、创建失败清理、删除清理辅助函数。
-- `frigate/test/http_api/test_http_local_video.py`：探测响应音频字段、无音频场景、不支持的编码返回错误、创建成功/失败、名称冲突、生成物清理。
+- `myVision/test/test_local_video.py`：播放列表路径转义（空格、单引号、反斜杠、换行拒绝）、编码器映射、音频元数据到间隙参数、`build_camera_config()` 的 `path` 和 `input_args`、创建失败清理、删除清理辅助函数。
+- `myVision/test/http_api/test_http_local_video.py`：探测响应音频字段、无音频场景、不支持的编码返回错误、创建成功/失败、名称冲突、生成物清理。
 - 使用 mock 的 `subprocess.run` 保持单元测试快速；在 ffmpeg 可用的测试环境中增加一个使用真实 FFmpeg 的集成测试，生成极小的带音频/不带音频源文件并验证生成间隙的编码和时长。
 
 前端：

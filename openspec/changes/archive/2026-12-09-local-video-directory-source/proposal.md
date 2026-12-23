@@ -28,7 +28,7 @@
 
 ## Impact
 
-- 后端：`frigate/api/local_video.py`、`frigate/util/local_video_loop.py`、`frigate/util/config.py`，以及启动配置加载与清理流程。
+- 后端：`myVision/api/local_video.py`、`myVision/util/local_video_loop.py`、`myVision/util/config.py`，以及启动配置加载与清理流程。
 - API：`GET /api/local_videos` 增加目录列表；`POST /api/local_videos/probe` 和 `POST /api/local_videos/cameras` 接受目录路径；单文件请求保持兼容。
 - 前端：`web/src/components/settings/wizard/Step1NameCamera.tsx`、`Step4Validation.tsx`、`CameraWizardDialog.tsx`、`web/src/api/localVideos.ts`、`web/src/types/cameraWizard.ts`，以及中英文语言文件。
 - 生成物：在 `/config/.local_video_loop/<camera>/` 下保存中间文件、5 秒间隔媒体、播放列表和重建元数据；删除摄像头或创建失败时清理这些生成物。

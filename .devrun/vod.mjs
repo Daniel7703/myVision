@@ -5,7 +5,7 @@
 //   1. 带身份头向内部 API 取 mapping（顺带复用后端的 require_camera_access）
 //   2. 逐片段 stat，跳过已被删除的录像文件
 //   3. concat demuxer + -c copy 生成单一播放列表与 fMP4 分片
-//   4. 结果写入 /tmp/frigate-vod/<hash>，按 TTL 与容量淘汰
+//   4. 结果写入 /tmp/myVision-vod/<hash>，按 TTL 与容量淘汰
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -17,7 +17,7 @@ const API = { host: "127.0.0.1", port: 5001 };
 const MEDIA_ROOT =
   process.env.GATEWAY_MEDIA_ROOT ||
   path.join(path.dirname(new URL(import.meta.url).pathname), "..", "debug");
-const CACHE_ROOT = process.env.GATEWAY_VOD_CACHE || "/tmp/frigate-vod";
+const CACHE_ROOT = process.env.GATEWAY_VOD_CACHE || "/tmp/myVision-vod";
 const TTL_MS = Number(process.env.GATEWAY_VOD_TTL_MS || 30 * 60 * 1000);
 const MAX_BYTES = Number(process.env.GATEWAY_VOD_MAX_BYTES || 2 * 1024 ** 3);
 const MAX_WINDOW_S = Number(process.env.GATEWAY_VOD_MAX_WINDOW || 6 * 3600);

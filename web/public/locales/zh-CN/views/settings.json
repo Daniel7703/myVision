@@ -72,6 +72,7 @@
     "motionTuner": "画面变动调整",
     "debug": "调试",
     "users": "用户",
+    "channels": "渠道",
     "notifications": "通知",
     "frigateplus": "myVision+",
     "enrichments": "增强功能",
@@ -79,6 +80,7 @@
     "roles": "权限组",
     "cameraManagement": "摄像头管理",
     "framePrivacy": "画面隐私",
+    "cameraFramePrivacy": "画面隐私",
     "cameraReview": "核查",
     "globalDetect": "目标检测",
     "general": "常规",
@@ -141,7 +143,6 @@
     "maintenance": "维护",
     "systemDetectorsAndModel": "检测器和模型",
     "systemDetectionEvaluation": "离线检测评估",
-    "notificationChannels": "通知通道",
     "systemDetectionDatasets": "检测数据集",
     "systemDetectionTraining": "检测训练"
   },
@@ -707,15 +708,10 @@
       "placeholder": "例如：example@email.com",
       "desc": "需要输入有效的电子邮件，在推送服务出现问题时，将使用此电子邮件进行通知。"
     },
-    "cameras": {
-      "title": "摄像头",
-      "noCameras": "没有可用的摄像头",
-      "desc": "选择要开启通知的摄像头。"
-    },
-    "deviceSpecific": "设备专用设置",
+    "webPushSettings": "Web Push 设置",
     "registerDevice": "注册该设备",
     "unregisterDevice": "取消注册该设备",
-    "sendTestNotification": "发送测试通知",
+    "sendTest": "发送测试",
     "testRequestedWithChannels": "已请求发送测试通知。它会发送到浏览器推送和以下渠道：{{channels}}。",
     "testRequestedNoRoute": "已请求发送测试通知。它只会发送到浏览器推送，因为没有测试路由选择任何渠道。",
     "testRequestedNoChannels": "已请求发送测试通知。它只会发送到浏览器推送，因为没有配置任何通知渠道。",
@@ -754,7 +750,20 @@
       "description": "暂停此摄像头的通知，直到所选时间。",
       "untilLabel": "暂停至",
       "invalidTime": "请选择未来的时间。"
-    }
+    },
+    "channelSelection": {
+      "title": "通知渠道",
+      "desc": "选择摄像头发送通知所用的渠道。未设置时使用全部已启用的渠道。",
+      "allChannels": "全部渠道",
+      "noneSelected": "未选择渠道",
+      "listSeparator": "、",
+      "webPush": "Web Push",
+      "selectAll": "全选",
+      "disabledReason": "该渠道已停用，无法选择。",
+      "unavailableReason": "该渠道不可用，无法选择。",
+      "savedUnavailable": "保留自已保存的选择。"
+    },
+    "disabled": "通知已停用"
   },
   "frigatePlus": {
     "title": "myVision+ 设置",
@@ -1983,7 +1992,7 @@
       "variableNameLabel": "变量名",
       "variableNamePlaceholder": "例如：MY_VARIABLE",
       "loggerNameLabel": "日志模块名称",
-      "loggerNamePlaceholder": "例如：frigate.record",
+      "loggerNamePlaceholder": "例如：myVision.record",
       "sceneNameLabel": "场景名",
       "sceneNamePlaceholder": "例如：front_yard_night",
       "contextPromptLabel": "上下文提示词",
@@ -2053,6 +2062,11 @@
       }
     },
     "restartRequiredField": "需要重启",
+    "fieldOverride": {
+      "overridden": "覆盖全局",
+      "inherited": "跟随全局",
+      "restore": "恢复为全局"
+    },
     "restartRequiredFooter": "配置已更改 - 需要重启",
     "detect": {
       "title": "检测设置"
@@ -3237,10 +3251,10 @@
   },
   "notificationChannels": {
     "status": {
-      "title": "通道状态",
-      "description": "每个已配置通道的可用性、队列状态与最近一次投递。",
-      "empty": "尚未配置任何通道。请在下方配置中新增通道。",
-      "channel": "通道",
+      "title": "渠道状态",
+      "description": "每个已配置渠道的可用性、队列状态与最近一次投递。",
+      "empty": "尚未配置任何渠道。请在下方配置中新增渠道。",
+      "channel": "渠道",
       "kind": "种类",
       "availability": "可用性",
       "queue": "队列",
@@ -3266,19 +3280,88 @@
       "react": "回应"
     },
     "instance": {
-      "label": "通道 {{name}}",
-      "description": "一个全局定义的通道实例。"
+      "label": "渠道 {{name}}",
+      "description": "一个全局定义的渠道实例。"
     },
     "kinds": {
-      "title": "通道种类",
-      "description": "每个已注册通道种类的能力声明。",
-      "actions": "动作",
-      "credentials": "凭据字段",
-      "components": "必需组件",
-      "noComponents": "无需额外组件",
-      "attachmentLimits": "附件限制",
-      "maxSize": "最大 {{size}} MB",
-      "formats": "格式：{{formats}}"
+      "loading": "正在加载渠道种类...",
+      "loadFailed": "无法加载渠道种类。",
+      "select": "选择渠道种类",
+      "unavailable": "缺少运行时组件：{{components}}",
+      "unregistered": "{{name}} 不是已注册的渠道种类",
+      "telegram": {
+        "label": "Telegram",
+        "description": "Telegram Bot API 渠道"
+      },
+      "discord": {
+        "label": "Discord",
+        "description": "Discord 传入 webhook 渠道"
+      },
+      "signed_webhook": {
+        "label": "签名 webhook",
+        "description": "带 HMAC 签名头的通用 webhook 渠道"
+      }
+    },
+    "credentials": {
+      "title": "凭据",
+      "description": "渠道种类声明的凭据字段。已保存的值不会显示；已保存的字段留空即可保留。",
+      "selectKindFirst": "请先选择渠道种类，再查看其凭据字段。",
+      "unknownKind": "渠道种类 {{name}} 未注册，其凭据字段未知。",
+      "savedPlaceholder": "已保存，留空则保留",
+      "sensitive": "敏感",
+      "showValue": "显示内容",
+      "hideValue": "隐藏内容",
+      "remove": "移除已保存的值",
+      "removeUndeclared": "移除",
+      "undeclaredTitle": "渠道种类未声明的凭据",
+      "undeclaredDescription": "这些键未被渠道种类声明，配置校验时会报错。",
+      "undeclaredItem": "{{name}} 未被该渠道种类声明",
+      "discarded": "已移除上一个渠道种类的已保存凭据。",
+      "integerInvalid": "请输入整数。",
+      "fields": {
+        "bot_token": {
+          "label": "Bot 令牌",
+          "description": "BotFather 签发的 Bot 令牌"
+        },
+        "chat_id": {
+          "label": "聊天 ID",
+          "description": "请求未指定目标时 Bot 发送到的聊天"
+        },
+        "message_thread_id": {
+          "label": "消息话题 ID",
+          "description": "Bot 发送到的论坛话题"
+        },
+        "api_base_url": {
+          "label": "API 基础 URL",
+          "description": "自建 Bot API 服务器的基础 URL"
+        },
+        "webhook_url": {
+          "label": "Webhook URL",
+          "description": "目标渠道的传入 webhook URL"
+        },
+        "url": {
+          "label": "URL",
+          "description": "负载发送到的 HTTPS URL"
+        },
+        "secret": {
+          "label": "密钥",
+          "description": "用于对请求体签名的共享密钥"
+        },
+        "signature_header": {
+          "label": "签名头",
+          "description": "签名所在的请求头"
+        }
+      }
+    },
+    "validation": {
+      "unknownKind": "渠道 {{channel}} 使用了未注册的渠道种类 {{kind}}。",
+      "missingCredential": "渠道 {{channel}} 缺少必填凭据 {{field}}。",
+      "undeclaredCredential": "渠道 {{channel}} 含有其渠道种类未声明的凭据 {{field}}。",
+      "wrongType": "渠道 {{channel}} 的凭据 {{field}} 值类型不正确。"
+    },
+    "area": {
+      "title": "渠道",
+      "description": "查看各渠道的可用性与投递状态，并管理渠道实例配置。"
     }
   },
   "framePrivacy": {
@@ -3289,6 +3372,12 @@
     "globalScopeHint": "全局默认对没有单独配置画面隐私的摄像头生效。选择摄像头可查看并修改它实际生效的设置。",
     "enabled": "启用变换",
     "kind": "变换种类",
+    "kindsUnavailable": "无法加载变换种类。",
+    "statusUnavailable": "无法加载画面隐私状态。",
+    "savedSettingsHint": "已保存的设置与当前生效的设置不同，重启后才会生效。",
+    "runningSettings": "当前生效的设置",
+    "savedSettings": "已保存的设置",
+    "settingsDiffer": "已改动的字段：{{fields}}",
     "kinds": {
       "blur": {
         "label": "模糊",

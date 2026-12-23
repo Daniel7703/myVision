@@ -2,9 +2,9 @@
 
 ## 1. 白名单与配置读取
 
-- [x] 1.1 在 `frigate/genai/camera_tuning.py` 定义白名单、类型、上下界与路径解析，拒绝绝对路径、`..` 和数组下标（验证：单测覆盖每个允许字段、非法路径、越界值与 `detect` 宽高成对规则）。
-- [x] 1.2 在 `frigate/genai/tool_registry.py` 增加 `get_camera_config` 只读工具，按分区返回白名单叶子与范围（验证：单测断言返回不含 `mask`、`ffmpeg`、`onvif`、`record`、`live`，且越权摄像头被拒绝）。
-- [x] 1.3 在 `frigate/api/chat.py` 注册 `get_camera_config` 实现，读取运行时配置并按 `allowed_cameras` 过滤（验证：工具执行测试覆盖正常摄像头、越权摄像头与非法分区）。
+- [x] 1.1 在 `myVision/genai/camera_tuning.py` 定义白名单、类型、上下界与路径解析，拒绝绝对路径、`..` 和数组下标（验证：单测覆盖每个允许字段、非法路径、越界值与 `detect` 宽高成对规则）。
+- [x] 1.2 在 `myVision/genai/tool_registry.py` 增加 `get_camera_config` 只读工具，按分区返回白名单叶子与范围（验证：单测断言返回不含 `mask`、`ffmpeg`、`onvif`、`record`、`live`，且越权摄像头被拒绝）。
+- [x] 1.3 在 `myVision/api/chat.py` 注册 `get_camera_config` 实现，读取运行时配置并按 `allowed_cameras` 过滤（验证：工具执行测试覆盖正常摄像头、越权摄像头与非法分区）。
 
 ## 2. 健康观测
 
@@ -52,6 +52,6 @@
 
 ## 9. 集成检查
 
-- [ ] 9.1 运行后端全量测试与格式检查（验证：`python3 -u -m frigate.test`、`uvx ruff@0.17.6 check frigate/`、`uvx ruff@0.17.6 format --check frigate/` 通过）。
+- [ ] 9.1 运行后端全量测试与格式检查（验证：`python3 -u -m myVision.test`、`uvx ruff@0.17.6 check myVision/`、`uvx ruff@0.17.6 format --check myVision/` 通过）。
 - [x] 9.2 手工链路验证：读配置、采基线、试参、采样、生成补丁、在面板应用、确认备份与热应用（验证：记录每步输出与配置差异）。
 - [x] 9.3 运行 OpenSpec 校验（验证：`openspec validate --change camera-tuning-agent --strict` 通过）。

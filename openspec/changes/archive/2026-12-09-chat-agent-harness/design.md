@@ -4,12 +4,12 @@
 
 现状与约束（动机见 proposal.md 的 Why）：
 
-- 聊天是单层工具循环：schema 在 `frigate/genai/prompts.py`，实现与分发在 `frigate/api/chat.py` 的 `if/elif`；无状态，客户端持有完整链路；`reasoning` 是客户端专属字段，刷新即丢。
+- 聊天是单层工具循环：schema 在 `myVision/genai/prompts.py`，实现与分发在 `myVision/api/chat.py` 的 `if/elif`；无状态，客户端持有完整链路；`reasoning` 是客户端专属字段，刷新即丢。
 - 主镜像依赖钉死。openjiuwen 0.1.22 的依赖闭包为 153 个包、wheel 下载约 155 MB，其中 numpy 解析到 2.4.6（Frigate 钉 `numpy==1.26.*`），并要求 `anyio<4.15`（环境 4.16）与 `filelock<4`（环境 4.3.1）。
 - `import openjiuwen.harness.factory` 在 import 期就实例化进程级全局 `Runner` 并永久注册 auth handler；`Runner` 有跨事件循环的未修复问题（#2351、#2468、#2984）。
 - uvloop 会让 openjiuwen 0.1.21+ 的 shell 操作失败（#3287、#3469），本环境已装 uvloop 0.23.0。
-- 内部端口等于全权限：`frigate/api/auth.py:746-759` 在 `x-server-port == auth_internal_port` 时直接返回 admin，同一 docker 网络内任意容器请求 `http://frigate:5000` 即是管理员。
-- 新增或改动端点必须跑 `python3 generate_api_auth_spec.py`；出站 WebSocket 主题必须在 `frigate/comms/ws.py` 分类；前端用户可见字符串必须走 react-i18next。
+- 内部端口等于全权限：`myVision/api/auth.py:746-759` 在 `x-server-port == auth_internal_port` 时直接返回 admin，同一 docker 网络内任意容器请求 `http://frigate:5000` 即是管理员。
+- 新增或改动端点必须跑 `python3 generate_api_auth_spec.py`；出站 WebSocket 主题必须在 `myVision/comms/ws.py` 分类；前端用户可见字符串必须走 react-i18next。
 
 ## Goals / Non-Goals
 
@@ -71,7 +71,7 @@ run 上下文：`Runner.run_agent_streaming(..., envs=...)` 是空实现，需�
 
 ### D4 run 令牌
 
-参照 `frigate/phone_camera/tokens.py` 的 joserfc HS256 模式，为每个 run 签发短命令牌，绑定用户、角色、`allowed_cameras`、run id 与权限模式。MCP server 校验令牌并按 `allowed_cameras` 过滤，保留现有 `require_camera_access` 语义。
+参照 `myVision/phone_camera/tokens.py` 的 joserfc HS256 模式，为每个 run 签发短命令牌，绑定用户、角色、`allowed_cameras`、run id 与权限模式。MCP server 校验令牌并按 `allowed_cameras` 过滤，保留现有 `require_camera_access` 语义。
 
 - 备选：服务身份加受信用户上下文，或让 sidecar 走内部端口。两者在 sidecar 被攻破时都等于交出整个管理员 API，不采用。
 
@@ -136,7 +136,7 @@ create_deep_agent(
 
 ### D9 记忆在 Frigate 侧
 
-用既有 sqlite-vec 栈（`frigate/db/sqlitevecq.py`）与 `embeddings_client.embed()` 存储，以 `recall_memory` 与 `save_memory` 两个 MCP 工具暴露，按令牌中的用户与 `conversation_id` 隔离。智能体显式存取，无额外模型抽取。
+用既有 sqlite-vec 栈（`myVision/db/sqlitevecq.py`）与 `embeddings_client.embed()` 存储，以 `recall_memory` 与 `save_memory` 两个 MCP 工具暴露，按令牌中的用户与 `conversation_id` 隔离。智能体显式存取，无额外模型抽取。
 
 维度对齐：既有 vec0 表硬编码 `FLOAT[768]` cosine，记忆表必须与配置的 embeddings 模型维度一致，不匹配时报错而不是静默写入。
 

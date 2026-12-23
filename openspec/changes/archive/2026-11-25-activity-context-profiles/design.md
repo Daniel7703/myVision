@@ -4,10 +4,10 @@
 
 动机见 `proposal.md` 的 Why。相关现状：
 
-- `GenAIReviewConfig`（`frigate/config/camera/review.py`）里 `activity_context_prompt` 是唯一入口，默认值是 2497 字符的住宅室外防盗文本，之后由 `frigate/genai/prompts.py` 原样插入 `## Normal Activity Patterns for This Property`。
-- 相机配置由 `frigate/config/config.py` 用 `deep_merge(camera.model_dump(exclude_unset=True), modified_global_config)` 合并，`review` 整段继承，因此相机层今天已经能覆盖任意 genai 字段。
-- `frigate/ffmpeg_presets.py` 已经确立了「命名字符串预设 + 解析函数」的先例：`PRESETS_INPUT` 字典配合 `parse_preset_input`，未知名字返回 `None` 让调用方当作自由文本。
-- `SemanticSearchConfig.model`（`frigate/config/classification.py`）确立了 `Enum | str` 的先例：已知值转枚举，未知字符串留到运行期解析并报错。
+- `GenAIReviewConfig`（`myVision/config/camera/review.py`）里 `activity_context_prompt` 是唯一入口，默认值是 2497 字符的住宅室外防盗文本，之后由 `myVision/genai/prompts.py` 原样插入 `## Normal Activity Patterns for This Property`。
+- 相机配置由 `myVision/config/config.py` 用 `deep_merge(camera.model_dump(exclude_unset=True), modified_global_config)` 合并，`review` 整段继承，因此相机层今天已经能覆盖任意 genai 字段。
+- `myVision/ffmpeg_presets.py` 已经确立了「命名字符串预设 + 解析函数」的先例：`PRESETS_INPUT` 字典配合 `parse_preset_input`，未知名字返回 `None` 让调用方当作自由文本。
+- `SemanticSearchConfig.model`（`myVision/config/classification.py`）确立了 `Enum | str` 的先例：已知值转枚举，未知字符串留到运行期解析并报错。
 
 ## Goals / Non-Goals
 
@@ -20,18 +20,18 @@
 
 **Non-Goals:**
 
-- 不改 `frigate/genai/prompts.py` 中 prompt 的拼装方式与结构化输出 schema 的形状。
+- 不改 `myVision/genai/prompts.py` 中 prompt 的拼装方式与结构化输出 schema 的形状。
 - 不做模板的热更新；review 分析进程不订阅配置变更，改完配置仍需重启。
 - 不做模板的多语言版本；模板正文是发给模型的英文指令，输出语言仍由 `preferred_language` 决定。
 - 不改前端配置表单的渲染逻辑，字段标题与描述由 Pydantic 元数据自动生成。
 
 ## Decisions
 
-### 决策 1：模板放在顶层模块 `frigate/activity_contexts.py`
+### 决策 1：模板放在顶层模块 `myVision/activity_contexts.py`
 
-模板正文是纯数据，既不依赖配置模型，也不依赖 GenAI 客户端。放在顶层可以让 `frigate/config/` 引用它而不产生反向依赖，也避免 `config -> genai` 的循环导入。
+模板正文是纯数据，既不依赖配置模型，也不依赖 GenAI 客户端。放在顶层可以让 `myVision/config/` 引用它而不产生反向依赖，也避免 `config -> genai` 的循环导入。
 
-备选方案是放进 `frigate/genai/`，但 `frigate/genai/__init__.py` 已经 import 了 `frigate.config`，配置层再引用 `frigate.genai` 会成环。
+备选方案是放进 `myVision/genai/`，但 `myVision/genai/__init__.py` 已经 import 了 `myVision.config`，配置层再引用 `myVision.genai` 会成环。
 
 ### 决策 2：`activity_context` 用 `Enum | str`，而不是纯枚举
 
@@ -82,11 +82,11 @@
 
 ## Migration Plan
 
-1. 搬移默认文本到 `frigate/activity_contexts.py` 的 `residential_exterior`，逐字复制。
+1. 搬移默认文本到 `myVision/activity_contexts.py` 的 `residential_exterior`，逐字复制。
 2. `activity_context_prompt` 默认值改为 `None`，新增 `activity_context` 与 `activity_context_templates`。
 3. 在 `run_analysis` 解析模板与关注点。
 4. 在 `post_validation` 增加校验，在相机合并处增加继承清理。
-5. 运行 `python3 generate_config_translations.py`，再跑 `python3 -u -m frigate.test`。
+5. 运行 `python3 generate_config_translations.py`，再跑 `python3 -u -m myVision.test`。
 6. 重启本地后端，确认启动日志无配置错误，`/api/config` 中 `activity_context` 为模板名。
 
 回滚：把三个配置字段恢复原状，或在配置里显式写回 `activity_context_prompt` 的旧文本；代码回滚到上一提交即可，不涉及数据迁移。

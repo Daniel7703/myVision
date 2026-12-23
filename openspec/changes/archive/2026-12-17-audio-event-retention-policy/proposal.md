@@ -19,6 +19,6 @@
 
 ## Impact
 
-- 后端：`frigate/record/maintainer.py`、录像清理/查询逻辑、`frigate/config/camera/record.py` 或 audio 配置模型、事件 VOD API。
+- 后端：`myVision/record/maintainer.py`、录像清理/查询逻辑、`myVision/config/camera/record.py` 或 audio 配置模型、事件 VOD API。
 - 前端：事件详情无录像提示与配置界面文案。
 - 文档与测试：配置文档、录像保留单元测试、HTTP VOD 测试与前端 E2E。

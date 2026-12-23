@@ -99,10 +99,10 @@ jobs:
           python3 -m pip install -r docker/main/requirements-dev.txt
       - name: Check formatting
         run: |
-          ruff format --check --diff frigate migrations docker *.py
+          ruff format --check --diff myVision migrations docker *.py
       - name: Check lint
         run: |
-          ruff check frigate migrations docker *.py
+          ruff check myVision migrations docker *.py
 
   python_tests:
     runs-on: ubuntu-latest
@@ -124,10 +124,10 @@ jobs:
       - name: Start devcontainer
         run: devcontainer up --workspace-folder .
       - name: Run mypy in devcontainer
-        run: devcontainer exec --workspace-folder . bash -lc "python3 -u -m mypy --config-file frigate/mypy.ini frigate"
+        run: devcontainer exec --workspace-folder . bash -lc "python3 -u -m mypy --config-file myVision/mypy.ini myVision"
       - name: Check API spec is up to date
         run: devcontainer exec --workspace-folder . bash -lc "python3 generate_api_auth_spec.py --check"
       - name: Check analytics schema is up to date
         run: devcontainer exec --workspace-folder . bash -lc "python3 generate_analytics_schema.py --check"
       - name: Run unit tests in devcontainer
-        run: devcontainer exec --workspace-folder . bash -lc "python3 -u -m frigate.test"
+        run: devcontainer exec --workspace-folder . bash -lc "python3 -u -m myVision.test"

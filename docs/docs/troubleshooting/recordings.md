@@ -14,7 +14,7 @@ Before diving in, enable debug logging for the recording maintainer so you can s
 ```yaml
 logger:
   logs:
-    frigate.record.maintainer: debug
+    myVision.record.maintainer: debug
 ```
 
 A healthy camera logs lines like `Copied /media/frigate/recordings/{segment_path} in 0.2 seconds`. If you never see these, no segments are reaching disk, which points at the camera/stream or storage sections below.
@@ -264,7 +264,7 @@ The first step is to measure how long each segment takes to move from the RAM ca
 ```yaml
 logger:
   logs:
-    frigate.record.maintainer: debug
+    myVision.record.maintainer: debug
 ```
 
 This adds log lines showing the copy duration for each segment:
@@ -442,13 +442,13 @@ Errors like `[Errno 17] File exists: '/media/frigate/recordings/.../<camera>'`, 
 - Confirm the network connection to the NAS is stable and fast. An intermittent link produces these errors sporadically.
 - Prefer **NFS over SMB** for the recordings mount; several users have found NFS more reliable and faster.
 - Review your `fstab`/mount options for settings that hurt consistency or performance (see the `sync` vs `async` note in the [Unable to keep up with recording segments](#i-see-the-message-warning--unable-to-keep-up-with-recording-segments-in-cache-for-camera-keeping-the-5-most-recent-segments-out-of-6-and-discarding-the-rest) question above).
-- Enable `frigate.record.maintainer` debug logging to confirm whether the errors line up with the share becoming unavailable.
+- Enable `myVision.record.maintainer` debug logging to confirm whether the errors line up with the share becoming unavailable.
 
 #### Errors referencing a camera you manually renamed or removed
 
 If the next-line error references a camera name that no longer exists in your config, orphaned data is left over from a rename or removal in a persistent `/tmp/cache` volume.
 
-- Using a `tmpfs` mount for `/tmp/cache` as recommended in the [installation docs](/frigate/installation#storage) prevents stale cache files under the old camera name from surviving a restart, which avoids this issue entirely.
+- Using a `tmpfs` mount for `/tmp/cache` as recommended in the [installation docs](/myVision/installation#storage) prevents stale cache files under the old camera name from surviving a restart, which avoids this issue entirely.
 - If errors persist, stop Frigate and remove any leftover segments for the old camera name from `/tmp/cache`.
 
 </FaqItem>

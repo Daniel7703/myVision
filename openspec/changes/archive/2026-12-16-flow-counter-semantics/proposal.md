@@ -25,8 +25,8 @@
 
 ## Impact
 
-- 后端计数逻辑：`frigate/track/flow_counter.py`、`frigate/track/object_processing.py`。
-- 配置模型与校验：`frigate/config/camera/flow.py`，以及由此生成的配置文案和类型定义。
-- 测试：`frigate/test/test_flow_counter.py` 及新增的边界、连续确认、缺失超时和结束清理测试。
+- 后端计数逻辑：`myVision/track/flow_counter.py`、`myVision/track/object_processing.py`。
+- 配置模型与校验：`myVision/config/camera/flow.py`，以及由此生成的配置文案和类型定义。
+- 测试：`myVision/test/test_flow_counter.py` 及新增的边界、连续确认、缺失超时和结束清理测试。
 - API、WebSocket、MQTT、数据库结构和前端计数展示契约保持不变。
 - 不包含 PTZ 或相机运动补偿，也不解决遮挡后跟踪器分配新 ID 导致的 ReID 漏计问题。

@@ -62,4 +62,4 @@
 
 - [x] 9.1 端到端走通标注、生成版本、提交训练、导出产物、评估验收、上线并分配相机。验证：在测试环境按顺序执行并记录每步可观察结果，包括版本内容固定、任务终态、报告与产物摘要一致、上线后目录出现来源标记。
 - [x] 9.2 回归现有模型管理与评估行为。验证：模型导入、校验、删除、运行时启停、相机暂停恢复与评估接口相关用例全部通过。
-- [x] 9.3 校验生成物与代码规范。验证：`python3 generate_api_auth_spec.py --check` 通过，配置翻译重新生成后无差异，`ruff check frigate/` 与 `ruff format --check frigate/` 通过。
+- [x] 9.3 校验生成物与代码规范。验证：`python3 generate_api_auth_spec.py --check` 通过，配置翻译重新生成后无差异，`ruff check myVision/` 与 `ruff format --check myVision/` 通过。

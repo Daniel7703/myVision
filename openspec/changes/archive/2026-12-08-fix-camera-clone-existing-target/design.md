@@ -107,7 +107,7 @@
 
 ### D5: 后端删除前检查路径存在性，不创建空父级
 
-在 `frigate/util/builtin.py` 增加非修改性的 `_yaml_path_exists(data, key_path)`：
+在 `myVision/util/builtin.py` 增加非修改性的 `_yaml_path_exists(data, key_path)`：
 
 - 普通键：父级必须是映射，且键存在。
 - 数组下标元组 `(key, index)`：父级必须是列表，`key` 存在，`index` 在范围内。
@@ -140,10 +140,10 @@
 
 后端：
 
-- `frigate/test/test_update_yaml.py` 增加删除缺失键、缺失数组下标、缺失父级映射的测试，断言无异常、无空父级、其他有效更新仍被应用。
+- `myVision/test/test_update_yaml.py` 增加删除缺失键、缺失数组下标、缺失父级映射的测试，断言无异常、无空父级、其他有效更新仍被应用。
 - 增加仅包含缺失删除的批量更新不写盘测试，以及模拟第二个更新失败时文件保持原样的原子性测试。
 - 增加 `ConfigUpdateError` 路径和消息测试。
-- `frigate/test/http_api/test_http_config_set.py` 增加无法应用的路径返回 400 且消息包含路径的测试；空更新仍返回 400 且文件不变。
+- `myVision/test/http_api/test_http_config_set.py` 增加无法应用的路径返回 400 且消息包含路径的测试；空更新仍返回 400 且文件不变。
 
 前端：
 

@@ -5,7 +5,7 @@
     "general": "常规统计 - myVision",
     "enrichments": "增强功能统计 - myVision",
     "logs": {
-      "frigate": "myVision 日志 - myVision",
+      "myVision": "myVision 日志 - myVision",
       "go2rtc": "Go2RTC 日志 - myVision",
       "nginx": "Nginx 日志 - myVision",
       "websocket": "消息日志 - myVision"

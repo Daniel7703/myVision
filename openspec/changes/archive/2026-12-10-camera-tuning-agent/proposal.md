@@ -26,7 +26,7 @@
 
 ## Impact
 
-- 后端：新增 `frigate/genai/camera_tuning.py`（白名单、上下界、试参登记、补丁构造）、`frigate/api/camera_tuning.py`（补丁应用端点）；修改 `frigate/genai/tool_registry.py`、`frigate/api/chat.py`、`frigate/api/config_write.py`（备份辅助）、`frigate/api/chat.py` 的 `set_camera_state` 枚举。
+- 后端：新增 `myVision/genai/camera_tuning.py`（白名单、上下界、试参登记、补丁构造）、`myVision/api/camera_tuning.py`（补丁应用端点）；修改 `myVision/genai/tool_registry.py`、`myVision/api/chat.py`、`myVision/api/config_write.py`（备份辅助）、`myVision/api/chat.py` 的 `set_camera_state` 枚举。
 - 前端：`ChatArtifactPanel` 增加配置补丁预览与「应用补丁」动作，新增 `views/chat` 文案。
 - 资源：新增 `skills/camera-tuning/SKILL.md`。
 - API：新增补丁应用端点，需要重新生成 `docs/static/frigate-api.yaml` 并通过 `--check`。

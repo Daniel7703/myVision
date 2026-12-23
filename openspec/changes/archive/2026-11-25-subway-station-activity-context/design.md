@@ -2,7 +2,7 @@
 
 ## Context
 
-模板库位于 `frigate/activity_contexts.py`，`ACTIVITY_CONTEXTS` 是唯一注册表；选择字段 `activity_context` 与 `ActivityContextEnum` 定义在 `frigate/config/camera/review.py`；正文与关注点在 `frigate/data_processing/post/review_descriptions.py` 的 `run_analysis` 中解析。既有模板均为四段结构：Level 0 正常行为、Level 1 可疑行为、Level 2 严重威胁、Assessment Guidance 判定顺序。
+模板库位于 `myVision/activity_contexts.py`，`ACTIVITY_CONTEXTS` 是唯一注册表；选择字段 `activity_context` 与 `ActivityContextEnum` 定义在 `myVision/config/camera/review.py`；正文与关注点在 `myVision/data_processing/post/review_descriptions.py` 的 `run_analysis` 中解析。既有模板均为四段结构：Level 0 正常行为、Level 1 可疑行为、Level 2 严重威胁、Assessment Guidance 判定顺序。
 
 ## Goals / Non-Goals
 

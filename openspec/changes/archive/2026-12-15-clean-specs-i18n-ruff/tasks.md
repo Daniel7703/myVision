@@ -14,7 +14,7 @@
 ## 3. 本地开发环境补齐 ruff
 
 - [x] 3.1 在仓库 `.venv` 中安装与项目现有配置兼容的 ruff，不修改运行时依赖清单与 `pyproject.toml` 规则；验证方式：`.venv/bin/ruff --version` 正常输出版本号，如仓库已有开发环境说明则补充本地安装命令。
-- [x] 3.2 使用项目已有配置执行 `.venv/bin/ruff format --check frigate/` 与 `.venv/bin/ruff check frigate/`，确认命令可正常执行；若发现与本清理项无关的既有差异，记录基线结果且不扩大本变更范围。
+- [x] 3.2 使用项目已有配置执行 `.venv/bin/ruff format --check myVision/` 与 `.venv/bin/ruff check myVision/`，确认命令可正常执行；若发现与本清理项无关的既有差异，记录基线结果且不扩大本变更范围。
 
 ## 4. 集成验证
 

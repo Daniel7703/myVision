@@ -2,7 +2,7 @@
 
 ## 1. 录制主码流取帧与短时缓存
 
-- [x] 1.1 在 `frigate/api/media.py` 抽取可复用的录制取帧函数，按 `frame_time` 优先选择 main 流并返回原图字节、宽高和来源流类型；验证：新增 `frigate/test/test_recording_frame.py` 覆盖 main 优先、sub 回退、无录制返回 404，`python3 -u -m unittest frigate.test.test_recording_frame` 通过
+- [x] 1.1 在 `myVision/api/media.py` 抽取可复用的录制取帧函数，按 `frame_time` 优先选择 main 流并返回原图字节、宽高和来源流类型；验证：新增 `myVision/test/test_recording_frame.py` 覆盖 main 优先、sub 回退、无录制返回 404，`python3 -u -m unittest myVision.test.test_recording_frame` 通过
 - [x] 1.2 增加按相机和时间点的短时帧缓存，带 TTL、容量上限和线程安全；验证：单测覆盖命中、过期、容量淘汰，并发读取不返回半写入数据
 - [x] 1.3 让候选检测与快照接口共享同一取帧路径，避免重复 ffmpeg 解码；验证：单测断言同一 `(camera, frame_time)` 只触发一次取帧
 
@@ -15,7 +15,7 @@
 
 ## 3. 候选检测 API 与 embeddings 主题
 
-- [x] 3.1 在 `frigate/comms/embeddings_updater.py` 新增 `detect_targets` 主题，并在 `frigate/embeddings/maintainer.py` 实现分发，复用已加载模型；验证：通过 ZMQ 请求返回候选结构的集成测试通过
+- [x] 3.1 在 `myVision/comms/embeddings_updater.py` 新增 `detect_targets` 主题，并在 `myVision/embeddings/maintainer.py` 实现分发，复用已加载模型；验证：通过 ZMQ 请求返回候选结构的集成测试通过
 - [x] 3.2 新增 `GET /{camera_name}/recordings/{frame_time}/target_candidates`，要求管理员权限并校验相机访问；验证：API 测试覆盖 200、403、无相机权限、404
 - [x] 3.3 实现 `types`、`window`、`max_frames` 参数，支持前后 0.3 到 0.6 秒采样、并发上限和超时回退；验证：测试覆盖 `window=0` 单帧、窗口内多帧、超时返回可重试错误
 - [x] 3.4 运行 `python3 generate_api_auth_spec.py` 更新 `docs/static/frigate-api.yaml`；验证：`python3 generate_api_auth_spec.py --check` 通过
@@ -66,8 +66,8 @@
 - [x] 10.1 用夜间样本走通暂停、候选选择、最佳帧、多样本注册、车牌 OCR 全流程；验证：记录目标像素尺寸、识别置信度和端到端耗时
   - 人脸夜间样本：1280x720 主码流，3 帧候选，检测框 262x361，扩边裁剪 366x438，最佳帧评分 0.6159；批量注册 3 个样本耗时 236.9ms，识别置信度 0.94，耗时 81.2ms。
   - 车牌夜间样本：使用同一夜间事件的 LPR 裁剪 311x74，OCR 结果 `苏ALX206`，置信度 0.946，耗时 109.1ms。演示流仅 854px 宽，车牌候选检测会误检广告牌文字，因此该样本不经过候选框。
-- [x] 10.2 运行 `ruff format --check frigate/`、`ruff check frigate/`、`python3 -u -m mypy --config-file frigate/mypy.ini frigate`、`npm run lint`；验证：全部通过
-- [x] 10.3 运行 `python3 -u -m frigate.test` 和前端 E2E；验证：全部通过
+- [x] 10.2 运行 `ruff format --check myVision/`、`ruff check myVision/`、`python3 -u -m mypy --config-file myVision/mypy.ini myVision`、`npm run lint`；验证：全部通过
+- [x] 10.3 运行 `python3 -u -m myVision.test` 和前端 E2E；验证：全部通过
   - 后端全量：20 组 2926 个测试通过，耗时 142.0 秒。
   - 前端全量：桌面与移动共 844 个通过，178 个跳过，0 失败，耗时 8.7 分钟。
 

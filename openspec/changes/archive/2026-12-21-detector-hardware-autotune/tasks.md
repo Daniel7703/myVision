@@ -42,8 +42,8 @@
 
 ## 6. 集成校验
 
-- [x] 6.1 运行后端测试套件，验证: `python3 -u -m frigate.test` 通过
-- [x] 6.2 运行格式、静态检查与类型检查，验证: `ruff format --check frigate/`、`ruff check frigate/`、`python3 -u -m mypy --config-file frigate/mypy.ini frigate` 无新增问题
+- [x] 6.1 运行后端测试套件，验证: `python3 -u -m myVision.test` 通过
+- [x] 6.2 运行格式、静态检查与类型检查，验证: `ruff format --check myVision/`、`ruff check myVision/`、`python3 -u -m mypy --config-file myVision/mypy.ini myVision` 无新增问题
 - [x] 6.3 在无加速后端环境与模拟加速后端环境各走一次加载链，验证: 日志与状态字段显示的优化、回退或降级路径与规格场景一致
 - [x] 6.4 运行 OpenSpec 严格校验，验证: `openspec validate detector-hardware-autotune --type change --strict` 输出 valid
 - [x] 6.5 确认改动范围，验证: `git status --porcelain` 只包含本 change 目录与本 change 的实现文件，且 `openspec/specs/` 未被修改

@@ -2,13 +2,13 @@
 
 ## 1. 工具注册与暴露
 
-- [x] 1.1 在 `frigate/genai/tool_registry.py` 添加 `get_event_video` 只读 schema，参数为必填 `event_id`；验证：`frigate.test.test_chat_tool_registry` 断言工具存在、`access` 为 `read`、schema 为 OpenAI 兼容格式。
-- [x] 1.2 补充只读权限和 MCP 暴露测试，断言 `get_event_video` 出现在只读工具列表和 `tools/list`；验证：`PYTHONPATH=. .venv/bin/python -u -m unittest frigate.test.test_agent_permission_mode frigate.test.test_chat_mcp_server` 通过。
+- [x] 1.1 在 `myVision/genai/tool_registry.py` 添加 `get_event_video` 只读 schema，参数为必填 `event_id`；验证：`myVision.test.test_chat_tool_registry` 断言工具存在、`access` 为 `read`、schema 为 OpenAI 兼容格式。
+- [x] 1.2 补充只读权限和 MCP 暴露测试，断言 `get_event_video` 出现在只读工具列表和 `tools/list`；验证：`PYTHONPATH=. .venv/bin/python -u -m unittest myVision.test.test_agent_permission_mode myVision.test.test_chat_mcp_server` 通过。
 
 ## 2. 事件短片解析与工具执行
 
-- [x] 2.1 从 `frigate/api/media.py` 的事件短片端点提取或复用统一的流式生成 helper，并让原端点继续返回相同短片；验证：现有事件短片 API 测试通过，事件缺失或无短片时仍返回 404。
-- [x] 2.2 在 `frigate/api/chat.py` 实现 `_execute_get_event_video`，校验 `event_id`、事件存在、摄像头范围、`has_clip`、会话上下文和可用录像记录；验证：新增单元测试覆盖成功、事件缺失、无短片、越权和无会话。
+- [x] 2.1 从 `myVision/api/media.py` 的事件短片端点提取或复用统一的流式生成 helper，并让原端点继续返回相同短片；验证：现有事件短片 API 测试通过，事件缺失或无短片时仍返回 404。
+- [x] 2.2 在 `myVision/api/chat.py` 实现 `_execute_get_event_video`，校验 `event_id`、事件存在、摄像头范围、`has_clip`、会话上下文和可用录像记录；验证：新增单元测试覆盖成功、事件缺失、无短片、越权和无会话。
 - [x] 2.3 注册工具实现并返回事件元数据、短片可用性和 `artifact_id`、`artifact_name`、`artifact_kind`、`artifact_status`，错误信息提示先用 `search_objects` 找有短片的事件；验证：测试断言返回结构、结果不含视频字节、失败时不创建产物。
 
 ## 3. 事件短片产物
@@ -30,7 +30,7 @@
 
 ## 6. 集成验证
 
-- [x] 6.1 运行后端相关测试和 Ruff：`PYTHONPATH=. .venv/bin/python -u -m unittest frigate.test.test_chat_tool_registry frigate.test.test_agent_permission_mode frigate.test.test_chat_mcp_server frigate.test.test_chat_artifacts frigate.test.test_chat_harness_contract`，并运行 `ruff format --check` 和 `ruff check`；验证：全部通过。
+- [x] 6.1 运行后端相关测试和 Ruff：`PYTHONPATH=. .venv/bin/python -u -m unittest myVision.test.test_chat_tool_registry myVision.test.test_agent_permission_mode myVision.test.test_chat_mcp_server myVision.test.test_chat_artifacts myVision.test.test_chat_harness_contract`，并运行 `ruff format --check` 和 `ruff check`；验证：全部通过。
 - [x] 6.2 运行前端 `npm run lint`、`npm run build` 和目标 chat E2E；验证：全部通过。
 - [x] 6.3 检查没有新增数据库迁移、Python 依赖或前端依赖；验证：`git diff --stat` 不包含 `migrations/`、`requirements*.txt`、`package.json` 的依赖变化。
 - [ ] 6.4 在真实对话中验证：让智能体按事件 ID 取回短视频，确认视频在聊天中可播放和下载；验证：真实 UI 操作成功且不出现“没有这个工具”。

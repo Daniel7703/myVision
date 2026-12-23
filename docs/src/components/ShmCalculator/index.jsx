@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import Admonition from "@theme/Admonition";
 import styles from "./styles.module.css";
 
-// follows calculate_shm_requirements() in frigate/util/services.py, but sizes
+// follows calculate_shm_requirements() in myVision/util/services.py, but sizes
 // for 25 frames so float rounding can't land under its 20 frame warning
 const MB = 1048576;
 const RESERVED_MB = 50; // logs + nginx cache
@@ -87,7 +87,7 @@ const ShmCalculator = () => {
           The resolution below is the <strong>detect</strong> stream resolution,
           not the <strong>record</strong> stream resolution. SHM size is
           determined by the detect resolution used for object detection.{" "}
-          <a href="/frigate/camera_setup#choosing-a-detect-resolution">
+          <a href="/myVision/camera_setup#choosing-a-detect-resolution">
             Learn more about choosing a detect resolution.
           </a>
         </Admonition>

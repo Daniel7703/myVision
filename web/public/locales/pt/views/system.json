@@ -4,7 +4,7 @@
     "general": "myVision - Estatísticas Gerais",
     "enrichments": "myVision - Estatísticas de Enriquecimento",
     "logs": {
-      "frigate": "myVision - Registos de Eventos do myVision",
+      "myVision": "myVision - Registos de Eventos do myVision",
       "go2rtc": "myVision - Registos de Eventos do Go2RTC",
       "nginx": "myVision - Registos de Eventos do Nginx"
     },

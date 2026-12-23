@@ -2,16 +2,16 @@
 
 ## 1. Skill 存储与校验
 
-- [x] 1.1 新建 `frigate/genai/agent_skill_store.py`，实现名称、描述、正文的常量与校验函数，并构造服务端 front matter（验证：新增单测覆盖合法输入、非法名称、空描述、正文超限、含 NUL，断言错误字段与磁盘无变化）。
+- [x] 1.1 新建 `myVision/genai/agent_skill_store.py`，实现名称、描述、正文的常量与校验函数，并构造服务端 front matter（验证：新增单测覆盖合法输入、非法名称、空描述、正文超限、含 NUL，断言错误字段与磁盘无变化）。
 - [x] 1.2 实现用户根解析与原子写：临时文件、`fsync`、`os.replace`、失败清理、创建失败删除空目录（验证：单测模拟写入与替换失败，断言原文件保留、无临时文件、无空目录）。
 - [x] 1.3 实现冲突、幂等与删除规则：创建重名检查覆盖两个根、更新仅用户根、删除幂等、内置根拒绝、目录含附加文件拒绝（验证：单测逐一断言返回错误码与目录状态）。
 - [x] 1.4 实现审计日志辅助函数，记录操作者、动作、名称、结果与正文大小（验证：单测用 `assertLogs` 断言字段存在且不包含正文与描述全文）。
 
 ## 2. 写工具与权限
 
-- [x] 2.1 在 `frigate/genai/tool_registry.py` 增加三个工具的 schema 与 `access: "write"`（验证：更新 `frigate/test/test_chat_tool_registry.py`，断言工具集与写工具集包含新名称）。
-- [x] 2.2 在 `frigate/api/chat.py` 注册三个 handler，串接存储层并返回结构化结果（验证：新增工具执行测试，覆盖 create、update、delete 的成功与失败路径）。
-- [x] 2.3 在 handler 内校验 admin 角色，并确认只读模式不暴露、完全权限触发审批（验证：扩展 `frigate/test/test_chat_tool_approval.py` 与权限测试，断言非 admin 拒绝、拒绝审批不写盘、always-allow 仍校验角色）。
+- [x] 2.1 在 `myVision/genai/tool_registry.py` 增加三个工具的 schema 与 `access: "write"`（验证：更新 `myVision/test/test_chat_tool_registry.py`，断言工具集与写工具集包含新名称）。
+- [x] 2.2 在 `myVision/api/chat.py` 注册三个 handler，串接存储层并返回结构化结果（验证：新增工具执行测试，覆盖 create、update、delete 的成功与失败路径）。
+- [x] 2.3 在 handler 内校验 admin 角色，并确认只读模式不暴露、完全权限触发审批（验证：扩展 `myVision/test/test_chat_tool_approval.py` 与权限测试，断言非 admin 拒绝、拒绝审批不写盘、always-allow 仍校验角色）。
 
 ## 3. 启用名单与回滚
 
@@ -32,7 +32,7 @@
 
 ## 6. 集成检查
 
-- [ ] 6.1 运行后端相关测试与全量测试（验证：`python3 -u -m unittest frigate.test.test_chat_agent_skills frigate.test.test_chat_tool_registry frigate.test.test_chat_tool_approval` 与 `python3 -u -m frigate.test` 通过）。
+- [ ] 6.1 运行后端相关测试与全量测试（验证：`python3 -u -m unittest myVision.test.test_chat_agent_skills myVision.test.test_chat_tool_registry myVision.test.test_chat_tool_approval` 与 `python3 -u -m myVision.test` 通过）。
 - [x] 6.2 运行 sidecar 测试（验证：`/tmp/opencode/sidecar/bin/python -m unittest discover docker/chat-agent/tests` 通过）。
 - [x] 6.3 手工链路验证：管理员在对话中创建 skill，确认设置页可见、`chat.skills.enabled` 更新、下一次 run 可加载，删除后不再出现（验证：记录对话与设置页截图或命令输出）。
-- [x] 6.4 运行格式与 OpenSpec 校验（验证：`uvx ruff@0.17.6 check frigate/`、`uvx ruff@0.17.6 format --check frigate/`、`openspec validate --change chat-agent-skill-authoring --strict` 均通过）。
+- [x] 6.4 运行格式与 OpenSpec 校验（验证：`uvx ruff@0.17.6 check myVision/`、`uvx ruff@0.17.6 format --check myVision/`、`openspec validate --change chat-agent-skill-authoring --strict` 均通过）。

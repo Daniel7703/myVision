@@ -2,7 +2,7 @@
 
 ## Why
 
-项目内存在多套相互独立的框重叠判定与去重实现：`frigate/object_detection/ondemand.py` 使用自定义 `_box_iou` 和逐类贪心抑制，`frigate/util/object.py` 的 `reduce_boxes` 使用 O(n²) 聚类合并，`frigate/util/image.py` 的 `intersection_over_union` 又采用另一种像素面积约定。它们缺少统一的 IoU/IoS、类别无关模式、合并或加权融合语义，也缺少边界值和确定性排序的统一测试，后续在按需宿主检测、区域合并或模型后处理中容易出现不一致行为。
+项目内存在多套相互独立的框重叠判定与去重实现：`myVision/object_detection/ondemand.py` 使用自定义 `_box_iou` 和逐类贪心抑制，`myVision/util/object.py` 的 `reduce_boxes` 使用 O(n²) 聚类合并，`myVision/util/image.py` 的 `intersection_over_union` 又采用另一种像素面积约定。它们缺少统一的 IoU/IoS、类别无关模式、合并或加权融合语义，也缺少边界值和确定性排序的统一测试，后续在按需宿主检测、区域合并或模型后处理中容易出现不一致行为。
 
 supervision 的 `box_iou_batch`、NMS/merge/fusion 语义和 `Detections.with_nms` 接口可以作为设计参考，但无需引入该依赖。
 
@@ -27,7 +27,7 @@ supervision 的 `box_iou_batch`、NMS/merge/fusion 语义和 `Detections.with_nm
 
 ## Impact
 
-- 新增内部工具模块 `frigate/util/overlap.py` 及其测试。
-- 修改 `frigate/object_detection/ondemand.py` 的分块检测去重和使用 `frigate/util/object.py::reduce_boxes` 的调用方。
-- 保持 `frigate/util/image.py::intersection_over_union` 的现有调用兼容，不改变核心检测器插件的 `cv2.dnn.NMSBoxes` 路径。
+- 新增内部工具模块 `myVision/util/overlap.py` 及其测试。
+- 修改 `myVision/object_detection/ondemand.py` 的分块检测去重和使用 `myVision/util/object.py::reduce_boxes` 的调用方。
+- 保持 `myVision/util/image.py::intersection_over_union` 的现有调用兼容，不改变核心检测器插件的 `cv2.dnn.NMSBoxes` 路径。
 - 不改变主依赖、配置结构、数据库、公共 API 和前端。

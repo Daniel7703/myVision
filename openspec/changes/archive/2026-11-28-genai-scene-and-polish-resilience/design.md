@@ -51,7 +51,7 @@ const previewIsStale = preview !== null && previewSourceText !== value;
 
 ### 3. 配置校验与运行时解析都按去空白内容判断
 
-`frigate/config/config.py` 的活动上下文校验改为：
+`myVision/config/config.py` 的活动上下文校验改为：
 
 ```python
 custom_prompt = (genai_config.activity_context_prompt or "").strip()
@@ -69,7 +69,7 @@ if custom_prompt:
 
 ### 5. 测试策略
 
-- 在 `frigate/test/http_api/` 增加 `GET /genai/activity_contexts` 的认证与响应结构测试，覆盖已登录用户可读、未认证被拒绝。
+- 在 `myVision/test/http_api/` 增加 `GET /genai/activity_contexts` 的认证与响应结构测试，覆盖已登录用户可读、未认证被拒绝。
 - 活动场景填充用现有 Playwright 配置页覆盖：延迟目录响应时选择场景不出现 `undefinedTemplate`，目录返回后提示词自动填充。
 - 润色超时通过拦截 `/genai/polish` 延迟响应验证加载态、超时提示和重试。
 - 将命名空间解析提取为纯函数 `resolvePolishNamespace(options)`，用 Node 脚本或现有检查脚本断言默认值和覆盖值。完整渲染仍由设置页用例覆盖。

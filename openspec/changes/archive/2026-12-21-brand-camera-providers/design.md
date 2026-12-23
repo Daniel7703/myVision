@@ -6,13 +6,13 @@
 
 实现必须落在以下现有结构上，而不是新建并行设施：
 
-- 取流与 restream：go2rtc 已负责全部实时流中转。`docker/main/rootfs/usr/local/go2rtc/create_config.py` 从配置的 `go2rtc` 段整体生成 `/dev/shm/go2rtc.yaml`，不枚举段内键，因此 `go2rtc.streams` 与 `go2rtc.xiaomi` 这类账号段都是原样透传；`go2rtc` 段对应的 `RestreamConfig` 是 `extra="allow"`，账号映射靠透传生效。`frigate/util/services.py` 的受限源检查只覆盖 `streams` 与 `ffmpeg`、`ngrok`、`exec`、`echo` 段，不会校验账号段。
-- 配置写入：`frigate/api/config_write.py` 的 `apply_config_set` 已经实现文件锁、`update_yaml_file_bulk` 批量写入、`FrigateConfig.parse` 全量校验、校验失败回写旧配置、掩码值恢复（`REDACTED_CREDENTIAL_SENTINEL`）以及 go2rtc 受限源检查（`_restricted_go2rtc_response`）。写入是就地覆盖，安全性来自文件锁加失败回滚，而不是临时文件替换。`frigate/api/camera_connection.py` 的保存分支就是调用它再 `restart_go2rtc()`，失败时用第二次 `apply_config_set` 回滚。
-- 凭据脱敏：`frigate/api/app.py` 在 `GET /api/config` 里对 `go2rtc.xiaomi` 账号逐个调用 `redact_credential`；`frigate/util/config.py` 与 `frigate/const.py` 提供掩码常量；`apply_config_set` 会丢弃等于哨兵值的更新，因此未修改的掩码天然表示“保持原值”。
-- 来源识别：`frigate/api/camera_connection.py` 的 `_resolve_source` 按“本机摄像头状态文件 → 手机摄像头状态 → 本地视频元数据 → restream 流源类型 → 直连网络输入 → 本地路径 → custom”的顺序判定来源，`_capabilities` 与 `_connection_target` 据此决定可编辑能力。`_stream_source_type` 只识别 `exec:`、`rtsp/rtsps/http/https` 与空流，其他 scheme 一律归为 custom 并变成只读；`_validate_network_source` 也只接受这四种网络协议。
-- 托管来源的既有范式：`frigate/local_camera/` 与 `frigate/phone_camera/` 都用“状态文件 + go2rtc 流 + 消费本地 restream 的摄像头配置”实现来源隔离，并各自提供 `restart_go2rtc()`。
-- provider 注册的既有范式：`frigate/genai/__init__.py` 用“枚举键 → 客户端类 + 装饰器注册 + 插件目录”的方式维护 provider 注册表，`frigate/detectors/detector_types.py` 用子类发现。两者都可参考，但前者更接近本变更需要的“能力与约束可查询”。
-- 媒体管理：`frigate/util/media.py` 提供 `sync_exports`、`reset_exports`、`reset_all_media` 等同步与重置能力，导出文件由 `Export` 记录引用；`frigate/api/media_auth.py` 为 nginx `auth_request` 提供按摄像头的授权判定，新增媒体根目录必须在这里分类，否则受限角色会被判为 `UNRESOLVED_MEDIA`；`frigate/api/auth.py` 的 `require_role` / `require_camera_access` 负责接口级授权。
+- 取流与 restream：go2rtc 已负责全部实时流中转。`docker/main/rootfs/usr/local/go2rtc/create_config.py` 从配置的 `go2rtc` 段整体生成 `/dev/shm/go2rtc.yaml`，不枚举段内键，因此 `go2rtc.streams` 与 `go2rtc.xiaomi` 这类账号段都是原样透传；`go2rtc` 段对应的 `RestreamConfig` 是 `extra="allow"`，账号映射靠透传生效。`myVision/util/services.py` 的受限源检查只覆盖 `streams` 与 `ffmpeg`、`ngrok`、`exec`、`echo` 段，不会校验账号段。
+- 配置写入：`myVision/api/config_write.py` 的 `apply_config_set` 已经实现文件锁、`update_yaml_file_bulk` 批量写入、`FrigateConfig.parse` 全量校验、校验失败回写旧配置、掩码值恢复（`REDACTED_CREDENTIAL_SENTINEL`）以及 go2rtc 受限源检查（`_restricted_go2rtc_response`）。写入是就地覆盖，安全性来自文件锁加失败回滚，而不是临时文件替换。`myVision/api/camera_connection.py` 的保存分支就是调用它再 `restart_go2rtc()`，失败时用第二次 `apply_config_set` 回滚。
+- 凭据脱敏：`myVision/api/app.py` 在 `GET /api/config` 里对 `go2rtc.xiaomi` 账号逐个调用 `redact_credential`；`myVision/util/config.py` 与 `myVision/const.py` 提供掩码常量；`apply_config_set` 会丢弃等于哨兵值的更新，因此未修改的掩码天然表示“保持原值”。
+- 来源识别：`myVision/api/camera_connection.py` 的 `_resolve_source` 按“本机摄像头状态文件 → 手机摄像头状态 → 本地视频元数据 → restream 流源类型 → 直连网络输入 → 本地路径 → custom”的顺序判定来源，`_capabilities` 与 `_connection_target` 据此决定可编辑能力。`_stream_source_type` 只识别 `exec:`、`rtsp/rtsps/http/https` 与空流，其他 scheme 一律归为 custom 并变成只读；`_validate_network_source` 也只接受这四种网络协议。
+- 托管来源的既有范式：`myVision/local_camera/` 与 `myVision/phone_camera/` 都用“状态文件 + go2rtc 流 + 消费本地 restream 的摄像头配置”实现来源隔离，并各自提供 `restart_go2rtc()`。
+- provider 注册的既有范式：`myVision/genai/__init__.py` 用“枚举键 → 客户端类 + 装饰器注册 + 插件目录”的方式维护 provider 注册表，`myVision/detectors/detector_types.py` 用子类发现。两者都可参考，但前者更接近本变更需要的“能力与约束可查询”。
+- 媒体管理：`myVision/util/media.py` 提供 `sync_exports`、`reset_exports`、`reset_all_media` 等同步与重置能力，导出文件由 `Export` 记录引用；`myVision/api/media_auth.py` 为 nginx `auth_request` 提供按摄像头的授权判定，新增媒体根目录必须在这里分类，否则受限角色会被判为 `UNRESOLVED_MEDIA`；`myVision/api/auth.py` 的 `require_role` / `require_camera_access` 负责接口级授权。
 
 三条硬约束直接决定方案形状：
 
@@ -37,7 +37,7 @@
 - 不实现品牌摄像头的云端告警订阅、推送回调或双向控制（云台、隐私模式、固件升级）。
 - 不引入品牌私有 SDK 的进程级依赖（独立虚拟环境、独立容器、独立端口）；provider 在 Frigate 进程内以受控方式调用官方或文档化本地接口。
 - 不做逆向、抓包重放、网页抓取或任何未授权访问。
-- 不新增对外 WebSocket 主题，provider 状态只通过管理接口与连接信息呈现，因此不需要在 `frigate/comms/ws.py` 里新增主题分类。
+- 不新增对外 WebSocket 主题，provider 状态只通过管理接口与连接信息呈现，因此不需要在 `myVision/comms/ws.py` 里新增主题分类。
 - 不改动现有网络摄像头、本地视频、本机设备、手机与浏览器摄像头的行为。
 
 ## Decisions
@@ -50,7 +50,7 @@
 
 ### D2. 显式 provider 注册表 + 能力与约束声明
 
-注册表是模块内的静态声明，每个 provider 条目包含：标识、显示名、能力集合（发现、实时流、事件片段）、发现作用域（账号或局域网）、凭据字段定义、接口来源（官方云接口或厂商文档化本地接口）、约束元数据（支持型号或固件范围、必需版本、网络要求、能力缺口、已知限制）。注册表同时驱动后端校验与前端展示。实现上参考 `frigate/genai/__init__.py` 的“键 → 客户端类”结构，但保持静态显式声明：注册表内容在启动时确定，未注册的 provider 一律拒绝。
+注册表是模块内的静态声明，每个 provider 条目包含：标识、显示名、能力集合（发现、实时流、事件片段）、发现作用域（账号或局域网）、凭据字段定义、接口来源（官方云接口或厂商文档化本地接口）、约束元数据（支持型号或固件范围、必需版本、网络要求、能力缺口、已知限制）。注册表同时驱动后端校验与前端展示。实现上参考 `myVision/genai/__init__.py` 的“键 → 客户端类”结构，但保持静态显式声明：注册表内容在启动时确定，未注册的 provider 一律拒绝。
 
 备选方案“运行时探测能力”被拒绝，因为它无法在接入前展示约束，也会让“能力缺失”退化成超时或空结果；备选方案“按品牌写 if/else 分支”被拒绝，因为新增品牌会散落到校验、API、界面多处；备选方案“插件目录自动发现”被拒绝，因为隐式发现会让受支持品牌集合取决于部署内容，无法保证“未注册即拒绝”的可读语义。
 
@@ -70,7 +70,7 @@ provider 负责把账号与设备解析成 go2rtc 可直接消费的流源（官
 
 ### D5. 品牌绑定存放在独立状态文件，来源识别优先读取
 
-新增 `/config/.brand_camera_state.json`，记录每个品牌摄像头的账号标识、provider、设备标识、go2rtc 流名、创建时间和最近错误。实现复用 `frigate/local_camera/state.py` 的加锁写入、原子替换、版本号与孤儿条目忽略模式。`_resolve_source` 在本机与手机状态之后、restream 推断之前读取品牌状态，命中时返回品牌来源类型；未命中时保持现有推断与 custom 兜底。
+新增 `/config/.brand_camera_state.json`，记录每个品牌摄像头的账号标识、provider、设备标识、go2rtc 流名、创建时间和最近错误。实现复用 `myVision/local_camera/state.py` 的加锁写入、原子替换、版本号与孤儿条目忽略模式。`_resolve_source` 在本机与手机状态之后、restream 推断之前读取品牌状态，命中时返回品牌来源类型；未命中时保持现有推断与 custom 兜底。
 
 备选方案“写进摄像头配置”被拒绝（`extra="forbid"` 迁移面过大）；备选方案“只靠 go2rtc 流源推断”被拒绝：品牌流源常常就是普通网络地址，会被误判为网络摄像头，而且推断不出账号与设备标识。
 
@@ -82,7 +82,7 @@ provider 负责把账号与设备解析成 go2rtc 可直接消费的流源（官
 
 ### D7. 事件片段落入现有导出媒体类型
 
-片段下载到 `EXPORT_DIR`（路径由 `export_video_path` 生成）并登记 `Export` 记录，使其与普通导出共享同一套生命周期：`sync_exports` 的孤儿清理、`reset_exports` 与 `reset_all_media` 的重置、导出接口的删除与下载，以及 `frigate/api/media_auth.py` 与 `require_camera_access` 的按摄像头授权。因为不新增媒体根目录，`media_auth` 的 URI 分类与 nginx 静态目录都不需要改动。下载中断或 provider 报错时删除部分文件且不登记记录，避免出现“已登记但不可用”的媒体。
+片段下载到 `EXPORT_DIR`（路径由 `export_video_path` 生成）并登记 `Export` 记录，使其与普通导出共享同一套生命周期：`sync_exports` 的孤儿清理、`reset_exports` 与 `reset_all_media` 的重置、导出接口的删除与下载，以及 `myVision/api/media_auth.py` 与 `require_camera_access` 的按摄像头授权。因为不新增媒体根目录，`media_auth` 的 URI 分类与 nginx 静态目录都不需要改动。下载中断或 provider 报错时删除部分文件且不登记记录，避免出现“已登记但不可用”的媒体。
 
 备选方案“新建品牌片段目录”被拒绝：它会绕过媒体同步的孤儿清理与重置保护，等于第二条媒体管理路径；备选方案“写入录像目录”被拒绝：录像由 Frigate 自己的录像管线与保留策略管理，混入云端片段会污染保留语义。
 

@@ -4,7 +4,7 @@
     "logs": {
       "nginx": "Nginx Logboeken - myVision",
       "go2rtc": "Go2RTC Logboeken - myVision",
-      "frigate": "myVision Logboek - myVision",
+      "myVision": "myVision Logboek - myVision",
       "websocket": "Berichten Logboeken - myVision"
     },
     "storage": "Opslag Statistieken - myVision",

@@ -2,7 +2,7 @@
 
 ## 1. 后端模型资产与校验
 
-- [x] 1.1 新增 `frigate/api/detection_models.py` 路由骨架和 `Tags.models`，在 `frigate/api/fastapi_app.py` 注册，验证 `GET /api/models` 出现在 OpenAPI schema 中
+- [x] 1.1 新增 `myVision/api/detection_models.py` 路由骨架和 `Tags.models`，在 `myVision/api/fastapi_app.py` 注册，验证 `GET /api/models` 出现在 OpenAPI schema 中
 - [x] 1.2 实现模型资产目录 `MODEL_CACHE_DIR/imported/<model_id>/`、`metadata.json` 结构和原子写入，验证单测覆盖创建、读取和失败清理
 - [x] 1.3 实现 ONNX 输入/输出 shape 读取（使用 `onnxruntime.InferenceSession`，不依赖 `onnx` 包），验证单测覆盖 4D 输入、动态维度和缺失输出
 - [x] 1.4 实现 OpenVINO IR 读取（使用 `openvino.Core().read_model`）和 `.xml`/`.bin` 配对校验，验证单测覆盖缺失 `.bin` 和有效 IR
@@ -54,7 +54,7 @@
 - [x] 7.1 新增前端 E2E 覆盖进入 Detection models、查看模型列表、打开导入向导和切换 Advanced，验证 `npm run e2e` 通过
 - [x] 7.2 新增后端 API 集成测试，覆盖导入 -> 校验 -> 分配 -> 保存 -> 删除的完整流程，验证测试隔离临时 `model_cache`
 - [x] 7.3 用 YOLO26n 在 `xiaomi_c700` 上做人工冒烟：导入、分配、重启、确认 `inference_speed` 和检测画面，再回滚到 `default`
-- [x] 7.4 运行后端 `uvx ruff format --check frigate/`、`uvx ruff check frigate/`、目标 unittest 和 mypy，验证全部通过
+- [x] 7.4 运行后端 `uvx ruff format --check myVision/`、`uvx ruff check myVision/`、目标 unittest 和 mypy，验证全部通过
 - [x] 7.5 运行前端 `npm run lint`、`npm run build` 和 `npm run i18n:extract:ci`，验证全部通过
 
 ## Workflow follow-up

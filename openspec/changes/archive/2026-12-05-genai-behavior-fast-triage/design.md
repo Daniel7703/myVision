@@ -8,8 +8,8 @@
 
 设计需要同时处理三个现有约束：
 
-- Review 数据由 `frigate/review/maintainer.py` 在独立进程中维护，每次 `update` 都会用完整 `data` 覆盖数据库记录。快速结果如果只由另一个进程直接写库，会被下一次 update 抹掉。
-- `frigate/data_processing/post/review_descriptions.py` 运行在 embeddings 进程，和 Review maintainer 不共享内存。两者之间必须通过现有 ZMQ 通道同步状态。
+- Review 数据由 `myVision/review/maintainer.py` 在独立进程中维护，每次 `update` 都会用完整 `data` 覆盖数据库记录。快速结果如果只由另一个进程直接写库，会被下一次 update 抹掉。
+- `myVision/data_processing/post/review_descriptions.py` 运行在 embeddings 进程，和 Review maintainer 不共享内存。两者之间必须通过现有 ZMQ 通道同步状态。
 - 快速研判必须绕开完整摘要使用的录像抽帧和 `_frame_extraction_lock`，否则会重新引入 480p、最多 20 帧和串行 ffmpeg 的延迟。
 
 ## Goals / Non-Goals
@@ -34,7 +34,7 @@
 
 ### 1. 配置模型与处理器生命周期
 
-在 `frigate/config/camera/review.py` 中新增嵌套的 `FastTriageConfig`，挂在 `GenAIReviewConfig.fast_triage` 下：
+在 `myVision/config/camera/review.py` 中新增嵌套的 `FastTriageConfig`，挂在 `GenAIReviewConfig.fast_triage` 下：
 
 | 字段 | 默认值 | 约束 | 说明 |
 | --- | --- | --- | --- |
@@ -46,13 +46,13 @@
 
 `required_zones` 通过 validator 把单个字符串归一化为列表，并拒绝空字符串。配置字段使用 Pydantic `title`、`description` 生成配置翻译，不手写生成 JSON。
 
-`frigate/embeddings/maintainer.py` 的 `_sync_genai_processors()` 必须把 `review.genai.fast_triage.enabled` 和 `enabled_in_config` 纳入处理器创建条件。这样即使完整摘要开关关闭，只要快速研判启用，`ReviewDescriptionProcessor` 仍然存在。处理器创建后保持不删除，和现有 GenAI 处理器策略一致。
+`myVision/embeddings/maintainer.py` 的 `_sync_genai_processors()` 必须把 `review.genai.fast_triage.enabled` 和 `enabled_in_config` 纳入处理器创建条件。这样即使完整摘要开关关闭，只要快速研判启用，`ReviewDescriptionProcessor` 仍然存在。处理器创建后保持不删除，和现有 GenAI 处理器策略一致。
 
 选择嵌套对象而不是平铺字段，是为了让配置语义集中在 Review GenAI 下，避免与 `genai.enabled`、`alerts`、`detections` 混淆。选择独立开关而不是复用 `genai.enabled`，是因为用户可能只想启用早期提示，不想承担完整摘要的模型调用和成本。
 
 ### 2. Review 中的人物状态
 
-`frigate/review/maintainer.py` 的 `PendingReviewSegment` 新增两个派生字段：
+`myVision/review/maintainer.py` 的 `PendingReviewSegment` 新增两个派生字段：
 
 - `person_count`：当前活跃的 `person` 跟踪数量。
 - `person_zones`：这些人物当前所在区域的去重、排序列表。
@@ -116,7 +116,7 @@ FastTriageOutput:
 
 Prompt 明确要求：只根据可见证据判断；不确定时设为未检出；不得写“已确认”或身份判断；每类行为给出简短证据；summary 必须表达“可能发生，需要人工复核”。帧按时间顺序附上时间戳说明，使用 preview 原始画面，不使用 annotated frames。
 
-在 `frigate/genai/__init__.py` 新增 `generate_fast_behavior_triage()`。它构建 prompt、调用 `_send()`、用独立 Pydantic 模型解析 JSON。与完整摘要不同，快速通道不做 `model_construct` 软保留，任何 schema 或语义错误都返回失败。
+在 `myVision/genai/__init__.py` 新增 `generate_fast_behavior_triage()`。它构建 prompt、调用 `_send()`、用独立 Pydantic 模型解析 JSON。与完整摘要不同，快速通道不做 `model_construct` 软保留，任何 schema 或语义错误都返回失败。
 
 `_send()` 增加可选 `timeout: float | None = None` 参数，默认 `None` 保持现有调用行为。快速通道传入当前剩余预算，并受外层总 deadline 约束。各 provider 在支持 per-request 网络超时时应用该值；不支持时仍由外层 future 和 generation token 保证用户可见的 12 秒上限，迟到结果丢弃。
 
@@ -184,16 +184,16 @@ Prompt 明确要求：只根据可见证据判断；不确定时设为未检出�
 写入路径：
 
 1. `ReviewDescriptionProcessor` 调用 `requestor.send_data(UPDATE_REVIEW_FAST_TRIAGE, {...})`。
-2. `frigate/comms/dispatcher.py` 新增 `handle_update_review_fast_triage`。它读取当前 `ReviewSegment`，只在最新 `data` 上合并 `fast_triage`，然后保存并发布 `reviews` 消息，类型为 `fast_triage`。这样不会覆盖同一时间其他字段的更新。
+2. `myVision/comms/dispatcher.py` 新增 `handle_update_review_fast_triage`。它读取当前 `ReviewSegment`，只在最新 `data` 上合并 `fast_triage`，然后保存并发布 `reviews` 消息，类型为 `fast_triage`。这样不会覆盖同一时间其他字段的更新。
 3. 同时 `ReviewDescriptionProcessor` 通过 `ReviewDataPublisher("fast_triage")` 发布 `{review_id, fast_triage}`。
-4. `frigate/review/maintainer.py` 新增 `ReviewDataSubscriber("fast_triage")`，在主循环中消费。若对应的 active segment 仍在内存中，写入 `segment.fast_triage` 并立即调用一次 `_publish_segment_update()`，让后续普通 update 携带该字段。
+4. `myVision/review/maintainer.py` 新增 `ReviewDataSubscriber("fast_triage")`，在主循环中消费。若对应的 active segment 仍在内存中，写入 `segment.fast_triage` 并立即调用一次 `_publish_segment_update()`，让后续普通 update 携带该字段。
 5. 如果 Review 已经结束，maintainer 不再持有 segment，dispatcher 的数据库合并结果就是最终结果；maintainer 的迟到 update 不会重新打开 Review。
 
 选择“dispatcher 合并 + maintainer 订阅”的双通道，而不是只让 post-processor 写数据库，是因为 Review 数据是整块 upsert 的。只写数据库会在下一次 update 被覆盖；只让 maintainer 接收又无法处理 Review 结束后才返回的结果。双通道分别覆盖 active 和已结束两种情况，且合并时保留其他字段。
 
 ### 7. 通知
 
-快速通知复用 `frigate/comms/webpush.py`，不新增通知服务。`send_alert()` 增加 `state == "fast_triage"` 分支：
+快速通知复用 `myVision/comms/webpush.py`，不新增通知服务。`send_alert()` 增加 `state == "fast_triage"` 分支：
 
 - 只有 `camera_config.review.genai.fast_triage.notify` 为真。
 - 只有 `payload["after"]["severity"] == "alert"`。
