@@ -38,12 +38,49 @@ from myVision.const import STREAM_TYPE_MAIN
 from myVision.embeddings import EmbeddingsContext
 from myVision.models import Recordings, ReviewSegment, UserReviewStatus
 from myVision.review.types import SeverityEnum
+from myVision.scale.list_pagination import (
+    ListQueryError,
+    decode_list_cursor,
+    encode_list_cursor,
+    parse_fields,
+    project_fields,
+)
 from myVision.util.recording_coverage import recording_overlap
 from myVision.util.time import get_dst_transitions
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=[Tags.review])
+
+_REVIEW_LIST_FIELDS = frozenset(
+    {
+        "id",
+        "camera",
+        "start_time",
+        "end_time",
+        "severity",
+        "thumb_path",
+        "data",
+        "has_been_reviewed",
+    }
+)
+_REVIEW_LIST_DEFAULT_FIELDS = (
+    "id",
+    "camera",
+    "start_time",
+    "end_time",
+    "severity",
+    "thumb_path",
+    "has_been_reviewed",
+)
+
+
+def _review_start_value(value: object) -> float:
+    if isinstance(value, datetime.datetime):
+        return value.timestamp()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return datetime.datetime.fromisoformat(str(value)).timestamp()
 
 
 def get_label_clause(label: str, include_audio: bool = True):
@@ -81,8 +118,43 @@ async def review(
     labels = params.labels
     zones = params.zones
     reviewed = params.reviewed
-    limit = params.limit
+    limit = params.limit if params.limit is not None else 100
     severity = params.severity
+    try:
+        selected_fields = parse_fields(
+            params.fields, _REVIEW_LIST_FIELDS, default=_REVIEW_LIST_DEFAULT_FIELDS
+        )
+    except ListQueryError as err:
+        return JSONResponse(
+            content={"success": False, "message": str(err)}, status_code=400
+        )
+
+    effective_sort = "date_asc" if params.sort == "date_asc" else "date_desc"
+    cursor_start: float | None = None
+    cursor_id: str | None = None
+    if params.cursor:
+        try:
+            cursor_payload = decode_list_cursor(params.cursor, expected_length=3)
+        except ListQueryError:
+            return JSONResponse(
+                content={"success": False, "message": "Invalid cursor"},
+                status_code=400,
+            )
+        cursor_sort, cursor_start_value, cursor_id_value = cursor_payload
+        if (
+            cursor_sort != effective_sort
+            or isinstance(cursor_start_value, bool)
+            or not isinstance(cursor_start_value, (int, float))
+            or not isinstance(cursor_id_value, str)
+            or not cursor_id_value
+        ):
+            return JSONResponse(
+                content={"success": False, "message": "Invalid cursor"},
+                status_code=400,
+            )
+        cursor_start = float(cursor_start_value)
+        cursor_id = cursor_id_value
+
     before = (
         params.before
         if params.before is not None
@@ -169,15 +241,44 @@ async def review(
     elif reviewed == 1:
         review_query = review_query.where(UserReviewStatus.has_been_reviewed == True)
 
-    if params.sort == "date_asc":
+    if cursor_start is not None and cursor_id is not None:
+        id_after = ReviewSegment.id > cursor_id
+        if effective_sort == "date_asc":
+            review_query = review_query.where(
+                (ReviewSegment.start_time > cursor_start)
+                | ((ReviewSegment.start_time == cursor_start) & id_after)
+            )
+        else:
+            review_query = review_query.where(
+                (ReviewSegment.start_time < cursor_start)
+                | ((ReviewSegment.start_time == cursor_start) & id_after)
+            )
+
+    if effective_sort == "date_asc":
         order_by = ReviewSegment.start_time.asc()
     else:
         order_by = ReviewSegment.start_time.desc()
 
-    # Apply ordering and limit
-    review_query = review_query.order_by(order_by).limit(limit).dicts().iterator()
-
-    return JSONResponse(content=[r for r in review_query])
+    rows = list(
+        review_query.order_by(order_by, ReviewSegment.id)
+        .limit(limit + 1)
+        .dicts()
+        .iterator()
+    )
+    has_more = len(rows) > limit
+    if has_more:
+        rows = rows[:limit]
+    headers: dict[str, str] = {}
+    if has_more and rows:
+        headers["X-Next-Cursor"] = encode_list_cursor(
+            [
+                effective_sort,
+                _review_start_value(rows[-1]["start_time"]),
+                str(rows[-1]["id"]),
+            ]
+        )
+    content = [project_fields(row, selected_fields) for row in rows]
+    return JSONResponse(content=content, headers=headers)
 
 
 @router.get(
@@ -803,8 +904,23 @@ async def regenerate_review_description(request: Request, review_id: str):
             status_code=400,
         )
 
-    context: EmbeddingsContext = request.app.embeddings
-    await asyncio.to_thread(context.regenerate_review_description, review_id)
+    embeddings = getattr(request.app, "embeddings", None)
+    genai_review_service = getattr(request.app, "genai_review_service", None)
+    if embeddings is not None:
+        context: EmbeddingsContext = embeddings
+        await asyncio.to_thread(context.regenerate_review_description, review_id)
+    elif genai_review_service is not None:
+        await asyncio.to_thread(
+            genai_review_service.regenerate_review_description, review_id
+        )
+    else:
+        return JSONResponse(
+            content={
+                "success": False,
+                "message": "GenAI review descriptions are not available",
+            },
+            status_code=503,
+        )
 
     return JSONResponse(
         content={
@@ -880,8 +996,21 @@ def generate_review_summary(request: Request, start_ts: float, end_ts: float):
             status_code=400,
         )
 
-    context: EmbeddingsContext = request.app.embeddings
-    summary = context.generate_review_summary(start_ts, end_ts)
+    embeddings = getattr(request.app, "embeddings", None)
+    genai_review_service = getattr(request.app, "genai_review_service", None)
+    if embeddings is not None:
+        context: EmbeddingsContext = embeddings
+        summary = context.generate_review_summary(start_ts, end_ts)
+    elif genai_review_service is not None:
+        summary = genai_review_service.summarize_review(start_ts, end_ts)
+    else:
+        return JSONResponse(
+            content={
+                "success": False,
+                "message": "GenAI review summaries are not available",
+            },
+            status_code=503,
+        )
 
     if summary:
         return JSONResponse(

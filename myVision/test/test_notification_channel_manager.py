@@ -80,6 +80,8 @@ class TestChannelManagerBase(unittest.TestCase):
         back_yard_routes: dict | None = None,
         front_door_notifications: bool = True,
         back_yard_notifications: bool = True,
+        front_door_channels: list[str] | None = None,
+        back_yard_channels: list[str] | None = None,
         triggers: dict | None = None,
     ) -> FrigateConfig:
         front_door = camera_config("front_door")
@@ -90,6 +92,12 @@ class TestChannelManagerBase(unittest.TestCase):
 
         if back_yard_routes is not None:
             back_yard["notification_routes"] = back_yard_routes
+
+        if front_door_channels is not None:
+            front_door["notifications"] = {"channels": front_door_channels}
+
+        if back_yard_channels is not None:
+            back_yard["notifications"] = {"channels": back_yard_channels}
 
         if triggers is not None:
             front_door["semantic_search"] = {"triggers": triggers}
@@ -376,6 +384,72 @@ class TestManagerRouting(TestChannelManagerBase):
         manager.publish("reviews", json.dumps({"type": "new"}))
 
         self.assertEqual(self.sent_actions(factory), {})
+
+
+class TestManagerCameraSelection(TestChannelManagerBase):
+    def test_selection_narrows_the_routed_channels(self):
+        config = self.build_config(
+            routes={"reviews": [{"channel": "ops"}, {"channel": "chat"}]},
+            front_door_channels=["ops"],
+        )
+        manager, factory = self.build_manager(config)
+
+        manager.publish("reviews", review_payload(camera="front_door"))
+        self.assertTrue(manager.channel_service.wait_idle(5))
+
+        self.assertEqual(self.sent_actions(factory), {"telegram": 1})
+        self.assertEqual(factory.for_kind("discord").call_count, 0)
+
+    def test_camera_without_a_selection_receives_every_routed_channel(self):
+        config = self.build_config(
+            routes={"reviews": [{"channel": "ops"}, {"channel": "chat"}]},
+            front_door_channels=["ops"],
+        )
+        manager, factory = self.build_manager(config)
+
+        manager.publish("reviews", review_payload(camera="back_yard"))
+        self.assertTrue(manager.channel_service.wait_idle(5))
+
+        self.assertEqual(self.sent_actions(factory), {"telegram": 1, "discord": 1})
+
+    def test_empty_selection_blocks_every_channel(self):
+        config = self.build_config(
+            routes={"reviews": [{"channel": "ops"}, {"channel": "chat"}]},
+            front_door_channels=[],
+        )
+        manager, factory = self.build_manager(config)
+
+        manager.publish("reviews", review_payload(camera="front_door"))
+        self.assertTrue(manager.channel_service.wait_idle(5))
+
+        self.assertEqual(self.sent_actions(factory), {})
+
+    def test_selection_does_not_change_a_camera_route(self):
+        config = self.build_config(
+            routes={"reviews": [{"channel": "ops"}]},
+            front_door_routes={"reviews": [{"channel": "chat"}, {"channel": "hook"}]},
+            front_door_channels=["hook"],
+        )
+        manager, factory = self.build_manager(config)
+
+        manager.publish("reviews", review_payload(camera="front_door"))
+        self.assertTrue(manager.channel_service.wait_idle(5))
+
+        self.assertEqual(self.sent_actions(factory), {"signed_webhook": 1})
+        self.assertEqual(factory.for_kind("discord").call_count, 0)
+
+    def test_notification_test_is_not_filtered_by_a_camera_selection(self):
+        config = self.build_config(
+            routes={"notification_test": [{"channel": "ops"}, {"channel": "chat"}]},
+            front_door_channels=["ops"],
+            back_yard_channels=[],
+        )
+        manager, factory = self.build_manager(config)
+
+        manager.publish("notification_test", "Test notification")
+        self.assertTrue(manager.channel_service.wait_idle(5))
+
+        self.assertEqual(self.sent_actions(factory), {"telegram": 1, "discord": 1})
 
 
 class TestManagerAttachments(TestChannelManagerBase):

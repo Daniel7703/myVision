@@ -1,0 +1,15 @@
+services:
+  frigate-control-plane:
+    image: ghcr.io/daniel7703/myvision:stable
+    container_name: frigate-control-plane
+    restart: unless-stopped
+    environment:
+      FRIGATE_DEPLOYMENT_MODE: control-plane
+      FRIGATE_API_HOST: 0.0.0.0
+      FRIGATE_API_PORT: "5001"
+    volumes:
+      - ./config:/config
+      - ./media:/media/frigate
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "5001:5001"

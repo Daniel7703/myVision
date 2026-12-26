@@ -1,0 +1,39 @@
+# Central control plane deployment.
+# Stores metadata and configuration in local SQLite. Edge nodes connect
+# outbound to ws://control-plane:5001/edge/connect in this example.
+mqtt:
+  enabled: false
+
+deployment:
+  mode: control-plane
+  media_access:
+    mode: direct-signed
+    signing_key: replace-with-shared-secret
+    grant_ttl_seconds: 300
+
+sites:
+  site-a:
+    name: Site A
+
+edge_nodes:
+  edge-1:
+    site: site-a
+    capabilities:
+      - gpu
+
+retention_policy:
+  template: 90d
+
+cameras:
+  front_gate:
+    site: site-a
+    ffmpeg:
+      inputs:
+        - path: rtsp://10.0.0.21:554/stream1
+          roles:
+            - detect
+            - record
+    detect:
+      width: 1280
+      height: 720
+      fps: 5

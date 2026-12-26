@@ -109,6 +109,14 @@ def extract_translations_from_schema(
                             if k not in ("label", "description")
                         }
                         field_translations.update(nested_without_root)
+            # A closed object (additionalProperties is false) still declares
+            # its own properties, so its nested fields need their labels too
+            elif "properties" in field_schema:
+                nested = extract_translations_from_schema(field_schema, defs=defs)
+                nested_without_root = {
+                    k: v for k, v in nested.items() if k not in ("label", "description")
+                }
+                field_translations.update(nested_without_root)
         # Handle items with $ref (for array types)
         elif "items" in field_schema:
             items = field_schema["items"]

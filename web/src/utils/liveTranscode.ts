@@ -79,17 +79,23 @@ export function reconcileTranscodeStreams(
 
 /**
  * Whether go2rtc serves a live stream. config.go2rtc.streams lists only the
- * yaml streams, so transcoded streams of enabled cameras count too.
+ * yaml streams, so runtime streams reported by go2rtc and transcoded streams
+ * of enabled cameras count too.
  */
 export function isRestreamedStream(
   config: FrigateConfig | undefined,
   name: string | undefined,
+  runtimeStreamNames?: readonly string[],
 ): boolean {
   if (!config || !name) {
     return false;
   }
 
   if (Object.keys(config.go2rtc.streams || {}).includes(name)) {
+    return true;
+  }
+
+  if (runtimeStreamNames?.includes(name)) {
     return true;
   }
 

@@ -192,7 +192,23 @@
     },
     "surfaces": {
       "label": "输出面",
-      "description": "变换所作用的输出面。映射会精确列出范围内的输出面，未列出的输出面则保持现状。未设置映射时，所有输出面都在范围内。"
+      "description": "变换所作用的输出面。映射会精确列出范围内的输出面，未列出的输出面则保持现状。未设置映射时，所有输出面都在范围内。",
+      "preview": {
+        "label": "实时预览",
+        "description": "实时预览与单帧接口（latest.jpg、图像流与网格快照）。"
+      },
+      "export": {
+        "label": "导出",
+        "description": "导出片段与导出缩略图。"
+      },
+      "share": {
+        "label": "分享",
+        "description": "本系统分享的片段，即导出片段。"
+      },
+      "vision_model_input": {
+        "label": "送入视觉模型的图像",
+        "description": "交给视觉模型的图像（核查描述、目标描述、视觉模型监看与聊天）。"
+      }
     },
     "extend_to_recording": {
       "label": "扩展到录像",
@@ -208,7 +224,23 @@
     },
     "regions": {
       "label": "区域",
-      "description": "变换施加的位置：整帧，或当前帧检测结果给出的区域。"
+      "description": "变换施加的位置：整帧，或当前帧检测结果给出的区域。",
+      "mode": {
+        "label": "区域模式",
+        "description": "变换覆盖整帧，还是仅覆盖当前帧检测结果给出的区域。"
+      },
+      "categories": {
+        "label": "区域标签",
+        "description": "其检测框会成为区域的检测标签。仅在区域模式为按检测区域时使用。"
+      },
+      "padding": {
+        "label": "区域外扩（像素）",
+        "description": "每个区域在每一侧外扩的像素数。"
+      },
+      "no_region_fallback": {
+        "label": "当前帧没有区域时的回退",
+        "description": "当前帧没有区域时，按什么方式变换该帧。"
+      }
     }
   },
   "ffmpeg": {
@@ -385,6 +417,10 @@
       "label": "通知邮箱",
       "description": "用于推送通知或某些通知提供商要求的邮箱地址。"
     },
+    "channels": {
+      "label": "通知渠道",
+      "description": "可以接收该摄像头通知的渠道。留空则允许所有已启用的渠道。保留名称 web_push 表示浏览器推送。未被选择的渠道绝不会收到该摄像头的通知，即使路由选择了它。"
+    },
     "cooldown": {
       "label": "冷却时间",
       "description": "通知之间的冷却时间（秒），以避免向收件人发送垃圾信息。"
@@ -401,85 +437,85 @@
   },
   "notification_routes": {
     "label": "通知路由",
-    "description": "接收该摄像头各类事件的通道。某个事件类型的规则列表会替换该摄像头的默认规则列表；空列表表示不选择任何通道。",
+    "description": "接收该摄像头各类事件的渠道。某个事件类型的规则列表会替换该摄像头的默认规则列表；空列表表示不选择任何渠道。",
     "reviews": {
       "label": "核查",
-      "description": "接收此范围内核查通知的通道。",
+      "description": "接收此范围内核查通知的渠道。",
       "channel": {
-        "label": "通道",
-        "description": "在 notification_channels.channels 中定义的通道名称。"
+        "label": "渠道",
+        "description": "在 notification_channels.channels 中定义的渠道名称。"
       },
       "action": {
         "label": "动作",
-        "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+        "description": "该渠道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
       },
       "target": {
         "label": "目标",
-        "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+        "description": "渠道内的目的地，例如聊天 ID。留空则使用渠道凭据默认的目的地。只有声明支持覆盖目标的渠道种类才接受目标。"
       }
     },
     "triggers": {
       "label": "触发器",
-      "description": "接收此范围内语义搜索触发器通知的通道。",
+      "description": "接收此范围内语义搜索触发器通知的渠道。",
       "channel": {
-        "label": "通道",
-        "description": "在 notification_channels.channels 中定义的通道名称。"
+        "label": "渠道",
+        "description": "在 notification_channels.channels 中定义的渠道名称。"
       },
       "action": {
         "label": "动作",
-        "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+        "description": "该渠道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
       },
       "target": {
         "label": "目标",
-        "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+        "description": "渠道内的目的地，例如聊天 ID。留空则使用渠道凭据默认的目的地。只有声明支持覆盖目标的渠道种类才接受目标。"
       }
     },
     "watchlist_hit": {
       "label": "追踪目标命中",
-      "description": "接收此范围内追踪目标匹配通知的通道。",
+      "description": "接收此范围内追踪目标匹配通知的渠道。",
       "channel": {
-        "label": "通道",
-        "description": "在 notification_channels.channels 中定义的通道名称。"
+        "label": "渠道",
+        "description": "在 notification_channels.channels 中定义的渠道名称。"
       },
       "action": {
         "label": "动作",
-        "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+        "description": "该渠道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
       },
       "target": {
         "label": "目标",
-        "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+        "description": "渠道内的目的地，例如聊天 ID。留空则使用渠道凭据默认的目的地。只有声明支持覆盖目标的渠道种类才接受目标。"
       }
     },
     "camera_monitoring": {
       "label": "摄像头监控",
-      "description": "接收此范围内摄像头监控通知的通道。",
+      "description": "接收此范围内摄像头监控通知的渠道。",
       "channel": {
-        "label": "通道",
-        "description": "在 notification_channels.channels 中定义的通道名称。"
+        "label": "渠道",
+        "description": "在 notification_channels.channels 中定义的渠道名称。"
       },
       "action": {
         "label": "动作",
-        "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+        "description": "该渠道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
       },
       "target": {
         "label": "目标",
-        "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+        "description": "渠道内的目的地，例如聊天 ID。留空则使用渠道凭据默认的目的地。只有声明支持覆盖目标的渠道种类才接受目标。"
       }
     },
     "notification_test": {
       "label": "测试通知",
-      "description": "接收测试通知的通道。",
+      "description": "接收测试通知的渠道。",
       "channel": {
-        "label": "通道",
-        "description": "在 notification_channels.channels 中定义的通道名称。"
+        "label": "渠道",
+        "description": "在 notification_channels.channels 中定义的渠道名称。"
       },
       "action": {
         "label": "动作",
-        "description": "该通道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
+        "description": "该渠道为此事件类型执行的动作。路由可以选择 send_text 或 send_attachment。"
       },
       "target": {
         "label": "目标",
-        "description": "通道内的目的地，例如聊天 ID。留空则使用通道凭据默认的目的地。只有声明支持覆盖目标的通道种类才接受目标。"
+        "description": "渠道内的目的地，例如聊天 ID。留空则使用渠道凭据默认的目的地。只有声明支持覆盖目标的渠道种类才接受目标。"
       }
     }
   },

@@ -86,6 +86,11 @@ from myVision.output.preview import (
     is_camera_preview_frame,
 )
 from myVision.plus import PlusRateLimitError
+from myVision.scale.edge_media import (
+    materialize_edge_event_snapshot,
+    materialize_edge_event_thumbnail,
+    materialize_edge_recording,
+)
 from myVision.track.object_processing import TrackedObjectProcessor
 from myVision.util.ffmpeg import terminate_ffmpeg_stream
 from myVision.util.file import (
@@ -250,6 +255,8 @@ def _find_recording(
         try:
             recording = (
                 Recordings.select(
+                    Recordings.id,
+                    Recordings.camera,
                     Recordings.path,
                     Recordings.start_time,
                     Recordings.stream_type,
@@ -310,6 +317,7 @@ def get_recording_frame(
     frame_time: float,
     codec: str = "mjpeg",
     height: int | None = None,
+    media_locator: Any | None = None,
 ) -> RecordingFrame | None:
     """Extract a still from the recording that covers frame_time.
 
@@ -327,6 +335,7 @@ def get_recording_frame(
         return None
 
     recording_row, effective_time = recording
+    materialize_edge_recording(media_locator, recording_row)
     image_data = get_image_from_recording(
         ffmpeg_config,
         recording_row.path,
@@ -473,7 +482,17 @@ async def latest_frame(
     extension: Extension,
     params: MediaLatestFrameQueryParams = Depends(),
 ):
-    frame_processor: TrackedObjectProcessor = request.app.detected_frames_processor
+    frame_processor: TrackedObjectProcessor | None = (
+        request.app.detected_frames_processor
+    )
+    if frame_processor is None:
+        return JSONResponse(
+            content={
+                "success": False,
+                "message": "Latest frames are unavailable in this deployment",
+            },
+            status_code=503,
+        )
     draw_options = {
         "bounding_boxes": params.bbox,
         "speed": params.speed,
@@ -635,6 +654,7 @@ async def get_snapshot_from_recording(
         frame_time,
         codec,
         height,
+        media_locator=getattr(request.app, "media_locator", None),
     )
 
     if frame is None:
@@ -1215,6 +1235,7 @@ async def get_recording_target_candidates(
                 camera_name,
                 sample_time,
                 "mjpeg",
+                media_locator=getattr(request.app, "media_locator", None),
             )
         return sample_time, frame
 
@@ -1352,6 +1373,8 @@ async def submit_recording_snapshot_to_plus(
     frame_time = float(frame_time)
     recording_query = (
         Recordings.select(
+            Recordings.id,
+            Recordings.camera,
             Recordings.path,
             Recordings.start_time,
         )
@@ -1364,6 +1387,11 @@ async def submit_recording_snapshot_to_plus(
     try:
         config: FrigateConfig = request.app.frigate_config
         recording: Recordings = recording_query.get()
+        await asyncio.to_thread(
+            materialize_edge_recording,
+            getattr(request.app, "media_locator", None),
+            recording,
+        )
         time_in_segment = frame_time - recording.start_time
         image_data = await asyncio.to_thread(
             get_image_from_recording,
@@ -1459,10 +1487,13 @@ def _prepare_recording_clip(
     camera_name: str,
     start_ts: float,
     end_ts: float,
+    media_locator: Any | None = None,
 ) -> JSONResponse | tuple[list[str], str]:
     def get_clip_query(stream_type: str):
         return (
             Recordings.select(
+                Recordings.id,
+                Recordings.camera,
                 Recordings.path,
                 Recordings.start_time,
                 Recordings.end_time,
@@ -1496,6 +1527,7 @@ def _prepare_recording_clip(
     with open(file_path, "w") as file:
         clip: Recordings
         for clip in recordings:
+            materialize_edge_recording(media_locator, clip)
             file.write(f"file '{clip.path}'\n")
 
             # if this is the starting clip, add an inpoint
@@ -1557,6 +1589,7 @@ async def recording_clip(
         camera_name,
         start_ts,
         end_ts,
+        getattr(request.app, "media_locator", None),
     )
     if isinstance(prepared, JSONResponse):
         return prepared
@@ -1608,6 +1641,7 @@ async def _vod_response(
     end_ts: float,
     force_discontinuity: bool = False,
     stream_preference: str | None = None,
+    media_locator: Any | None = None,
 ) -> JSONResponse:
     """Build an nginx-vod mapping JSON for a camera over a timestamp range.
 
@@ -1653,6 +1687,7 @@ async def _vod_response(
             row.end_time,
             row.duration,
         )
+        materialize_edge_recording(media_locator, row)
         built = _build_vod_clip(row, span_start, span_end, needs_audio)
 
         if built is None:
@@ -1755,13 +1790,18 @@ async def _vod_response(
     description="Returns an HLS playlist for the specified timestamp-range on the specified camera. Append /master.m3u8 or /index.m3u8 for HLS playback.",
 )
 async def vod_ts(
+    request: Request,
     camera_name: str,
     start_ts: float,
     end_ts: float,
     force_discontinuity: bool = False,
 ):
     return await _vod_response(
-        camera_name, start_ts, end_ts, force_discontinuity=force_discontinuity
+        camera_name,
+        start_ts,
+        end_ts,
+        force_discontinuity=force_discontinuity,
+        media_locator=getattr(request.app, "media_locator", None),
     )
 
 
@@ -1770,10 +1810,17 @@ async def vod_ts(
     dependencies=[Depends(require_camera_access)],
     description="Returns an HLS playlist for the specified date-time on the specified camera. Append /master.m3u8 or /index.m3u8 for HLS playback.",
 )
-async def vod_hour_no_timezone(year_month: str, day: int, hour: int, camera_name: str):
+async def vod_hour_no_timezone(
+    request: Request, year_month: str, day: int, hour: int, camera_name: str
+):
     """VOD for specific hour. Uses the default timezone (UTC)."""
     return await vod_hour(
-        year_month, day, hour, camera_name, get_localzone_name().replace("/", ",")
+        request,
+        year_month,
+        day,
+        hour,
+        camera_name,
+        get_localzone_name().replace("/", ","),
     )
 
 
@@ -1783,7 +1830,12 @@ async def vod_hour_no_timezone(year_month: str, day: int, hour: int, camera_name
     description="Returns an HLS playlist for the specified date-time (with timezone) on the specified camera. Append /master.m3u8 or /index.m3u8 for HLS playback.",
 )
 async def vod_hour(
-    year_month: str, day: int, hour: int, camera_name: str, tz_name: str
+    request: Request,
+    year_month: str,
+    day: int,
+    hour: int,
+    camera_name: str,
+    tz_name: str,
 ):
     parts = year_month.split("-")
     start_date = (
@@ -1796,7 +1848,12 @@ async def vod_hour(
     start_ts = start_date.timestamp()
     end_ts = end_date.timestamp()
 
-    return await vod_ts(camera_name, start_ts, end_ts)
+    return await _vod_response(
+        camera_name,
+        start_ts,
+        end_ts,
+        media_locator=getattr(request.app, "media_locator", None),
+    )
 
 
 @router.get(
@@ -1829,7 +1886,12 @@ async def vod_event(
         if event.end_time is None
         else (event.end_time + padding)
     )
-    vod_response = await vod_ts(event.camera, event.start_time - padding, end_ts)
+    vod_response = await _vod_response(
+        event.camera,
+        event.start_time - padding,
+        end_ts,
+        media_locator=getattr(request.app, "media_locator", None),
+    )
 
     # If the recordings are not found and the event started more than 5 minutes ago, set has_clip to false
     if (
@@ -1860,6 +1922,7 @@ async def vod_event(
     description="Returns an HLS playlist for a timestamp range with HLS discontinuity enabled. Append /master.m3u8 or /index.m3u8 for HLS playback.",
 )
 async def vod_clip(
+    request: Request,
     camera_name: str,
     start_ts: float,
     end_ts: float,
@@ -1871,6 +1934,7 @@ async def vod_clip(
         start_ts,
         end_ts,
         force_discontinuity=True,
+        media_locator=getattr(request.app, "media_locator", None),
     )
 
 
@@ -1883,6 +1947,7 @@ async def vod_clip(
     description="Returns an HLS playlist pinned to one stream type (main or sub) for the specified timestamp-range on the specified camera. Append /master.m3u8 or /index.m3u8 for HLS playback.",
 )
 async def vod_ts_stream(
+    request: Request,
     camera_name: str,
     stream: VodStreamPreference,
     start_ts: float,
@@ -1900,6 +1965,7 @@ async def vod_ts_stream(
         end_ts,
         force_discontinuity=force_discontinuity,
         stream_preference=stream.value,
+        media_locator=getattr(request.app, "media_locator", None),
     )
 
 
@@ -1932,6 +1998,10 @@ async def event_snapshot(
             )
 
         try:
+            if get_event_snapshot_path(event)[0] is None:
+                materialize_edge_event_snapshot(
+                    getattr(request.app, "media_locator", None), event
+                )
             snapshot_settings = _resolve_snapshot_settings(
                 request.app.frigate_config.cameras[event.camera].snapshots, params
             )
@@ -1957,8 +2027,13 @@ async def event_snapshot(
             )
     else:
         # see if the object is currently being tracked
+        detected_frames_processor = getattr(
+            request.app, "detected_frames_processor", None
+        )
         camera_states: list[CameraState] = (
-            request.app.detected_frames_processor.get_camera_states()
+            detected_frames_processor.get_camera_states()
+            if detected_frames_processor is not None
+            else []
         )
 
         for camera_state in camera_states:
@@ -2094,12 +2169,24 @@ async def event_thumbnail(
             event_complete = True
 
         thumbnail_bytes = get_event_thumbnail_bytes(event)
+        if not thumbnail_bytes:
+            materialize_edge_event_thumbnail(
+                getattr(request.app, "media_locator", None), event
+            )
+            thumbnail_bytes = get_event_thumbnail_bytes(event)
     except DoesNotExist:
         thumbnail_bytes = None
 
     if not thumbnail_bytes:
         # see if the object is currently being tracked
-        camera_states = request.app.detected_frames_processor.get_camera_states()
+        detected_frames_processor = getattr(
+            request.app, "detected_frames_processor", None
+        )
+        camera_states = (
+            detected_frames_processor.get_camera_states()
+            if detected_frames_processor is not None
+            else []
+        )
 
         for camera_state in camera_states:
             tracked_obj = camera_state.tracked_objects.get(event_id)
@@ -2345,8 +2432,13 @@ async def event_snapshot_clean(request: Request, event_id: str, download: bool =
         if event.end_time is None:
             # see if the object is currently being tracked
             try:
+                detected_frames_processor = getattr(
+                    request.app, "detected_frames_processor", None
+                )
                 camera_states = (
-                    request.app.detected_frames_processor.get_camera_states()
+                    detected_frames_processor.get_camera_states()
+                    if detected_frames_processor is not None
+                    else []
                 )
                 for camera_state in camera_states:
                     if event_id in camera_state.tracked_objects:
@@ -2374,41 +2466,66 @@ async def event_snapshot_clean(request: Request, event_id: str, download: bool =
                 event, clean_only=True
             )
             if not is_clean_snapshot or image_path is None:
-                return JSONResponse(
-                    content={
-                        "success": False,
-                        "message": "Clean snapshot not available",
-                    },
-                    status_code=404,
+                is_edge_event = getattr(event, "detector_type", None) == "edge" or (
+                    isinstance(event.data, dict) and event.data.get("source") == "edge"
                 )
-
-            if image_path.endswith(".webp"):
-                with open(image_path, "rb") as image_file:
-                    webp_bytes = image_file.read()
-            else:
-                image = load_event_snapshot_image(event, clean_only=True)[0]
-                if image is None:
+                if is_edge_event:
+                    if get_event_snapshot_path(event)[0] is None:
+                        materialize_edge_event_snapshot(
+                            getattr(request.app, "media_locator", None), event
+                        )
+                    image = load_event_snapshot_image(event)[0]
+                    if image is not None:
+                        ret, webp_data = cv2.imencode(
+                            ".webp", image, get_image_quality_params("webp", None)
+                        )
+                        if ret:
+                            webp_bytes = webp_data.tobytes()
+                if webp_bytes is None:
                     return JSONResponse(
                         content={
                             "success": False,
-                            "message": "Unable to load clean snapshot for event",
+                            "message": "Clean snapshot not available",
                         },
-                        status_code=400,
+                        status_code=404,
                     )
 
-                ret, webp_data = cv2.imencode(
-                    ".webp", image, get_image_quality_params("webp", None)
-                )
-                if not ret:
+            if webp_bytes is None:
+                if image_path is None:
                     return JSONResponse(
                         content={
                             "success": False,
-                            "message": "Unable to convert snapshot to webp",
+                            "message": "Clean snapshot not available",
                         },
-                        status_code=400,
+                        status_code=404,
                     )
+                if image_path.endswith(".webp"):
+                    with open(image_path, "rb") as image_file:
+                        webp_bytes = image_file.read()
+                else:
+                    image = load_event_snapshot_image(event, clean_only=True)[0]
+                    if image is None:
+                        return JSONResponse(
+                            content={
+                                "success": False,
+                                "message": "Unable to load clean snapshot for event",
+                            },
+                            status_code=400,
+                        )
 
-                webp_bytes = webp_data.tobytes()
+                    ret, webp_data = cv2.imencode(
+                        ".webp", image, get_image_quality_params("webp", None)
+                    )
+                    if not ret:
+                        return JSONResponse(
+                            content={
+                                "success": False,
+                                "message": "Unable to convert snapshot to webp",
+                            },
+                            status_code=400,
+                        )
+
+                    webp_bytes = webp_data.tobytes()
         except Exception:
             logger.error(f"Unable to load clean snapshot for event: {event.id}")
             return JSONResponse(
@@ -2916,9 +3033,14 @@ async def review_preview(
         review.end_time + padding if review.end_time else datetime.now().timestamp()
     )
 
+    is_edge_review = (
+        isinstance(review.data, dict) and review.data.get("source") == "edge"
+    )
     if format == "gif":
         return await preview_gif(request, review.camera, start_ts, end_ts)
     else:
+        if is_edge_review:
+            return await recording_clip(request, review.camera, start_ts, end_ts)
         return await preview_mp4(request, review.camera, start_ts, end_ts)
 
 

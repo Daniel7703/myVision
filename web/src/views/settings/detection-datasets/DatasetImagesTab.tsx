@@ -25,6 +25,7 @@ import AnnotationEditor from "./AnnotationEditor";
 import type { Dataset } from "@/types/detectionDatasets";
 import type { Event } from "@/types/event";
 import type { FrigateConfig } from "@/types/frigateConfig";
+import { EVENT_LIST_FIELDS } from "@/utils/apiFields";
 
 type DatasetImagesTabProps = {
   dataset: Dataset;
@@ -48,7 +49,7 @@ export default function DatasetImagesTab({
   const cameras = useMemo(() => Object.keys(config?.cameras ?? {}), [config]);
   const { data: events } = useSWR<Event[]>([
     "events",
-    { limit: 25, has_snapshot: 1 },
+    { limit: 25, has_snapshot: 1, fields: EVENT_LIST_FIELDS },
   ]);
 
   useEffect(() => {

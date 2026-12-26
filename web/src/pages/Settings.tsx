@@ -55,8 +55,8 @@ import DetectionModelsView from "@/views/settings/DetectionModelsView";
 import DetectionEvaluationView from "@/views/settings/DetectionEvaluationView";
 import DetectionDatasetsView from "@/views/settings/DetectionDatasetsView";
 import DetectionTrainingView from "@/views/settings/DetectionTrainingView";
-import NotificationChannelsView from "@/views/settings/NotificationChannelsView";
-import FramePrivacyView from "@/views/settings/FramePrivacyView";
+import NotificationsSettingsView from "@/views/settings/NotificationsSettingsView";
+import ChannelsSettingsView from "@/views/settings/ChannelsSettingsView";
 import {
   SingleSectionPage,
   type SettingsPageProps,
@@ -175,6 +175,10 @@ const GlobalTimestampStyleSettingsPage = createSectionPage(
   "timestamp_style",
   "global",
 );
+const GlobalFramePrivacySettingsPage = createSectionPage(
+  "frame_privacy",
+  "global",
+);
 
 const SystemDatabaseSettingsPage = createSectionPage("database", "global");
 const SystemTlsSettingsPage = createSectionPage("tls", "global");
@@ -189,7 +193,6 @@ const SystemEnvironmentVariablesSettingsPage = createSectionPage(
 );
 const SystemTelemetrySettingsPage = createSectionPage("telemetry", "global");
 const SystemBirdseyeSettingsPage = createSectionPage("birdseye", "global");
-const NotificationsSettingsPage = createSectionPage("notifications", "global");
 
 const SystemMqttSettingsPage = createSectionPage("mqtt", "global");
 const IntegrationSemanticSearchSettingsPage = createSectionPage(
@@ -251,13 +254,17 @@ const CameraTimestampStyleSettingsPage = createSectionPage(
   "timestamp_style",
   "camera",
 );
+const CameraFramePrivacySettingsPage = createSectionPage(
+  "frame_privacy",
+  "camera",
+);
 
 // Every section key in `settingsViewGroups` maps to the view that renders it.
 const SECTION_VIEWS = {
   uiSettings: UiSettingsView,
   profiles: ProfilesView,
   cameraManagement: CameraManagementView,
-  framePrivacy: FramePrivacyView,
+  framePrivacy: GlobalFramePrivacySettingsPage,
   globalDetect: GlobalDetectSettingsPage,
   globalObjects: GlobalObjectsSettingsPage,
   globalMotion: GlobalMotionSettingsPage,
@@ -268,6 +275,7 @@ const SECTION_VIEWS = {
   globalAudioEvents: GlobalAudioEventsSettingsPage,
   globalLivePlayback: GlobalLivePlaybackSettingsPage,
   globalTimestampStyle: GlobalTimestampStyleSettingsPage,
+  cameraFramePrivacy: CameraFramePrivacySettingsPage,
   cameraDetect: CameraDetectSettingsPage,
   cameraObjects: CameraObjectsSettingsPage,
   cameraFlowCounting: CameraFlowCountingSettingsPage,
@@ -314,8 +322,8 @@ const SECTION_VIEWS = {
   systemTelemetry: SystemTelemetrySettingsPage,
   users: UsersView,
   roles: RolesView,
-  notifications: NotificationsSettingsPage,
-  notificationChannels: NotificationChannelsView,
+  channels: ChannelsSettingsView,
+  notifications: NotificationsSettingsView,
   frigateplus: FrigatePlusSettingsView,
   mediaSync: MediaSyncSettingsView,
   regionGrid: RegionGridSettingsView,
@@ -331,6 +339,7 @@ const settingsGroups = settingsViewGroups.map((group) => ({
 
 const CAMERA_SELECT_BUTTON_PAGES = [
   "debug",
+  "cameraFramePrivacy",
   "cameraDetect",
   "cameraFfmpeg",
   "cameraRecording",
@@ -368,6 +377,7 @@ const CAMERA_SECTION_MAPPING: Record<string, SettingsType> = {
   audio: "cameraAudioEvents",
   audio_transcription: "cameraAudioTranscription",
   notifications: "cameraNotifications",
+  frame_privacy: "cameraFramePrivacy",
   live: "cameraLivePlayback",
   birdseye: "cameraBirdseye",
   face_recognition: "cameraFaceRecognition",
@@ -412,6 +422,8 @@ const GLOBAL_SECTION_MAPPING: Record<string, SettingsType> = {
   live: "globalLivePlayback",
   timestamp_style: "globalTimestampStyle",
   notifications: "notifications",
+  notification_channels: "channels",
+  frame_privacy: "framePrivacy",
 };
 
 const ENRICHMENTS_SECTION_MAPPING: Record<string, SettingsType> = {
@@ -680,8 +692,21 @@ export default function Settings() {
           parsePendingDataKey(pendingDataKey);
         const { isProfile, profileName, actualSection } =
           parseProfileFromSectionPath(sectionPath);
-        const flattened = flattenOverrides(payload.sanitizedOverrides);
         const displaySection = isProfile ? actualSection : sectionPath;
+
+        if (payload.deleteSection) {
+          // The camera section is removed, so the section itself is the change
+          items.push({
+            scope,
+            cameraName,
+            profileName: undefined,
+            fieldPath: displaySection,
+            value: "",
+          });
+          return;
+        }
+
+        const flattened = flattenOverrides(payload.sanitizedOverrides);
 
         flattened.forEach(({ path, value }) => {
           const fieldPath = path ? `${displaySection}.${path}` : displaySection;
@@ -787,6 +812,11 @@ export default function Settings() {
     const pendingKeys = Object.keys(pendingDataBySection);
     if (pendingKeys.length === 0) return false;
 
+    // The notifications and channels pages hide the save bar of their config
+    // sections, so the page-level save entry is the only way to save there.
+    if (pageToggle === "notifications" || pageToggle === "channels")
+      return true;
+
     for (const key of pendingKeys) {
       const menuKey = pendingKeyToMenuKey(key);
       if (menuKey !== pageToggle) return true;
@@ -887,13 +917,15 @@ export default function Settings() {
           continue;
         }
 
-        const configData = buildConfigDataForPath(
-          payload.basePath,
-          payload.sanitizedOverrides,
-        );
+        const configData = payload.deleteSection
+          ? buildConfigDataForPath(payload.basePath, "")
+          : buildConfigDataForPath(
+              payload.basePath,
+              payload.sanitizedOverrides,
+            );
         await axios.put("config/set", {
           requires_restart: payload.needsRestart ? 1 : 0,
-          update_topic: payload.updateTopic,
+          ...(payload.updateTopic ? { update_topic: payload.updateTopic } : {}),
           config_data: configData,
           ...(payload.replacePaths?.length
             ? { replace_paths: payload.replacePaths }

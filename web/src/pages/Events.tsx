@@ -21,6 +21,7 @@ import {
   getEndOfDayTimestamp,
 } from "@/utils/dateUtil";
 import { getReviewCameras } from "@/utils/cameraUtil";
+import { REVIEW_LIST_FIELDS } from "@/utils/apiFields";
 import { parseRecordingReviewLink } from "@/utils/recordingReviewUrl";
 import {
   parseReviewSessionParams,
@@ -764,6 +765,7 @@ export default function Events() {
       reviewed: null, // We want both reviewed and unreviewed items as we filter in the UI
       before: reviewSearchParams["before"] || last24Hours.before,
       after: reviewSearchParams["after"] || last24Hours.after,
+      fields: REVIEW_LIST_FIELDS,
     };
     return ["review", params];
   }, [reviewSearchParams, reviewCamerasParam, last24Hours, timezone]);

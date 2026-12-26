@@ -11,6 +11,7 @@ import { useUserPersistence } from "@/hooks/use-user-persistence";
 import { FrigateConfig } from "@/types/frigateConfig";
 import { SearchFilter, SearchQuery, SearchResult } from "@/types/search";
 import { ModelState } from "@/types/ws";
+import { EVENT_LIST_FIELDS } from "@/utils/apiFields";
 import { formatSecondsToDuration } from "@/utils/dateUtil";
 import SearchView from "@/views/search/SearchView";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -25,6 +26,7 @@ import useSWRInfinite from "swr/infinite";
 import { useDocDomain } from "@/hooks/use-doc-domain";
 import { JINA_EMBEDDING_MODELS } from "@/lib/const";
 import { useDateLocale } from "@/hooks/use-date-locale";
+import { isSemanticSearchAvailable } from "@/utils/configUtil";
 
 const API_LIMIT = 25;
 
@@ -49,6 +51,7 @@ export default function Explore() {
   const { data: config } = useSWR<FrigateConfig>("config", {
     revalidateOnFocus: false,
   });
+  const semanticSearchAvailable = isSemanticSearchAvailable(config);
 
   // grid
 
@@ -108,7 +111,7 @@ export default function Explore() {
     // no search parameters
     if (searchSearchParams && Object.keys(searchSearchParams).length === 0) {
       if (defaultView == "grid") {
-        return ["events", {}];
+        return ["events", { fields: EVENT_LIST_FIELDS }];
       } else {
         return null;
       }
@@ -148,6 +151,7 @@ export default function Explore() {
             Object.keys(searchSearchParams).length == 0 ? API_LIMIT : undefined,
           timezone,
           include_thumbnails: 0,
+          fields: EVENT_LIST_FIELDS,
         },
       ];
     }
@@ -272,18 +276,9 @@ export default function Explore() {
 
   const loadMore = useCallback(() => {
     if (!isReachingEnd && !isLoadingMore) {
-      if (searchQuery) {
-        const [url] = searchQuery;
-
-        // for embeddings, only load 100 results for description and similarity
-        if (url === "events/search" && searchResults.length >= 100) {
-          return;
-        }
-      }
-
       setSize(size + 1);
     }
-  }, [isReachingEnd, isLoadingMore, setSize, size, searchResults, searchQuery]);
+  }, [isReachingEnd, isLoadingMore, setSize, size]);
 
   // mutation and revalidation
 
@@ -390,7 +385,7 @@ export default function Explore() {
 
   if (
     !defaultViewLoaded ||
-    (config?.semantic_search.enabled &&
+    (semanticSearchAvailable &&
       (!reindexState ||
         (!isGenaiEmbeddings &&
           (!textModelState ||
@@ -405,8 +400,7 @@ export default function Explore() {
 
   return (
     <>
-      {config?.semantic_search.enabled &&
-      (!allModelsLoaded || embeddingsReindexing) ? (
+      {semanticSearchAvailable && (!allModelsLoaded || embeddingsReindexing) ? (
         <div className="absolute inset-0 left-1/2 top-1/2 flex h-96 w-96 -translate-x-1/2 -translate-y-1/2">
           <div className="flex max-w-96 flex-col items-center justify-center space-y-3 rounded-lg bg-background/50 p-5">
             <div className="my-5 flex flex-col items-center gap-2 text-xl">

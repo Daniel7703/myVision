@@ -68,8 +68,7 @@ class TestPhoneCameraUrls(unittest.TestCase):
 
         assert resolution.status == "ready"
         assert resolution.pairing_url == (
-            "https://192.168.1.20:8971/phone-camera.html"
-            "?camera=phone&code=ABC123"
+            "https://192.168.1.20:8971/phone-camera.html?camera=phone&code=ABC123"
         )
         assert resolution.options[0].source == "request"
 
@@ -103,8 +102,7 @@ class TestPhoneCameraUrls(unittest.TestCase):
         assert option.source == "interface"
         assert option.interface == "wlan0"
         assert option.url == (
-            "http://192.168.1.50:5173/phone-camera.html"
-            "?camera=phone&code=ABC123"
+            "http://192.168.1.50:5173/phone-camera.html?camera=phone&code=ABC123"
         )
 
     def test_ingress_path_is_included_in_request_url(self):

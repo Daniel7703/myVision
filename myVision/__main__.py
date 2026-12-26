@@ -1,6 +1,8 @@
 import argparse
+import asyncio
 import faulthandler
 import multiprocessing as mp
+import os
 import signal
 import sys
 import threading
@@ -41,6 +43,35 @@ def main() -> None:
         description="An NVR with realtime local object detection for IP cameras.",
     )
     parser.add_argument("--validate-config", action="store_true")
+    parser.add_argument(
+        "--mode",
+        choices=("all-in-one", "control-plane", "edge-agent"),
+        default=None,
+        help="Override deployment.mode from config or FRIGATE_DEPLOYMENT_MODE.",
+    )
+    parser.add_argument(
+        "--host",
+        default=None,
+        help="Control-plane bind host (defaults to FRIGATE_API_HOST or 0.0.0.0).",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="Control-plane bind port (defaults to FRIGATE_API_PORT or 5001).",
+    )
+    parser.add_argument(
+        "--edge-root",
+        default=None,
+        help="Edge-agent local state, media, and outbox directory.",
+    )
+    parser.add_argument("--node-id", default=None, help="Edge-agent node identifier.")
+    parser.add_argument("--site-id", default=None, help="Edge-agent site identifier.")
+    parser.add_argument(
+        "--control-plane-url",
+        default=None,
+        help="Edge-agent control-plane WebSocket URL.",
+    )
     args = parser.parse_args()
 
     # Load the configuration.
@@ -120,6 +151,42 @@ def main() -> None:
         print("*** Your config file is valid.                            ***")
         print("*************************************************************")
         sys.exit(0)
+
+    from myVision.scale.entrypoints import resolve_deployment_mode
+
+    override_mode = args.mode
+    override_source = "cli" if override_mode else None
+    if override_mode is None:
+        environment_mode = os.environ.get("FRIGATE_DEPLOYMENT_MODE")
+        if environment_mode and environment_mode.strip():
+            override_mode = environment_mode.strip()
+            override_source = "environment"
+    mode = resolve_deployment_mode(config, args.mode)
+    if mode.value == "control-plane":
+        from myVision.scale.entrypoints import run_control_plane
+
+        run_control_plane(
+            config,
+            host=args.host,
+            port=args.port,
+            override_mode=override_mode,
+            override_source=override_source,
+        )
+        return
+    if mode.value == "edge-agent":
+        from myVision.scale.entrypoints import run_edge_agent
+
+        asyncio.run(
+            run_edge_agent(
+                config,
+                stop_event,
+                root_dir=args.edge_root,
+                node_id=args.node_id,
+                site_id=args.site_id,
+                control_plane_url=args.control_plane_url,
+            )
+        )
+        return
 
     # Run the main application.
     FrigateApp(config, manager, stop_event).start()

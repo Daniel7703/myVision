@@ -39,6 +39,11 @@ from ..frame_privacy import (
     default_settings,
 )
 from ..notification_channels import NotificationRoutesConfig
+from ..scale import (
+    CameraPlacementConfig,
+    CapacityBudgetConfig,
+    RetentionPolicyConfig,
+)
 from .audio import AudioConfig
 from .birdseye import BirdseyeCameraConfig
 from .detect import DetectConfig
@@ -88,6 +93,33 @@ class CameraConfig(FrigateBaseModel):
         return values
 
     enabled: bool = Field(default=True, title="Enabled", description="Enabled")
+
+    site: str | None = Field(
+        default=None,
+        title="Site",
+        description="Site that owns this camera. Each camera belongs to exactly one site; leave unset for compatibility with existing single-node configs.",
+    )
+    retention_policy: RetentionPolicyConfig | None = Field(
+        default=None,
+        title="Retention policy",
+        description="Optional camera-level retention override; unset values inherit from the site and global policy.",
+    )
+    capacity_budget: CapacityBudgetConfig | None = Field(
+        default=None,
+        title="Capacity budget",
+        description="Optional camera-level capacity policy override; unset values inherit from the site and global policy.",
+    )
+    placement: CameraPlacementConfig | None = Field(
+        default=None,
+        title="Placement constraints",
+        description="Optional node affinity and capability constraints for runtime camera placement. Requires the camera site to be configured.",
+    )
+
+    @model_validator(mode="after")
+    def validate_placement_requires_site(self) -> "CameraConfig":
+        if self.placement is not None and self.site is None:
+            raise ValueError("Camera placement requires site to be configured")
+        return self
 
     # Options with global fallback
     audio: AudioConfig = Field(

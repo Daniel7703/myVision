@@ -15,7 +15,11 @@ from myVision.notification_channels.actions import ChannelAction
 from myVision.notification_channels.kinds import register_first_batch_kinds
 from myVision.notification_channels.manager import NotificationChannelManager
 from myVision.test.http_api.base_http_test import AuthTestClient, BaseTestHttp
-from myVision.test.notification_channel_helpers import FakeSenderFactory, build_service
+from myVision.test.notification_channel_helpers import (
+    FakePollSessionFactory,
+    FakeSenderFactory,
+    build_service,
+)
 
 SECRET = "123456789:SUPERSECRETBOTTOKEN"
 CHAT_ID = "-1009876543210"
@@ -29,21 +33,26 @@ CAMERA = {
 }
 
 
-def config_data() -> dict:
+def config_data(inbound: dict | None = None) -> dict:
+    channels = {
+        "ops": {
+            "kind": "telegram",
+            "credentials": {"bot_token": SECRET, "chat_id": CHAT_ID},
+        },
+        "chat": {
+            "kind": "discord",
+            "credentials": {"webhook_url": WEBHOOK_URL},
+        },
+    }
+
+    if inbound is not None:
+        channels["ops"]["inbound"] = inbound
+
     return {
         "mqtt": {"host": "mqtt"},
         "cameras": {"front_door": dict(CAMERA)},
         "notification_channels": {
-            "channels": {
-                "ops": {
-                    "kind": "telegram",
-                    "credentials": {"bot_token": SECRET, "chat_id": CHAT_ID},
-                },
-                "chat": {
-                    "kind": "discord",
-                    "credentials": {"webhook_url": WEBHOOK_URL},
-                },
-            },
+            "channels": channels,
             "routes": {"reviews": [{"channel": "ops"}]},
         },
     }
@@ -78,15 +87,21 @@ def saved_yaml(
 
 
 class BaseChannelHttpTest(BaseTestHttp):
+    def build_config_data(self) -> dict:
+        return config_data()
+
     def setUp(self):
         super().setUp([])
         register_first_batch_kinds()
-        self.minimal_config = config_data()
+        self.minimal_config = self.build_config_data()
         self.config = FrigateConfig(**self.minimal_config)
         self.service, self.factory = build_service(
             {},
             config=self.config,
             sender_factory=FakeSenderFactory(),
+            # an inbound receiver starts with the service, so its poll must
+            # never reach the network in a test
+            inbound_session_factory=FakePollSessionFactory(),
         )
         self.addCleanup(self.service.stop)
         self.manager = NotificationChannelManager(
@@ -124,6 +139,10 @@ class TestChannelAdminApi(BaseChannelHttpTest):
         self.assertTrue(telegram["platform_requirements"]["required_components"])
         self.assertTrue(telegram["failure_semantics"]["summary"])
         self.assertGreater(telegram["attachment_limits"]["max_size_bytes"], 0)
+        self.assertTrue(telegram["delivery_defaults"])
+        self.assertTrue(telegram["supports_inbound"])
+        self.assertFalse(kinds["discord"]["supports_inbound"])
+        self.assertFalse(kinds["signed_webhook"]["supports_inbound"])
         self.assert_no_credential(response.text)
 
     def test_non_admin_cannot_read_the_kind_declarations(self):
@@ -146,6 +165,10 @@ class TestChannelAdminApi(BaseChannelHttpTest):
         self.assertEqual(status["ops"]["pending"], 0)
         self.assertEqual(status["ops"]["queue_size"], 32)
         self.assertIsNone(status["ops"]["last_delivery"])
+        self.assertEqual(
+            status["ops"]["inbound"],
+            {"enabled": False, "running": False, "last_error": None},
+        )
         self.assert_no_credential(response.text)
 
     def test_non_admin_cannot_read_the_channel_status(self):
@@ -291,6 +314,52 @@ class TestChannelAdminApi(BaseChannelHttpTest):
         self.assertFalse(response.json()["accepted"])
         self.assertTrue(response.json()["reason"])
         self.assertEqual(self.factory.for_kind("telegram").call_count, 0)
+
+
+class TestChannelInboundStatus(BaseChannelHttpTest):
+    def build_config_data(self) -> dict:
+        return config_data(inbound={"enabled": True, "allowed_senders": ["12345"]})
+
+    def test_admin_reads_the_inbound_status_of_every_channel(self):
+        with self.client() as client:
+            response = client.get("/notification_channels/status")
+
+        self.assertEqual(response.status_code, 200)
+        status = response.json()
+        self.assertEqual(
+            status["ops"]["inbound"],
+            {"enabled": True, "running": True, "last_error": None},
+        )
+        self.assertEqual(
+            status["chat"]["inbound"],
+            {"enabled": False, "running": False, "last_error": None},
+        )
+        self.assert_no_credential(response.text)
+
+    def test_inbound_status_reports_a_readable_error_without_a_credential(self):
+        # The receiver of this channel reports the outcome of every poll, so a
+        # reported error is only readable once the receiver is stopped.
+        self.service.stop()
+        self.service.report_inbound_running("ops", True)
+        self.service.report_inbound_error("ops", f"polling failed for {SECRET}")
+
+        with self.client() as client:
+            response = client.get("/notification_channels/status")
+
+        self.assertEqual(response.status_code, 200)
+        inbound = response.json()["ops"]["inbound"]
+        self.assertTrue(inbound["running"])
+        self.assertIn("polling failed", inbound["last_error"])
+        self.assert_no_credential(response.text)
+
+    def test_non_admin_cannot_read_the_inbound_status(self):
+        with self.client() as client:
+            response = client.get(
+                "/notification_channels/status", headers=VIEWER_HEADERS
+            )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn("inbound", response.text)
 
 
 class TestChannelConfigRedaction(BaseChannelHttpTest):

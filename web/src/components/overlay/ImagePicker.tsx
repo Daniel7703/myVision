@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Heading from "@/components/ui/heading";
 import { cn } from "@/lib/utils";
+import { EVENT_LIST_FIELDS } from "@/utils/apiFields";
 import { Event } from "@/types/event";
 import { useApiHost } from "@/api";
 import { isDesktop, isMobile } from "react-device-detect";
@@ -41,7 +42,7 @@ export default function ImagePicker({
   const [loadedImages, setLoadedImages] = useState<Set<string>>(new Set());
 
   const { data: events } = useSWR<Event[]>(
-    `events?camera=${camera}&limit=${limit}`,
+    `events?camera=${camera}&limit=${limit}&fields=${EVENT_LIST_FIELDS}`,
     {
       revalidateOnFocus: false,
     },

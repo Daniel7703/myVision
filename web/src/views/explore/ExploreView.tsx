@@ -22,6 +22,7 @@ import { SearchTab } from "@/components/overlay/detail/SearchDetailDialog";
 import { FrigateConfig } from "@/types/frigateConfig";
 import { useTranslation } from "react-i18next";
 import { getTranslatedLabel } from "@/utils/i18n";
+import { isSemanticSearchAvailable } from "@/utils/configUtil";
 import { LuSearchX } from "react-icons/lu";
 
 type ExploreViewProps = {
@@ -218,9 +219,10 @@ function ExploreThumbnailImage({
   const { data: config } = useSWR<FrigateConfig>("config");
   const [imgRef, imgLoaded, onImgLoad] = useImageLoaded();
   const navigate = useNavigate();
+  const semanticSearchAvailable = isSemanticSearchAvailable(config);
 
   const handleFindSimilar = () => {
-    if (config?.semantic_search.enabled) {
+    if (semanticSearchAvailable) {
       setSimilaritySearch(event);
     }
   };

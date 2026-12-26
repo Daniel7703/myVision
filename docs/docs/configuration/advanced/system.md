@@ -451,6 +451,6 @@ docker run                                \
   -v $(pwd)/config.yml:/config/config.yml \
   --entrypoint python3                    \
   ghcr.io/blakeblackshear/frigate:stable  \
-  -u -m myVision                           \
+  -u -m myVision                          \
   --validate-config
 ```

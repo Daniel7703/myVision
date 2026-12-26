@@ -1,0 +1,38 @@
+# Edge agent deployment.
+# Captures and records locally on the site network and initiates an outbound
+# connection to the control plane. Local state and outbox stay under /config.
+mqtt:
+  enabled: false
+
+deployment:
+  mode: edge-agent
+  node_id: edge-1
+  control_plane_url: ws://control-plane:5001/edge/connect
+  media_access:
+    mode: direct-signed
+    signing_key: replace-with-shared-secret
+    grant_ttl_seconds: 300
+    # For direct LAN media access, set FRIGATE_EDGE_MEDIA_HOST=0.0.0.0 and
+    # FRIGATE_EDGE_MEDIA_PORT, then set public_base_url to the reachable origin.
+    # public_base_url: http://192.168.1.90:5002
+
+sites:
+  site-a:
+    name: Site A
+
+cameras:
+  front_gate:
+    site: site-a
+    ffmpeg:
+      inputs:
+        - path: rtsp://10.0.0.21:554/stream1
+          roles:
+            - detect
+            - record
+    detect:
+      enabled: true
+      width: 1280
+      height: 720
+      fps: 5
+    record:
+      enabled: true

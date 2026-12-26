@@ -156,10 +156,11 @@ export default function useStats(stats: FrigateStats | undefined) {
 }
 
 export function useAutoFrigateStats() {
+  const latestStats = useFrigateStats();
   const { data: initialStats } = useSWR<FrigateStats>("stats", {
     revalidateOnFocus: false,
+    refreshInterval: latestStats ? 0 : 5000,
   });
-  const latestStats = useFrigateStats();
 
   const stats = useMemo(() => {
     if (latestStats) {

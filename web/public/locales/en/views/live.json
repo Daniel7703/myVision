@@ -247,5 +247,11 @@
       "description": "This camera group has no assigned or enabled cameras.",
       "buttonText": "Manage Groups"
     }
+  },
+  "pagination": {
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {{current}} of {{total}}",
+    "showing": "Showing {{start}}-{{end}} of {{total}}"
   }
 }

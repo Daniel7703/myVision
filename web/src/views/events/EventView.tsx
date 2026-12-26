@@ -40,6 +40,7 @@ import {
 import { getChunkedTimeRange } from "@/utils/timelineUtil";
 import { isReplayCamera } from "@/utils/cameraUtil";
 import { getEndOfDayTimestamp } from "@/utils/dateUtil";
+import { REVIEW_LIST_FIELDS } from "@/utils/apiFields";
 import axios from "axios";
 import {
   MutableRefObject,
@@ -1087,6 +1088,7 @@ function MotionReview({
       before: alignedBefore,
       after: alignedAfter,
       cameras: reviewCamerasParam,
+      fields: REVIEW_LIST_FIELDS,
     },
   ]);
 

@@ -111,7 +111,9 @@ def build_config() -> FrigateConfig:
 def build_dispatcher(config: FrigateConfig, communicators: list[Any]) -> Dispatcher:
     """Build a real Dispatcher with only the activity managers stubbed out."""
     with (
-        patch("myVision.comms.dispatcher.CameraActivityManager") as mock_camera_activity,
+        patch(
+            "myVision.comms.dispatcher.CameraActivityManager"
+        ) as mock_camera_activity,
         patch("myVision.comms.dispatcher.AudioActivityManager") as mock_audio_activity,
     ):
         mock_camera_activity.return_value.last_camera_activity = {}

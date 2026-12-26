@@ -28,6 +28,21 @@ export type HiddenFieldContext = {
 
 export type HiddenFieldEntry = string | ((ctx: HiddenFieldContext) => string[]);
 
+/** Per-field camera-vs-global override status for sections that opt in */
+export type FieldOverrideStatus = {
+  /** Whether the value shown for the field differs from the global default */
+  isOverridden: boolean;
+  /** The global default value at this path */
+  globalValue?: JsonValue;
+  /** The value currently shown in the form at this path */
+  cameraValue?: JsonValue;
+};
+
+export type FieldOverrideContext = {
+  getStatus: (fieldPath: Array<string | number>) => FieldOverrideStatus;
+  restore: (fieldPath: Array<string | number>) => void;
+};
+
 export type ConfigFormContext = {
   level?: "global" | "camera";
   cameraName?: string;
@@ -62,4 +77,9 @@ export type ConfigFormContext = {
   t?: TFunction;
   renderers?: Record<string, RendererComponent>;
   isProfile?: boolean;
+  /**
+   * Per-field override status and restore, provided by sections that opt in
+   * with `showFieldOverrides` (camera level only)
+   */
+  fieldOverride?: FieldOverrideContext;
 };

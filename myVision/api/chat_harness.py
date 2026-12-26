@@ -35,11 +35,11 @@ from myVision.api.defs.response.chat_response import (
     ChatMessageResponse,
     ToolCallInvocation,
 )
-from myVision.genai.agent_skills import default_roots, discover_skills
 from myVision.chat_attachments.expansion import (
     AttachmentExpansionError,
     expand_attachments_for_model,
 )
+from myVision.genai.agent_skills import default_roots, discover_skills
 from myVision.genai.trace_blocks import (
     TraceBlock,
     TraceRecorder,
@@ -692,7 +692,11 @@ def _run_payload(
         if role == "system":
             content: Any = _message_text(raw_content)
         else:
-            content = raw_content if isinstance(raw_content, list) else _message_text(raw_content)
+            content = (
+                raw_content
+                if isinstance(raw_content, list)
+                else _message_text(raw_content)
+            )
 
         if role == "system" and not system_prompt and not messages:
             system_prompt = content

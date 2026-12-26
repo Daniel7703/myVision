@@ -1050,5 +1050,209 @@ class TestConfigSetWildcardPropagation(BaseTestHttp):
             os.unlink(config_path)
 
 
+class TestConfigSetFramePrivacy(BaseTestHttp):
+    """Tests for how config_set saves the frame_privacy section."""
+
+    def setUp(self):
+        super().setUp(models=[Event, Recordings, ReviewSegment])
+        self.minimal_config["cameras"]["front_door"]["frame_privacy"] = {
+            "enabled": True,
+            "kind": "pixelize",
+            "params": {"block_size": 8},
+            "surfaces": {"preview": True, "export": True, "share": True},
+            "max_fps": 20,
+            "regions": {
+                "mode": "detections",
+                "categories": ["person"],
+                "padding": 12,
+            },
+        }
+
+    def _write_config_file(self):
+        """Write the minimal config to a temp YAML file and return the path."""
+        yaml = ruamel.yaml.YAML()
+        f = tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False)
+        yaml.dump(self.minimal_config, f)
+        f.close()
+        return f.name
+
+    def _read_config_file(self, config_path):
+        with open(config_path, encoding="utf-8") as file:
+            raw = file.read()
+        return raw, ruamel.yaml.YAML().load(raw)
+
+    def _save(self, client, config_data, replace_paths=None):
+        """Save a frame_privacy change the way the settings page does."""
+        body = {"config_data": config_data, "requires_restart": 1}
+        if replace_paths is not None:
+            body["replace_paths"] = replace_paths
+        return client.put("/config/set", json=body)
+
+    @patch("myVision.api.app.find_config_file")
+    def test_replace_paths_rebuilds_only_the_submitted_fields(self, mock_find_config):
+        """The section is rewritten from the submitted fields only."""
+        config_path = self._write_config_file()
+        mock_find_config.return_value = config_path
+        app = self.create_app()
+
+        try:
+            with AuthTestClient(app) as client:
+                resp = self._save(
+                    client,
+                    {
+                        "cameras": {
+                            "front_door": {
+                                "frame_privacy": {"enabled": False, "kind": "blur"}
+                            }
+                        }
+                    },
+                    replace_paths=["cameras.front_door.frame_privacy"],
+                )
+                self.assertEqual(resp.status_code, 200)
+
+            _, saved = self._read_config_file(config_path)
+            self.assertEqual(
+                saved["cameras"]["front_door"]["frame_privacy"],
+                {"enabled": False, "kind": "blur"},
+            )
+        finally:
+            os.unlink(config_path)
+
+    @patch("myVision.api.app.find_config_file")
+    def test_empty_string_deletes_the_whole_section(self, mock_find_config):
+        """An empty section value removes the camera override."""
+        config_path = self._write_config_file()
+        mock_find_config.return_value = config_path
+        app = self.create_app()
+
+        try:
+            with AuthTestClient(app) as client:
+                resp = self._save(
+                    client,
+                    {"cameras": {"front_door": {"frame_privacy": ""}}},
+                )
+                self.assertEqual(resp.status_code, 200)
+
+            _, saved = self._read_config_file(config_path)
+            self.assertNotIn("frame_privacy", saved["cameras"]["front_door"])
+        finally:
+            os.unlink(config_path)
+
+    @patch("myVision.api.app.find_config_file")
+    def test_whole_section_save_keeps_the_effective_values(self, mock_find_config):
+        """Saving the effective section back does not change what is in effect."""
+        config_path = self._write_config_file()
+        mock_find_config.return_value = config_path
+        app = self.create_app()
+        effective = app.frigate_config.cameras["front_door"].get_frame_privacy()
+        effective = effective.to_config_dict()
+
+        try:
+            with AuthTestClient(app) as client:
+                resp = self._save(
+                    client,
+                    {"cameras": {"front_door": {"frame_privacy": effective}}},
+                    replace_paths=["cameras.front_door.frame_privacy"],
+                )
+                self.assertEqual(resp.status_code, 200)
+
+            raw, _ = self._read_config_file(config_path)
+            saved_config = FrigateConfig.parse(raw)
+            saved_effective = saved_config.cameras["front_door"].get_frame_privacy()
+            self.assertEqual(saved_effective.to_config_dict(), effective)
+        finally:
+            os.unlink(config_path)
+
+    @patch("myVision.api.app.find_config_file")
+    def test_out_of_range_value_returns_400_and_restores_the_file(
+        self, mock_find_config
+    ):
+        """An out of range value is rejected and the file is left untouched."""
+        config_path = self._write_config_file()
+        mock_find_config.return_value = config_path
+        app = self.create_app()
+        raw_before, _ = self._read_config_file(config_path)
+
+        try:
+            with AuthTestClient(app) as client:
+                resp = self._save(
+                    client,
+                    {"cameras": {"front_door": {"frame_privacy": {"max_fps": 120}}}},
+                )
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn(
+                    "max_fps must be between 0.5 and 60.0 (got 120)",
+                    resp.json()["message"],
+                )
+
+            raw_after, _ = self._read_config_file(config_path)
+            self.assertEqual(raw_after, raw_before)
+        finally:
+            os.unlink(config_path)
+
+    @patch("myVision.api.app.find_config_file")
+    def test_unknown_field_returns_400_and_restores_the_file(self, mock_find_config):
+        """An unknown field is rejected and the file is left untouched."""
+        config_path = self._write_config_file()
+        mock_find_config.return_value = config_path
+        app = self.create_app()
+        raw_before, _ = self._read_config_file(config_path)
+
+        try:
+            with AuthTestClient(app) as client:
+                resp = self._save(
+                    client,
+                    {
+                        "cameras": {
+                            "front_door": {"frame_privacy": {"strenght": 3}},
+                        }
+                    },
+                )
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn("unknown field 'strenght'", resp.json()["message"])
+
+            raw_after, _ = self._read_config_file(config_path)
+            self.assertEqual(raw_after, raw_before)
+        finally:
+            os.unlink(config_path)
+
+    @patch("myVision.api.app.find_config_file")
+    def test_unsupported_parameter_returns_400_and_restores_the_file(
+        self, mock_find_config
+    ):
+        """A parameter the kind does not support is rejected and the file is left untouched."""
+        config_path = self._write_config_file()
+        mock_find_config.return_value = config_path
+        app = self.create_app()
+        raw_before, _ = self._read_config_file(config_path)
+
+        try:
+            with AuthTestClient(app) as client:
+                resp = self._save(
+                    client,
+                    {
+                        "cameras": {
+                            "front_door": {
+                                "frame_privacy": {
+                                    "kind": "blur",
+                                    "params": {"block_size": 8},
+                                }
+                            }
+                        }
+                    },
+                    replace_paths=["cameras.front_door.frame_privacy"],
+                )
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn(
+                    "does not support parameter 'block_size'",
+                    resp.json()["message"],
+                )
+
+            raw_after, _ = self._read_config_file(config_path)
+            self.assertEqual(raw_after, raw_before)
+        finally:
+            os.unlink(config_path)
+
+
 if __name__ == "__main__":
     unittest.main()

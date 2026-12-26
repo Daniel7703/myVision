@@ -2,14 +2,17 @@
 
 import asyncio
 import base64
+import binascii
 import datetime
 import json
 import logging
+import math
 import os
 import random
 import string
 from functools import reduce
 from pathlib import Path
+from typing import Any
 from urllib.parse import unquote
 
 import numpy as np
@@ -60,6 +63,35 @@ from myVision.const import CLIPS_DIR
 from myVision.embeddings import EmbeddingsContext
 from myVision.models import Event, ReviewSegment, Timeline, Trigger
 from myVision.plus import PlusRateLimitError
+from myVision.scale.config_policy import (
+    is_semantic_search_enabled,
+    semantic_search_candidate_limit,
+    semantic_search_enabled_cameras,
+)
+from myVision.scale.edge_vectors import model_version_to_payload
+from myVision.scale.list_pagination import (
+    ListQueryError,
+    decode_list_cursor,
+    encode_list_cursor,
+    parse_fields,
+    project_fields,
+)
+from myVision.scale.semantic_index import (
+    SemanticIndexScopeRegistry,
+    SemanticIndexState,
+    SemanticIndexStatus,
+    aggregate_semantic_index_status,
+)
+from myVision.scale.semantic_scoring import (
+    DESCRIPTION_MODALITY,
+    VISUAL_MODALITY,
+    SemanticSearchScoring,
+    fuse_modality_results,
+    fusion_weights_from_config,
+    semantic_search_model_version,
+)
+from myVision.scale.vector import ModelVersion
+from myVision.scale.vector_store import VectorStoreError
 from myVision.track.object_processing import TrackedObject
 from myVision.util.file import (
     delete_event_plate,
@@ -75,6 +107,350 @@ router = APIRouter(tags=[Tags.events])
 
 # event.data key holding a Frigate+ image id until its annotation is uploaded
 PLUS_PENDING_ID_KEY = "plus_pending_id"
+EVENT_SEARCH_CURSOR_HEADER = "X-Next-Cursor"
+EVENT_SEARCH_INDEX_STATE_HEADER = "X-Semantic-Index-State"
+EVENT_SEARCH_INDEX_INCOMPLETE_HEADER = "X-Semantic-Index-Incomplete"
+EVENT_SEARCH_INDEX_WARNING_HEADER = "X-Semantic-Index-Warning"
+EVENT_SEARCH_INDEX_METADATA_HEADER = "X-Semantic-Index-Metadata"
+EVENT_SEARCH_ACTIVE_MODEL_HEADER = "X-Semantic-Active-Model-Version"
+EVENT_SEARCH_COVERAGE_START_HEADER = "X-Semantic-Coverage-Start"
+EVENT_SEARCH_COVERAGE_END_HEADER = "X-Semantic-Coverage-End"
+EVENT_SEARCH_BACKFILL_COMPLETED_HEADER = "X-Semantic-Backfill-Completed"
+EVENT_SEARCH_BACKFILL_TOTAL_HEADER = "X-Semantic-Backfill-Total"
+EVENT_SEARCH_BACKFILL_PROGRESS_HEADER = "X-Semantic-Backfill-Progress"
+EVENT_SEARCH_DATA_LAG_HEADER = "X-Semantic-Data-Lag"
+EVENT_SEARCH_DEGRADED_REASON_HEADER = "X-Semantic-Degraded-Reason"
+_EVENT_LIST_FIELDS = frozenset(
+    {
+        "id",
+        "camera",
+        "label",
+        "zones",
+        "start_time",
+        "end_time",
+        "has_clip",
+        "has_snapshot",
+        "plus_id",
+        "sub_label",
+        "top_score",
+        "false_positive",
+        "box",
+        "data",
+        "thumbnail",
+    }
+)
+_EVENT_LIST_DEFAULT_FIELDS = (
+    "id",
+    "camera",
+    "label",
+    "sub_label",
+    "start_time",
+    "end_time",
+    "false_positive",
+    "zones",
+    "has_clip",
+    "has_snapshot",
+    "plus_id",
+    "top_score",
+)
+_EVENT_SUMMARY_FIELDS = frozenset(
+    {"camera", "label", "sub_label", "data", "day", "zones", "count"}
+)
+_EVENT_LIST_SORTS = frozenset(
+    {
+        "score_asc",
+        "score_desc",
+        "speed_asc",
+        "speed_desc",
+        "date_asc",
+        "date_desc",
+    }
+)
+_EVENT_SEARCH_CURSOR_VERSION = 1
+_EVENT_SEARCH_SORTS = frozenset(
+    {
+        "relevance",
+        "score_asc",
+        "score_desc",
+        "speed_asc",
+        "speed_desc",
+        "date_asc",
+        "date_desc",
+    }
+)
+
+
+def _semantic_search_disabled_response() -> JSONResponse:
+    return JSONResponse(
+        content={
+            "success": False,
+            "message": "Semantic search is not enabled",
+        },
+        status_code=400,
+    )
+
+
+def _invalid_event_search_cursor_response() -> JSONResponse:
+    return JSONResponse(
+        content={"success": False, "message": "Invalid cursor"},
+        status_code=400,
+    )
+
+
+def _active_semantic_model_payload(request: Request, config: Any) -> dict[str, Any]:
+    candidate = getattr(request.app, "active_semantic_model_version", None)
+    if candidate is None:
+        shadow_manager = getattr(request.app, "shadow_index_manager", None)
+        active_method = getattr(shadow_manager, "active_model_version", None)
+        if callable(active_method):
+            candidate = active_method()
+    if isinstance(candidate, ModelVersion):
+        return model_version_to_payload(candidate)
+    if isinstance(candidate, dict) and all(
+        key in candidate
+        for key in (
+            "model_id",
+            "model_version",
+            "dimensions",
+            "preprocessing_version",
+        )
+    ):
+        return dict(candidate)
+    return model_version_to_payload(semantic_search_model_version(config))
+
+
+def _semantic_index_status_for_scope(
+    request: Request,
+    config: Any,
+    scope_cameras: list[str],
+) -> SemanticIndexStatus:
+    registry = getattr(request.app, "semantic_index_registry", None)
+    if not isinstance(registry, SemanticIndexScopeRegistry):
+        return SemanticIndexStatus(state=SemanticIndexState.READY)
+    if not scope_cameras:
+        return registry.resolve(["global"])
+    statuses: list[SemanticIndexStatus] = []
+    cameras_config = getattr(config, "cameras", {})
+    for camera in scope_cameras:
+        keys = [f"camera:{camera}"]
+        camera_config = (
+            cameras_config.get(camera) if isinstance(cameras_config, dict) else None
+        )
+        site = getattr(camera_config, "site", None)
+        if isinstance(site, str) and site.strip():
+            keys.append(f"site:{site}")
+        keys.append("global")
+        statuses.append(registry.resolve(keys))
+    return aggregate_semantic_index_status(statuses)
+
+
+def _semantic_index_metadata(
+    request: Request,
+    config: Any,
+    scope_cameras: list[str],
+) -> tuple[dict[str, Any], dict[str, str]]:
+    status = _semantic_index_status_for_scope(request, config, scope_cameras)
+    model_payload = _active_semantic_model_payload(request, config)
+    metadata = {
+        "active_model_version": model_payload,
+        **status.to_dict(),
+    }
+    headers: dict[str, str] = {
+        EVENT_SEARCH_INDEX_STATE_HEADER: status.state.value,
+        EVENT_SEARCH_INDEX_INCOMPLETE_HEADER: (
+            "true" if status.incomplete else "false"
+        ),
+        EVENT_SEARCH_ACTIVE_MODEL_HEADER: json.dumps(
+            model_payload, sort_keys=True, separators=(",", ":")
+        ),
+        EVENT_SEARCH_INDEX_METADATA_HEADER: json.dumps(
+            metadata, sort_keys=True, separators=(",", ":")
+        ),
+        EVENT_SEARCH_BACKFILL_COMPLETED_HEADER: str(status.backfill_completed),
+        EVENT_SEARCH_BACKFILL_TOTAL_HEADER: str(status.backfill_total),
+        EVENT_SEARCH_BACKFILL_PROGRESS_HEADER: f"{status.backfill_progress:g}",
+    }
+    if status.coverage_start is not None:
+        headers[EVENT_SEARCH_COVERAGE_START_HEADER] = f"{status.coverage_start:g}"
+    if status.coverage_end is not None:
+        headers[EVENT_SEARCH_COVERAGE_END_HEADER] = f"{status.coverage_end:g}"
+    if status.lag_seconds is not None:
+        headers[EVENT_SEARCH_DATA_LAG_HEADER] = f"{status.lag_seconds:g}"
+    if status.degraded_reason is not None:
+        headers[EVENT_SEARCH_DEGRADED_REASON_HEADER] = status.degraded_reason
+    if status.warning is not None:
+        headers[EVENT_SEARCH_INDEX_WARNING_HEADER] = status.warning
+    return metadata, headers
+
+
+def _semantic_vector_store_unavailable_response(
+    metadata: dict[str, Any],
+    headers: dict[str, str],
+) -> JSONResponse:
+    status = metadata
+    return JSONResponse(
+        content={
+            "success": False,
+            "error": "vector_store_unavailable",
+            "message": "Semantic search vector store is unavailable",
+            "index_state": status["state"],
+            "incomplete": status["incomplete"],
+            "active_model_version": status["active_model_version"],
+            "coverage_start": status["coverage_start"],
+            "coverage_end": status["coverage_end"],
+            "backfill_completed": status["backfill_completed"],
+            "backfill_total": status["backfill_total"],
+            "backfill_progress": status["backfill_progress"],
+            "lag_seconds": status["lag_seconds"],
+            "degraded_reason": status["degraded_reason"],
+            "warning": status["warning"],
+        },
+        headers=headers,
+        status_code=503,
+    )
+
+
+def _resolve_event_search_sort(sort: str | None, has_search_results: bool) -> str:
+    if sort is None or sort == "relevance":
+        return "relevance" if has_search_results else "date_desc"
+    if sort in _EVENT_SEARCH_SORTS:
+        return sort
+    return "date_desc"
+
+
+def _event_start_time_timestamp(value: object) -> float:
+    if isinstance(value, datetime.datetime):
+        return value.timestamp()
+    if isinstance(value, datetime.date):
+        return float(value.toordinal())
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            try:
+                return datetime.datetime.fromisoformat(
+                    value.replace("Z", "+00:00")
+                ).timestamp()
+            except ValueError:
+                pass
+    return 0.0
+
+
+def _optional_float(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    converted = float(value)
+    if not math.isfinite(converted):
+        return None
+    return converted
+
+
+def _semantic_distance_score(distance: float, stats: object) -> float:
+    """Convert a raw cosine distance to a stable [0, 1] similarity score."""
+    raw_distance = _optional_float(distance)
+    if raw_distance is None:
+        return 0.5
+    mean = _optional_float(getattr(stats, "mean", None))
+    stddev = _optional_float(getattr(stats, "stddev", None))
+    if mean is None or stddev is None or stddev <= 0:
+        return 0.5
+    z = (raw_distance - mean) / stddev
+    if z >= 0:
+        exp = math.exp(-z)
+        return exp / (1.0 + exp)
+    exp = math.exp(z)
+    return 1.0 / (1.0 + exp)
+
+
+def _event_search_primary_key(event: dict, sort_key: str) -> tuple[float, ...]:
+    if sort_key == "relevance":
+        distance = _optional_float(event.get("search_distance"))
+        return (distance if distance is not None else 1.7976931348623157e308,)
+
+    data = event.get("data")
+    if not isinstance(data, dict):
+        data = {}
+
+    if sort_key in ("score_asc", "score_desc"):
+        score = _optional_float(data.get("score"))
+        if score is None:
+            return (1.0, 0.0)
+        return (0.0, score if sort_key == "score_asc" else -score)
+
+    if sort_key in ("speed_asc", "speed_desc"):
+        speed = _optional_float(data.get("average_estimated_speed"))
+        if speed is None:
+            return (1.0, 0.0)
+        return (0.0, speed if sort_key == "speed_asc" else -speed)
+
+    timestamp = _event_start_time_timestamp(event.get("start_time"))
+    if sort_key == "date_asc":
+        return (timestamp,)
+    return (-timestamp,)
+
+
+def _event_search_sort_tuple(event: dict, sort_key: str) -> tuple[float | str, ...]:
+    return (*_event_search_primary_key(event, sort_key), str(event["id"]))
+
+
+def _event_search_expected_key_length(sort_key: str) -> int:
+    if sort_key in ("relevance", "date_asc", "date_desc"):
+        return 1
+    return 2
+
+
+def _encode_event_search_cursor(
+    sort_key: str,
+    primary_key: tuple[float, ...],
+    event_id: str,
+) -> str:
+    payload = {
+        "v": _EVENT_SEARCH_CURSOR_VERSION,
+        "sort": sort_key,
+        "key": list(primary_key),
+        "id": event_id,
+    }
+    raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii")
+
+
+def _decode_event_search_cursor(
+    cursor: str,
+    sort_key: str,
+) -> tuple[tuple[float, ...], str]:
+    if not cursor or len(cursor) > 1024:
+        raise ValueError("invalid cursor")
+    try:
+        padding = "=" * (-len(cursor) % 4)
+        raw = base64.urlsafe_b64decode(cursor + padding)
+        payload = json.loads(raw.decode("utf-8"))
+    except (ValueError, TypeError, UnicodeDecodeError, binascii.Error):
+        raise ValueError("invalid cursor") from None
+
+    if not isinstance(payload, dict) or set(payload) != {"v", "sort", "key", "id"}:
+        raise ValueError("invalid cursor")
+    if type(payload["v"]) is not int or payload["v"] != _EVENT_SEARCH_CURSOR_VERSION:
+        raise ValueError("invalid cursor")
+    if payload["sort"] != sort_key or sort_key not in _EVENT_SEARCH_SORTS:
+        raise ValueError("invalid cursor")
+    event_id = payload["id"]
+    if not isinstance(event_id, str) or not event_id:
+        raise ValueError("invalid cursor")
+    key = payload["key"]
+    if not isinstance(key, list) or len(key) != _event_search_expected_key_length(
+        sort_key
+    ):
+        raise ValueError("invalid cursor")
+
+    primary: list[float] = []
+    for component in key:
+        converted = _optional_float(component)
+        if converted is None:
+            raise ValueError("invalid cursor")
+        primary.append(converted)
+    return tuple(primary), event_id
 
 
 def _build_attribute_filter_clause(attributes: str):
@@ -94,6 +470,76 @@ def _build_attribute_filter_clause(attributes: str):
         return None
 
     return reduce(operator.or_, attribute_clauses)
+
+
+def _event_list_effective_sort(sort: str | None) -> str:
+    if sort in _EVENT_LIST_SORTS:
+        return sort
+    return "date_desc"
+
+
+def _event_list_primary_value(row: dict[str, Any], sort: str) -> Any:
+    if sort.startswith("date"):
+        return row.get("start_time")
+    data = row.get("data")
+    if not isinstance(data, dict):
+        return None
+    if sort.startswith("score"):
+        return data.get("score")
+    return data.get("average_estimated_speed")
+
+
+def _event_list_order_expression(sort: str):
+    if sort == "score_asc":
+        return Event.data["score"].asc(), "asc"
+    if sort == "score_desc":
+        return Event.data["score"].desc(), "desc"
+    if sort == "speed_asc":
+        return Event.data["average_estimated_speed"].asc(), "asc"
+    if sort == "speed_desc":
+        return Event.data["average_estimated_speed"].desc(), "desc"
+    if sort == "date_asc":
+        return Event.start_time.asc(), "asc"
+    return Event.start_time.desc(), "desc"
+
+
+def _event_list_cursor_clause(
+    sort: str,
+    cursor_value: Any,
+    cursor_event_id: str,
+    direction: str,
+):
+    if sort.startswith("date"):
+        primary = Event.start_time
+    elif sort.startswith("score"):
+        primary = Event.data["score"]
+    else:
+        primary = Event.data["average_estimated_speed"]
+    id_after = Event.id > cursor_event_id
+    if cursor_value is None:
+        if direction == "asc":
+            return (primary.is_null() & id_after) | primary.is_not_null()
+        return primary.is_null() & id_after
+    if direction == "asc":
+        return (primary > cursor_value) | ((primary == cursor_value) & id_after)
+    return (
+        (primary < cursor_value)
+        | primary.is_null()
+        | ((primary == cursor_value) & id_after)
+    )
+
+
+def _event_summary_key(row: dict[str, Any]) -> tuple[str, str, str, str, str, str]:
+    data = row.get("data")
+    zones = row.get("zones")
+    return (
+        str(row.get("day") or ""),
+        str(row.get("camera") or ""),
+        str(row.get("label") or ""),
+        str(row.get("sub_label") or ""),
+        json.dumps(data, sort_keys=True) if data is not None else "",
+        json.dumps(zones, sort_keys=True) if zones is not None else "",
+    )
 
 
 @router.get(
@@ -157,6 +603,48 @@ def events(
     recognized_license_plate = params.recognized_license_plate
 
     sort = params.sort
+    cursor = params.cursor
+    effective_sort = _event_list_effective_sort(sort)
+    try:
+        selected_fields = parse_fields(
+            params.fields, _EVENT_LIST_FIELDS, default=_EVENT_LIST_DEFAULT_FIELDS
+        )
+    except ListQueryError as err:
+        return JSONResponse(
+            content={"success": False, "message": str(err)}, status_code=400
+        )
+
+    cursor_primary_value: Any = None
+    cursor_event_id: str | None = None
+    if cursor:
+        if offset not in (None, 0):
+            return JSONResponse(
+                content={"success": False, "message": "Invalid cursor"},
+                status_code=400,
+            )
+        try:
+            cursor_payload = decode_list_cursor(cursor, expected_length=3)
+        except ListQueryError:
+            return JSONResponse(
+                content={"success": False, "message": "Invalid cursor"},
+                status_code=400,
+            )
+        cursor_sort, cursor_primary_value, cursor_event_id = cursor_payload
+        if (
+            not isinstance(cursor_sort, str)
+            or cursor_sort != effective_sort
+            or cursor_primary_value is not None
+            and (
+                isinstance(cursor_primary_value, bool)
+                or not isinstance(cursor_primary_value, (int, float))
+            )
+            or not isinstance(cursor_event_id, str)
+            or not cursor_event_id
+        ):
+            return JSONResponse(
+                content={"success": False, "message": "Invalid cursor"},
+                status_code=400,
+            )
 
     clauses = []
 
@@ -344,38 +832,45 @@ def events(
     if len(clauses) == 0:
         clauses.append(True)
 
-    if sort:
-        if sort == "score_asc":
-            order_by = Event.data["score"].asc()
-        elif sort == "score_desc":
-            order_by = Event.data["score"].desc()
-        elif sort == "speed_asc":
-            order_by = Event.data["average_estimated_speed"].asc()
-        elif sort == "speed_desc":
-            order_by = Event.data["average_estimated_speed"].desc()
-        elif sort == "date_asc":
-            order_by = Event.start_time.asc()
-        elif sort == "date_desc":
-            order_by = Event.start_time.desc()
-        else:
-            order_by = Event.start_time.desc()
-    else:
-        order_by = Event.start_time.desc()
+    order_by, direction = _event_list_order_expression(effective_sort)
+    if cursor_event_id is not None:
+        clauses.append(
+            _event_list_cursor_clause(
+                effective_sort,
+                cursor_primary_value,
+                cursor_event_id,
+                direction,
+            )
+        )
 
-    # offset paging needs a stable order when scores or speeds tie
-    tiebreaker = [Event.id] if sort and sort.startswith(("score", "speed")) else []
-
-    events = (
+    page_limit = limit if limit is not None else 100
+    fetch_limit = page_limit + 1 if page_limit >= 0 else page_limit
+    query = (
         Event.select(*selected_columns)
         .where(reduce(operator.and_, clauses))
-        .order_by(order_by, *tiebreaker)
-        .limit(limit)
-        .offset(offset)
-        .dicts()
-        .iterator()
+        .order_by(order_by, Event.id)
+        .limit(fetch_limit)
     )
+    if not cursor:
+        query = query.offset(offset or 0)
+    rows = list(query.dicts().iterator())
+    has_more = len(rows) > page_limit
+    if has_more:
+        rows = rows[:page_limit]
 
-    return JSONResponse(content=list(events))
+    response_headers: dict[str, str] = {}
+    if has_more and rows:
+        last_row = rows[-1]
+        response_headers[EVENT_SEARCH_CURSOR_HEADER] = encode_list_cursor(
+            [
+                effective_sort,
+                _event_list_primary_value(last_row, effective_sort),
+                str(last_row["id"]),
+            ]
+        )
+
+    content = [project_fields(row, selected_fields) for row in rows]
+    return JSONResponse(content=content, headers=response_headers)
 
 
 @router.get(
@@ -537,7 +1032,8 @@ def events_search(
     search_type = params.search_type
     include_thumbnails = params.include_thumbnails
     limit = params.limit
-    offset = params.offset
+    offset = params.offset or 0
+    cursor = params.cursor
     sort = params.sort
 
     # Filters
@@ -572,18 +1068,14 @@ def events_search(
             status_code=400,
         )
 
-    if not request.app.frigate_config.semantic_search.enabled:
-        return JSONResponse(
-            content=(
-                {
-                    "success": False,
-                    "message": "Semantic search is not enabled",
-                }
-            ),
-            status_code=400,
-        )
+    config = request.app.frigate_config
+    if not is_semantic_search_enabled(config):
+        return _semantic_search_disabled_response()
 
     context: EmbeddingsContext = request.app.embeddings
+    enabled_allowed_cameras = semantic_search_enabled_cameras(config, allowed_cameras)
+    candidate_limit = semantic_search_candidate_limit(config)
+    scope_cameras: list[str] = []
 
     selected_columns = [
         Event.id,
@@ -611,10 +1103,23 @@ def events_search(
         requested = set(cameras.split(","))
         filtered = requested.intersection(allowed_cameras)
         if not filtered:
-            return JSONResponse(content=[])
-        event_filters.append(Event.camera << list(filtered))
+            _, index_headers = _semantic_index_metadata(request, config, [])
+            return JSONResponse(content=[], headers=index_headers)
+        enabled_filtered = filtered.intersection(enabled_allowed_cameras)
+        if not enabled_filtered:
+            return _semantic_search_disabled_response()
+        scope_cameras = sorted(enabled_filtered)
+        event_filters.append(Event.camera << list(enabled_filtered))
     else:
-        event_filters.append(Event.camera << allowed_cameras)
+        if allowed_cameras and not enabled_allowed_cameras:
+            return _semantic_search_disabled_response()
+        if not enabled_allowed_cameras:
+            _, index_headers = _semantic_index_metadata(request, config, [])
+            return JSONResponse(content=[], headers=index_headers)
+        scope_cameras = list(enabled_allowed_cameras)
+        event_filters.append(Event.camera << enabled_allowed_cameras)
+
+    metadata, index_headers = _semantic_index_metadata(request, config, scope_cameras)
 
     if labels != "all":
         event_filters.append(Event.label << labels.split(","))
@@ -751,6 +1256,15 @@ def events_search(
             event_filters.append(start_hour_fun >= time_after)
             event_filters.append(start_hour_fun < time_before)
 
+    # Filter candidate events before vector retrieval so a global top-k
+    # window cannot be filled by unauthorized or filtered-out events.
+    eligible_event_query = Event.select(Event.id)
+    if event_filters:
+        eligible_event_query = eligible_event_query.where(
+            reduce(operator.and_, event_filters)
+        )
+    eligible_event_ids = [str(row_id) for row_id in eligible_event_query.scalars()]
+
     # Perform semantic search
     search_results = {}
     if search_type == "similarity":
@@ -774,56 +1288,155 @@ def events_search(
                 status_code=404,
             )
 
-        thumb_result = context.search_thumbnail(search_event)
+        if not is_semantic_search_enabled(config, search_event.camera):
+            return _semantic_search_disabled_response()
+
+        metadata, index_headers = _semantic_index_metadata(
+            request, config, [search_event.camera]
+        )
+        if not eligible_event_ids:
+            return JSONResponse(content=[], headers=index_headers)
+
+        try:
+            thumb_result = context.search_thumbnail(
+                search_event,
+                event_ids=eligible_event_ids,
+                candidate_limit=candidate_limit,
+            )
+        except VectorStoreError:
+            logger.exception("Semantic search vector store query failed")
+            return _semantic_vector_store_unavailable_response(metadata, index_headers)
         thumb_ids = {result[0]: result[1] for result in thumb_result}
         search_results = {
             event_id: {"distance": distance, "source": "thumbnail"}
             for event_id, distance in thumb_ids.items()
         }
     else:
+        if not eligible_event_ids:
+            return JSONResponse(content=[], headers=index_headers)
+
         search_types = search_type.split(",")
 
         # only save stats for multi-modal searches
         save_stats = "thumbnail" in search_types and "description" in search_types
+        requested_modalities = [
+            modality
+            for modality in (VISUAL_MODALITY, DESCRIPTION_MODALITY)
+            if modality in search_types
+        ]
+        weights = fusion_weights_from_config(config)
+        scoring = getattr(context, "semantic_scoring", None)
+        use_shared_scoring = isinstance(scoring, SemanticSearchScoring)
+        if use_shared_scoring:
+            scoring.sync_fusion_weights(weights)
 
-        if "thumbnail" in search_types:
-            thumb_result = context.search_thumbnail(query)
+        raw_thumb: dict[str, float] = {}
+        raw_desc: dict[str, float] = {}
+        norm_thumb: dict[str, float] = {}
+        norm_desc: dict[str, float] = {}
+        thumb_stats: Any = getattr(context, "thumb_stats", None)
+        desc_stats: Any = getattr(context, "desc_stats", None)
 
-            thumb_distances = context.thumb_stats.normalize(
-                [result[1] for result in thumb_result], save_stats
-            )
-
-            thumb_ids = dict(
+        if VISUAL_MODALITY in search_types:
+            try:
+                thumb_result = context.search_thumbnail(
+                    query,
+                    event_ids=eligible_event_ids,
+                    candidate_limit=candidate_limit,
+                )
+            except VectorStoreError:
+                logger.exception("Semantic search vector store query failed")
+                return _semantic_vector_store_unavailable_response(
+                    metadata, index_headers
+                )
+            raw_thumb = {result[0]: float(result[1]) for result in thumb_result}
+            if use_shared_scoring:
+                thumb_stats, thumb_distances = scoring.normalize_with_stats(
+                    VISUAL_MODALITY,
+                    [result[1] for result in thumb_result],
+                    save_stats=save_stats,
+                )
+            else:
+                thumb_distances = thumb_stats.normalize(
+                    [result[1] for result in thumb_result], save_stats
+                )
+            norm_thumb = dict(
                 zip([result[0] for result in thumb_result], thumb_distances)
             )
-            search_results.update(
-                {
-                    event_id: {"distance": distance, "source": "thumbnail"}
-                    for event_id, distance in thumb_ids.items()
-                }
+
+        if DESCRIPTION_MODALITY in search_types:
+            try:
+                desc_result = context.search_description(
+                    query,
+                    event_ids=eligible_event_ids,
+                    candidate_limit=candidate_limit,
+                )
+            except VectorStoreError:
+                logger.exception("Semantic search vector store query failed")
+                return _semantic_vector_store_unavailable_response(
+                    metadata, index_headers
+                )
+            raw_desc = {result[0]: float(result[1]) for result in desc_result}
+            if use_shared_scoring:
+                desc_stats, desc_distances = scoring.normalize_with_stats(
+                    DESCRIPTION_MODALITY,
+                    [result[1] for result in desc_result],
+                    save_stats=save_stats,
+                )
+            else:
+                desc_distances = desc_stats.normalize(
+                    [result[1] for result in desc_result], save_stats
+                )
+            norm_desc = dict(zip([result[0] for result in desc_result], desc_distances))
+
+        candidate_ids = set(norm_thumb).union(norm_desc)
+        for event_id in candidate_ids:
+            visual_distance = norm_thumb.get(event_id)
+            description_distance = norm_desc.get(event_id)
+            visual_score = (
+                _semantic_distance_score(raw_thumb[event_id], thumb_stats)
+                if event_id in raw_thumb
+                else None
             )
-
-        if "description" in search_types:
-            desc_result = context.search_description(query)
-
-            desc_distances = context.desc_stats.normalize(
-                [result[1] for result in desc_result], save_stats
+            description_score = (
+                _semantic_distance_score(raw_desc[event_id], desc_stats)
+                if event_id in raw_desc
+                else None
             )
-
-            desc_ids = dict(zip([result[0] for result in desc_result], desc_distances))
-
-            for event_id, distance in desc_ids.items():
-                if (
-                    event_id not in search_results
-                    or distance < search_results[event_id]["distance"]
-                ):
-                    search_results[event_id] = {
-                        "distance": distance,
-                        "source": "description",
-                    }
+            fusion = fuse_modality_results(
+                visual_distance=visual_distance,
+                description_distance=description_distance,
+                visual_score=visual_score,
+                description_score=description_score,
+                weights=weights,
+                requested_modalities=requested_modalities,
+            )
+            if fusion is None:
+                continue
+            search_results[event_id] = {
+                "distance": fusion.fused_distance,
+                "source": fusion.sources[0],
+                "score": fusion.final_score,
+                "sources": list(fusion.sources),
+                "missing_modalities": list(fusion.missing_modalities),
+                "fusion_version": fusion.fusion_version,
+            }
 
     if not search_results:
-        return JSONResponse(content=[])
+        return JSONResponse(content=[], headers=index_headers)
+
+    effective_sort = _resolve_event_search_sort(sort, bool(search_results))
+    cursor_tuple: tuple[float | str, ...] | None = None
+    if cursor is not None:
+        if offset:
+            return _invalid_event_search_cursor_response()
+        try:
+            cursor_primary, cursor_event_id = _decode_event_search_cursor(
+                cursor, effective_sort
+            )
+        except ValueError:
+            return _invalid_event_search_cursor_response()
+        cursor_tuple = (*cursor_primary, cursor_event_id)
 
     # Fetch events in a single query
     events_query = Event.select(*selected_columns).join(
@@ -840,7 +1453,7 @@ def events_search(
     if search_results:
         events_query = events_query.where(Event.id << list(search_results.keys()))
 
-    # sorts below are stable, so this orders ties for offset paging
+    # Explicit event id tie breaking keeps cursor and offset paging stable.
     events_query = events_query.order_by(Event.id)
 
     # Fetch events and process them in a single pass
@@ -867,42 +1480,44 @@ def events_search(
         }
 
         if event["id"] in search_results:
-            processed_event["search_distance"] = search_results[event["id"]]["distance"]
-            processed_event["search_source"] = search_results[event["id"]]["source"]
+            result = search_results[event["id"]]
+            processed_event["search_distance"] = result["distance"]
+            processed_event["search_source"] = result["source"]
+            if "score" in result:
+                processed_event["search_score"] = result["score"]
+                processed_event["search_sources"] = result["sources"]
+                processed_event["search_missing_modalities"] = result[
+                    "missing_modalities"
+                ]
+                processed_event["search_fusion_version"] = result["fusion_version"]
 
         processed_events.append(processed_event)
 
-    if (sort is None or sort == "relevance") and search_results:
-        processed_events.sort(key=lambda x: x.get("search_distance", float("inf")))
-    elif sort == "score_asc":
-        processed_events.sort(key=lambda x: x["data"]["score"])
-    elif sort == "score_desc":
-        processed_events.sort(key=lambda x: x["data"]["score"], reverse=True)
-    elif sort == "speed_asc":
-        processed_events.sort(
-            key=lambda x: (
-                x["data"].get("average_estimated_speed") is None,
-                x["data"].get("average_estimated_speed"),
-            )
-        )
-    elif sort == "speed_desc":
-        processed_events.sort(
-            key=lambda x: (
-                x["data"].get("average_estimated_speed") is None,
-                x["data"].get("average_estimated_speed", float("-inf")),
-            ),
-            reverse=True,
-        )
-    elif sort == "date_asc":
-        processed_events.sort(key=lambda x: x["start_time"])
-    else:
-        # "date_desc" default
-        processed_events.sort(key=lambda x: x["start_time"], reverse=True)
+    processed_events.sort(
+        key=lambda event: _event_search_sort_tuple(event, effective_sort)
+    )
 
-    # Limit the number of events returned
-    processed_events = processed_events[offset:][:limit]
+    if cursor_tuple is not None:
+        processed_events = [
+            event
+            for event in processed_events
+            if _event_search_sort_tuple(event, effective_sort) > cursor_tuple
+        ]
+        offset = 0
 
-    return JSONResponse(content=processed_events)
+    page_limit = 50 if limit is None else limit
+    total_matching = len(processed_events)
+    page = processed_events[offset : offset + page_limit]
+    headers: dict[str, str] = dict(index_headers)
+    if page and offset + page_limit < total_matching:
+        last_primary_key = _event_search_primary_key(page[-1], effective_sort)
+        headers[EVENT_SEARCH_CURSOR_HEADER] = _encode_event_search_cursor(
+            effective_sort,
+            last_primary_key,
+            str(page[-1]["id"]),
+        )
+
+    return JSONResponse(content=page, headers=headers)
 
 
 @router.get("/events/summary", dependencies=[Depends(allow_any_authenticated())])
@@ -913,15 +1528,46 @@ def events_summary(
     tz_name = params.timezone
     has_clip = params.has_clip
     has_snapshot = params.has_snapshot
+    cameras = params.cameras
+    try:
+        selected_fields = parse_fields(
+            params.fields, _EVENT_SUMMARY_FIELDS, default=None
+        )
+    except ListQueryError as err:
+        return JSONResponse(
+            content={"success": False, "message": str(err)}, status_code=400
+        )
+
+    cursor_key: tuple[str, ...] | None = None
+    if params.cursor:
+        try:
+            cursor_payload = decode_list_cursor(params.cursor, expected_length=6)
+        except ListQueryError:
+            return JSONResponse(
+                content={"success": False, "message": "Invalid cursor"},
+                status_code=400,
+            )
+        if not all(isinstance(value, str) for value in cursor_payload):
+            return JSONResponse(
+                content={"success": False, "message": "Invalid cursor"},
+                status_code=400,
+            )
+        cursor_key = tuple(cursor_payload)
+
+    if cameras not in (None, "all"):
+        requested = set(unquote(cameras).split(","))
+        camera_list = sorted(requested.intersection(allowed_cameras))
+    else:
+        camera_list = list(allowed_cameras)
+
+    if not camera_list:
+        return JSONResponse(content=[])
 
     clauses = []
-
     if has_clip is not None:
         clauses.append(Event.has_clip == has_clip)
-
     if has_snapshot is not None:
         clauses.append(Event.has_snapshot == has_snapshot)
-
     if len(clauses) == 0:
         clauses.append(True)
 
@@ -930,7 +1576,7 @@ def events_summary(
             fn.MIN(Event.start_time).alias("min_time"),
             fn.MAX(Event.start_time).alias("max_time"),
         )
-        .where(reduce(operator.and_, clauses) & (Event.camera << allowed_cameras))
+        .where(reduce(operator.and_, clauses) & (Event.camera << camera_list))
         .dicts()
         .get()
     )
@@ -971,7 +1617,7 @@ def events_summary(
             )
             .where(
                 reduce(operator.and_, clauses)
-                & (Event.camera << allowed_cameras)
+                & (Event.camera << camera_list)
                 & (Event.start_time >= period_start)
                 & (Event.start_time <= period_end)
             )
@@ -1009,7 +1655,21 @@ def events_summary(
                     "count": int(g.count or 0),
                 }
 
-    return JSONResponse(content=sorted(grouped.values(), key=lambda x: x["day"]))
+    rows = sorted(grouped.values(), key=_event_summary_key)
+    if cursor_key is not None:
+        rows = [row for row in rows if _event_summary_key(row) > cursor_key]
+
+    page_limit = params.limit if params.limit is not None else len(rows)
+    has_more = len(rows) > page_limit
+    if has_more:
+        rows = rows[:page_limit]
+
+    headers: dict[str, str] = {}
+    if has_more and rows:
+        headers["X-Next-Cursor"] = encode_list_cursor(_event_summary_key(rows[-1]))
+
+    content = [project_fields(row, selected_fields) for row in rows]
+    return JSONResponse(content=content, headers=headers)
 
 
 @router.get(
@@ -1525,8 +2185,8 @@ async def set_description(
 
     if context is not None:
         if len(new_description) > 0:
-            # If semantic search is enabled, update the index
-            if request.app.frigate_config.semantic_search.enabled:
+            # If semantic search is enabled for this camera, update the index
+            if is_semantic_search_enabled(request.app.frigate_config, event.camera):
                 await asyncio.to_thread(
                     context.update_description, event_id, new_description
                 )
@@ -1620,7 +2280,7 @@ def generate_description_embedding(
     new_description = body.description
 
     # If semantic search is enabled, update the index
-    if request.app.frigate_config.semantic_search.enabled:
+    if is_semantic_search_enabled(request.app.frigate_config):
         context: EmbeddingsContext = request.app.embeddings
         if len(new_description) > 0:
             result = context.generate_description_embedding(
@@ -1855,14 +2515,8 @@ def create_trigger_embedding(
     name: str,
 ):
     try:
-        if not request.app.frigate_config.semantic_search.enabled:
-            return JSONResponse(
-                content={
-                    "success": False,
-                    "message": "Semantic search is not enabled",
-                },
-                status_code=400,
-            )
+        if not is_semantic_search_enabled(request.app.frigate_config, camera_name):
+            return _semantic_search_disabled_response()
 
         # Check if trigger already exists
         if (
@@ -2008,14 +2662,8 @@ def update_trigger_embedding(
     body: TriggerEmbeddingBody,
 ):
     try:
-        if not request.app.frigate_config.semantic_search.enabled:
-            return JSONResponse(
-                content={
-                    "success": False,
-                    "message": "Semantic search is not enabled",
-                },
-                status_code=400,
-            )
+        if not is_semantic_search_enabled(request.app.frigate_config, camera_name):
+            return _semantic_search_disabled_response()
 
         context: EmbeddingsContext = request.app.embeddings
         # Generate embedding based on type
@@ -2285,3 +2933,24 @@ def get_triggers_status(
             content=({"success": False, "message": "Error fetching trigger status"}),
             status_code=400,
         )
+
+
+@router.get(
+    "/semantic/index/status",
+    dependencies=[Depends(require_role(["admin"]))],
+    summary="Get semantic index status",
+    description="Returns semantic search index coverage and backfill status.",
+)
+def semantic_index_status(request: Request):
+    config = request.app.frigate_config
+    camera_ids = sorted(getattr(config, "cameras", {}).keys())
+    enabled = is_semantic_search_enabled(config)
+    enabled_cameras = sorted(semantic_search_enabled_cameras(config, camera_ids))
+    metadata, _ = _semantic_index_metadata(request, config, enabled_cameras)
+    return JSONResponse(
+        content={
+            "enabled": enabled,
+            "enabled_cameras": enabled_cameras,
+            "status": metadata,
+        }
+    )

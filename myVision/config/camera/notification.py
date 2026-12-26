@@ -31,6 +31,11 @@ class NotificationConfig(FrigateBaseModel):
         title="Notification email",
         description="Email address used for push notifications or required by certain notification providers.",
     )
+    channels: list[str] | None = Field(
+        default=None,
+        title="Notification channels",
+        description="Channels that may receive notifications for this camera. Leave unset to allow every enabled channel. The reserved name web_push selects browser push. A channel that is not selected never receives a notification of this camera, even when a route selects it.",
+    )
     cooldown: int = Field(
         default=0,
         ge=0,

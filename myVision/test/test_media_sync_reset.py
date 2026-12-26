@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from peewee import SqliteDatabase
 
+from myVision.comms.review_updater import stop_review_reset_publisher
 from myVision.const import UPDATE_JOB_STATE
 from myVision.jobs.media_sync import MediaSyncJob, MediaSyncRunner
 from myVision.models import (
@@ -85,6 +86,10 @@ class TestMediaSyncReset(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def tearDown(self):
+        # reset_all_media creates the process-wide reset publisher. Its socket
+        # has to be closed here, otherwise it is finalized at interpreter exit
+        # while a thread of another test still imports modules.
+        stop_review_reset_publisher()
         self.db.close()
 
     def _write(self, path: str, content: bytes = b"data") -> str:
@@ -275,7 +280,9 @@ class TestMediaSyncReset(unittest.TestCase):
         active_path = self._write(active.thumb_path)
         unfinished_path = self._write(unfinished.thumb_path)
 
-        with patch("myVision.util.media.get_review_reset_publisher") as publisher_getter:
+        with patch(
+            "myVision.util.media.get_review_reset_publisher"
+        ) as publisher_getter:
             publisher = publisher_getter.return_value
             result = reset_review_thumbnails()
 
@@ -309,7 +316,9 @@ class TestMediaSyncReset(unittest.TestCase):
         )
         thumb_path = self._write(review.thumb_path)
 
-        with patch("myVision.util.media.get_review_reset_publisher") as publisher_getter:
+        with patch(
+            "myVision.util.media.get_review_reset_publisher"
+        ) as publisher_getter:
             publisher = publisher_getter.return_value
             publisher.publish.side_effect = RuntimeError("maintainer offline")
             with self.assertLogs("myVision.util.media", level="WARNING") as logs:
@@ -328,7 +337,9 @@ class TestMediaSyncReset(unittest.TestCase):
         )
 
     def test_review_reset_publishes_empty_ids_with_no_reviews(self):
-        with patch("myVision.util.media.get_review_reset_publisher") as publisher_getter:
+        with patch(
+            "myVision.util.media.get_review_reset_publisher"
+        ) as publisher_getter:
             publisher = publisher_getter.return_value
             result = reset_review_thumbnails()
 

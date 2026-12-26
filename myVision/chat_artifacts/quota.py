@@ -2,6 +2,7 @@
 
 import logging
 import threading
+from typing import Any, cast
 
 from peewee import fn
 
@@ -34,14 +35,18 @@ def check_quota(
     max_total_mb: int,
 ) -> None:
     """Raise ArtifactQuotaError when one more artifact would exceed the quota."""
-    row = (
-        ChatArtifact.select(
-            fn.COUNT(ChatArtifact.id).alias("count"),
-            fn.COALESCE(fn.SUM(ChatArtifact.size_bytes), 0).alias("total"),
-        )
-        .where(ChatArtifact.conversation_id == conversation_id)
-        .dicts()
-        .get()
+    # .dicts() yields mapping rows, which the peewee stubs do not model
+    row = cast(
+        dict[str, Any],
+        (
+            ChatArtifact.select(
+                fn.COUNT(ChatArtifact.id).alias("count"),
+                fn.COALESCE(fn.SUM(ChatArtifact.size_bytes), 0).alias("total"),
+            )
+            .where(ChatArtifact.conversation_id == conversation_id)
+            .dicts()
+            .get()
+        ),
     )
     count = int(row["count"] or 0)
     total_bytes = int(row["total"] or 0)

@@ -1,12 +1,10 @@
 """SQLite-vec embeddings database."""
 
 import base64
-import json
 import logging
 import os
 import sys
 import threading
-from json.decoder import JSONDecodeError
 from multiprocessing.synchronize import Event as MpEvent
 from typing import Any
 
@@ -16,7 +14,7 @@ from pathvalidate import ValidationError, sanitize_filename
 
 from myVision.comms.embeddings_updater import EmbeddingsRequestEnum, EmbeddingsRequestor
 from myVision.config import FrigateConfig
-from myVision.const import CONFIG_DIR, FACE_DIR, PROCESS_PRIORITY_HIGH
+from myVision.const import FACE_DIR, PROCESS_PRIORITY_HIGH
 from myVision.data_processing.common.target_candidates import (
     TARGET_CANDIDATE_TIMEOUT_MS,
 )
@@ -24,12 +22,26 @@ from myVision.data_processing.types import DataProcessorMetrics
 from myVision.db.sqlitevecq import SqliteVecQueueDatabase
 from myVision.frame_privacy.status import install_stats_channel
 from myVision.models import Event
+from myVision.scale.config_policy import (
+    DEFAULT_SEMANTIC_SEARCH_CANDIDATE_LIMIT,
+    MAX_SEMANTIC_SEARCH_CANDIDATE_LIMIT,
+)
+from myVision.scale.semantic_scoring import (
+    DESCRIPTION_MODALITY,
+    VISUAL_MODALITY,
+    FusionWeights,
+    InMemorySemanticScoringStore,
+    SemanticScoringStore,
+    SemanticSearchScoring,
+    SharedNormalizationStats,
+    SqliteSemanticScoringStore,
+    semantic_search_model_version,
+)
+from myVision.scale.vector import ModelVersion
 from myVision.util.builtin import serialize
 from myVision.util.classification import kickoff_model_training
 from myVision.util.path import safe_join
 from myVision.util.process import FrigateProcess
-
-from .util import ZScoreNormalization
 
 logger = logging.getLogger(__name__)
 
@@ -86,41 +98,125 @@ class EmbeddingProcess(FrigateProcess):
 
 
 class EmbeddingsContext:
-    def __init__(self, db: SqliteVecQueueDatabase):
+    def __init__(
+        self,
+        db: SqliteVecQueueDatabase,
+        candidate_limit: int = DEFAULT_SEMANTIC_SEARCH_CANDIDATE_LIMIT,
+        *,
+        semantic_model: ModelVersion | None = None,
+        fusion_weights: FusionWeights | None = None,
+        scoring_store: SemanticScoringStore | None = None,
+    ):
         self.db = db
-        self.thumb_stats = ZScoreNormalization()
-        self.desc_stats = ZScoreNormalization()
+        self.candidate_limit = candidate_limit
         self.requestor = EmbeddingsRequestor()
+        self._owns_scoring_store = False
 
-        # load stats from disk
-        stats_file = os.path.join(CONFIG_DIR, ".search_stats.json")
-        try:
-            with open(stats_file) as f:
-                data = json.loads(f.read())
-                self.thumb_stats.from_dict(data["thumb_stats"])
-                self.desc_stats.from_dict(data["desc_stats"])
-        except FileNotFoundError:
-            pass
-        except JSONDecodeError:
-            logger.warning("Failed to decode semantic search stats, clearing file")
-            try:
-                with open(stats_file, "w") as f:
-                    f.write("")
-            except OSError as e:
-                logger.error(f"Failed to clear corrupted stats file: {e}")
+        store = scoring_store
+        if store is None:
+            database = getattr(db, "database", None)
+            if (
+                isinstance(database, str)
+                and database
+                and database != ":memory:"
+                and not database.startswith("file:")
+            ):
+                try:
+                    store = SqliteSemanticScoringStore(database)
+                    self._owns_scoring_store = True
+                except Exception:
+                    logger.exception(
+                        "Failed to initialize shared semantic scoring store; "
+                        "falling back to process-local statistics"
+                    )
+                    store = InMemorySemanticScoringStore()
+            else:
+                store = InMemorySemanticScoringStore()
+
+        model = semantic_model or semantic_search_model_version(None)
+        weights = fusion_weights or FusionWeights()
+        self.semantic_scoring = SemanticSearchScoring(model, store, weights)
+        self.thumb_stats = SharedNormalizationStats(
+            self.semantic_scoring, VISUAL_MODALITY
+        )
+        self.desc_stats = SharedNormalizationStats(
+            self.semantic_scoring, DESCRIPTION_MODALITY
+        )
 
     def stop(self):
-        """Write the stats to disk as JSON on exit."""
-        contents = {
-            "thumb_stats": self.thumb_stats.to_dict(),
-            "desc_stats": self.desc_stats.to_dict(),
-        }
-        with open(os.path.join(CONFIG_DIR, ".search_stats.json"), "w") as f:
-            json.dump(contents, f)
+        """Close shared scoring resources and stop the embeddings requestor."""
+        if getattr(self, "_owns_scoring_store", False):
+            close = getattr(self.semantic_scoring.store, "close", None)
+            if callable(close):
+                close()
+            self._owns_scoring_store = False
         self.requestor.stop()
 
+    def _effective_candidate_limit(self, candidate_limit: int | None) -> int:
+        if candidate_limit is not None:
+            if type(candidate_limit) is not int or candidate_limit < 1:
+                raise ValueError("candidate_limit must be a positive integer")
+            return min(candidate_limit, MAX_SEMANTIC_SEARCH_CANDIDATE_LIMIT)
+        configured = getattr(
+            self, "candidate_limit", DEFAULT_SEMANTIC_SEARCH_CANDIDATE_LIMIT
+        )
+        if type(configured) is not int or configured < 1:
+            return DEFAULT_SEMANTIC_SEARCH_CANDIDATE_LIMIT
+        return min(configured, MAX_SEMANTIC_SEARCH_CANDIDATE_LIMIT)
+
+    def _search_vector_candidates(
+        self,
+        table: str,
+        column: str,
+        query_embedding: bytes,
+        event_ids: list[str] | None = None,
+        candidate_limit: int | None = None,
+    ) -> list[tuple[str, float]]:
+        limit = self._effective_candidate_limit(candidate_limit)
+        allowed_ids: set[str] | None = None
+        if event_ids is not None:
+            allowed_ids = {str(event_id) for event_id in event_ids}
+            if not allowed_ids:
+                return []
+            target = min(limit, len(allowed_ids))
+        else:
+            target = limit
+
+        k = limit
+        max_k = max(MAX_SEMANTIC_SEARCH_CANDIDATE_LIMIT, k)
+        while True:
+            sql_query = f"""
+                SELECT
+                    id,
+                    distance
+                FROM {table}
+                WHERE {column} MATCH ?
+                    AND k = {k}
+                ORDER BY distance, id
+            """
+            rows = self.db.execute_sql(sql_query, [query_embedding]).fetchall()
+            matched: dict[str, float] = {}
+            for row in rows:
+                event_id = str(row[0])
+                if allowed_ids is not None and event_id not in allowed_ids:
+                    continue
+                distance = float(row[1])
+                if event_id not in matched or distance < matched[event_id]:
+                    matched[event_id] = distance
+            if len(matched) >= target or len(rows) < k or k >= max_k:
+                ordered = sorted(matched.items(), key=lambda item: (item[1], item[0]))
+                return [(event_id, distance) for event_id, distance in ordered[:target]]
+            next_k = min(k * 2, max_k)
+            if next_k <= k:
+                ordered = sorted(matched.items(), key=lambda item: (item[1], item[0]))
+                return [(event_id, distance) for event_id, distance in ordered[:target]]
+            k = next_k
+
     def search_thumbnail(
-        self, query: Event | str, event_ids: list[str] = None
+        self,
+        query: Event | str,
+        event_ids: list[str] | None = None,
+        candidate_limit: int | None = None,
     ) -> list[tuple[str, float]]:
         if query.__class__ == Event:
             cursor = self.db.execute_sql(
@@ -155,33 +251,19 @@ class EmbeddingsContext:
 
             query_embedding = serialize(data)
 
-        sql_query = """
-            SELECT
-                id,
-                distance
-            FROM vec_thumbnails
-            WHERE thumbnail_embedding MATCH ?
-                AND k = 100
-        """
-
-        # Add the IN clause if event_ids is provided and not empty
-        # this is the only filter supported by sqlite-vec as of 0.1.3
-        # but it seems to be broken in this version
-        if event_ids:
-            sql_query += " AND id IN ({})".format(",".join("?" * len(event_ids)))
-
-        # order by distance DESC is not implemented in this version of sqlite-vec
-        # when it's implemented, we can use cosine similarity
-        sql_query += " ORDER BY distance"
-
-        parameters = [query_embedding] + event_ids if event_ids else [query_embedding]
-
-        results = self.db.execute_sql(sql_query, parameters).fetchall()
-
-        return results
+        return self._search_vector_candidates(
+            "vec_thumbnails",
+            "thumbnail_embedding",
+            query_embedding,
+            event_ids,
+            candidate_limit,
+        )
 
     def search_description(
-        self, query_text: str, event_ids: list[str] = None
+        self,
+        query_text: str,
+        event_ids: list[str] | None = None,
+        candidate_limit: int | None = None,
     ) -> list[tuple[str, float]]:
         data = self.requestor.send_data(
             EmbeddingsRequestEnum.generate_search.value, query_text
@@ -192,31 +274,13 @@ class EmbeddingsContext:
 
         query_embedding = serialize(data)
 
-        # Prepare the base SQL query
-        sql_query = """
-            SELECT
-                id,
-                distance
-            FROM vec_descriptions
-            WHERE description_embedding MATCH ?
-                AND k = 100
-        """
-
-        # Add the IN clause if event_ids is provided and not empty
-        # this is the only filter supported by sqlite-vec as of 0.1.3
-        # but it seems to be broken in this version
-        if event_ids:
-            sql_query += " AND id IN ({})".format(",".join("?" * len(event_ids)))
-
-        # order by distance DESC is not implemented in this version of sqlite-vec
-        # when it's implemented, we can use cosine similarity
-        sql_query += " ORDER BY distance"
-
-        parameters = [query_embedding] + event_ids if event_ids else [query_embedding]
-
-        results = self.db.execute_sql(sql_query, parameters).fetchall()
-
-        return results
+        return self._search_vector_candidates(
+            "vec_descriptions",
+            "description_embedding",
+            query_embedding,
+            event_ids,
+            candidate_limit,
+        )
 
     def register_face(self, face_name: str, image_data: bytes) -> dict[str, Any]:
         return self.requestor.send_data(

@@ -580,6 +580,19 @@ The following table describes what each reset type deletes. Events themselves ar
 
 Reset results report `files_deleted`, `records_deleted`, `skipped`, and `bytes_reclaimed` for each media type, plus the same fields in `totals`. `skipped` counts in-progress exports that were deliberately kept. A file that disappears between scanning and deletion is not counted as deleted and does not fail the job. Errors are recorded per media type, and one type failing does not stop the remaining types.
 
+### Edge nodes in control-plane deployments
+
+In `control-plane` mode, `POST /api/media/sync` keeps the existing local control-plane sync or reset and also sends a `media_sync` command to each currently registered and connected edge node. Both normal orphan sync and reset mode cover edge nodes with the same `media_types` selection. The command travels over the authenticated edge WebSocket connection registered at `/edge/connect`; it does not use SSH or store remote shell credentials. In `all-in-one` mode no edge command is sent and the response shape is unchanged.
+
+The top-level media type fields and `totals` in the job result continue to describe control-plane local results only. In control-plane mode the result also includes:
+
+- `edge_nodes`: one entry per node considered at task start, with `node_id`, `status`, `command_id`, `results`, `totals`, and `error`. `status` is `success`, `failed`, `offline`, or `timeout`.
+- `edge_totals`: `files_deleted`, `records_deleted`, `skipped`, and `bytes_reclaimed` summed only from nodes that returned a successful result. Nodes that failed, were offline, or timed out are excluded.
+
+Node results use the same fixed statistics fields as control-plane results, plus `supported` to mark media types an edge node does not manage. Edge nodes support `recordings`, `event_snapshots`, and `events` for both normal sync and reset. The `all` selection expands to those three types on an edge node. `event_thumbnails`, `review_thumbnails`, `previews`, `exports`, and `face_attempts` return zero counts with `supported: false` on edge nodes. Edge reset clears local indexes, files, outbox entries, and idempotency markers for the selected types so deleted media is not replayed later.
+
+Offline, disconnected, timed-out, or erroring nodes are recorded with their status and a sanitized error summary, and they do not block control-plane cleanup or other online nodes. The control plane waits up to 300 seconds by default for edge results, ignores late or mismatched command results, and does not automatically retry destructive commands. Edge results are limited to fixed statistics and sanitized error text, so local paths, credentials, and signed URLs are not returned. A control-plane job with no connected edge nodes completes normally with an empty `edge_nodes` list. Verbose reports remain control-plane only and do not create local report files from edge results.
+
 ## Understanding storage usage
 
 The storage usage Frigate reports will not exactly match what the operating system reports with `df` or `du`. This is expected, not a bug. The sections below explain how Frigate derives its storage figures and why they differ from the disk's own accounting.

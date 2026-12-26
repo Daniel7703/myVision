@@ -17,6 +17,7 @@ const sidebars: SidebarsConfig = {
     ],
     Guides: [
       "guides/getting_started",
+      "guides/scale_deployment",
       "guides/ha_notifications",
       "guides/ha_network_storage",
       "guides/reverse_proxy",
@@ -32,6 +33,7 @@ const sidebars: SidebarsConfig = {
     Configuration: [
       "configuration/config",
       "configuration/config_overrides",
+      "configuration/scale",
       "configuration/frame_privacy",
       "configuration/detection_finetune",
       {
@@ -208,6 +210,11 @@ const sidebars: SidebarsConfig = {
     Development: [
       "development/contributing",
       "development/testing",
+      "development/scale-baseline",
+      "development/scale-capacity-validation",
+      "development/scale-resilience-drills",
+      "development/scale-operations-runbook",
+      "development/scale-architecture",
       "development/genai-behavior-benchmark",
       "development/genai-benchmark-results",
       "development/contributing-boards",

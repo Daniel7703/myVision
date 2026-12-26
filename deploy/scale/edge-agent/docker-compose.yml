@@ -1,0 +1,15 @@
+services:
+  frigate-edge-agent:
+    image: ghcr.io/daniel7703/myvision:stable
+    container_name: frigate-edge-agent
+    restart: unless-stopped
+    shm_size: "256mb"
+    environment:
+      FRIGATE_DEPLOYMENT_MODE: edge-agent
+      FRIGATE_NODE_ID: edge-1
+      FRIGATE_CONTROL_PLANE_URL: ws://control-plane:5001/edge/connect
+      FRIGATE_EDGE_ROOT_DIR: /config/edge
+    volumes:
+      - ./config:/config
+      - ./media:/media/frigate
+      - /etc/localtime:/etc/localtime:ro

@@ -134,6 +134,7 @@ export type MediaSyncStats = {
   bytes_reclaimed: number;
   aborted: boolean;
   error: string | null;
+  supported?: boolean;
 };
 
 export type MediaSyncTotals = {
@@ -144,6 +145,23 @@ export type MediaSyncTotals = {
   records_deleted: number;
   skipped: number;
   bytes_reclaimed: number;
+};
+
+export type MediaSyncEdgeTotals = Pick<
+  MediaSyncTotals,
+  "files_deleted" | "records_deleted" | "skipped" | "bytes_reclaimed"
+>;
+
+export type MediaSyncEdgeNodeStatus =
+  "success" | "failed" | "offline" | "timeout";
+
+export type MediaSyncEdgeNode = {
+  node_id: string;
+  status: MediaSyncEdgeNodeStatus;
+  command_id: string;
+  results: Record<string, MediaSyncStats>;
+  totals: MediaSyncEdgeTotals;
+  error: string | null;
 };
 
 export type MediaSyncResults = {
@@ -157,6 +175,8 @@ export type MediaSyncResults = {
   events?: MediaSyncStats;
   face_attempts?: MediaSyncStats;
   totals: MediaSyncTotals;
+  edge_nodes?: MediaSyncEdgeNode[];
+  edge_totals?: MediaSyncEdgeTotals;
 };
 
 export type Job<TResults = unknown> = {

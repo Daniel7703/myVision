@@ -8,8 +8,10 @@ import {
 import { ComponentType, ReactNode, useContext } from "react";
 import { isValidElement } from "react";
 import { FieldMessagesContext } from "../../FieldMessagesContext";
+import { ChannelInstanceHeaderContext } from "./ChannelInstanceHeaderContext";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { FieldOverrideMarker } from "./FieldOverrideMarker";
 import { useTranslation } from "react-i18next";
 import { isNullableUnionSchema } from "../fields/nullableUtils";
 import { getTranslatedLabel } from "@/utils/i18n";
@@ -98,6 +100,17 @@ export function FieldTemplate(props: FieldTemplateProps) {
   ]);
   const { getLocaleDocUrl } = useDocDomain();
   const allFieldMessages = useContext(FieldMessagesContext);
+  const inChannelInstanceHeader = useContext(ChannelInstanceHeaderContext);
+
+  if (inChannelInstanceHeader) {
+    return (
+      <div className="flex flex-col items-end gap-1">
+        {children}
+        {errors}
+        {help}
+      </div>
+    );
+  }
 
   if (hidden) {
     return <div className="hidden">{children}</div>;
@@ -223,6 +236,20 @@ export function FieldTemplate(props: FieldTemplateProps) {
           formContext?.sectionPath,
           pathSegments.join("."),
         )
+      : undefined;
+
+  // Sections that opt in (frame_privacy) mark fields the camera overrides and
+  // offer a single-field restore. Object fields, multi-schema wrappers,
+  // additional properties and array items are skipped.
+  const fieldOverrideContext = formContext?.fieldOverride;
+  const fieldOverrideStatus =
+    fieldOverrideContext &&
+    displayLabel &&
+    !isObjectField &&
+    !isMultiSchemaWrapper &&
+    !isAdditionalProperty &&
+    !fieldPath.some((segment) => typeof segment === "number")
+      ? fieldOverrideContext.getStatus(fieldPath)
       : undefined;
 
   // Use schema title/description as primary source (from JSON Schema)
@@ -499,12 +526,41 @@ export function FieldTemplate(props: FieldTemplateProps) {
   const errorsProps = errors?.props as { errors?: unknown[] } | undefined;
   const hasFieldErrors = !!errors && (errorsProps?.errors?.length ?? 0) > 0;
 
+  const renderFieldOverrideMarker = () => {
+    if (!fieldOverrideContext || !fieldOverrideStatus) {
+      return null;
+    }
+
+    return (
+      <FieldOverrideMarker
+        status={fieldOverrideStatus}
+        onRestore={() => fieldOverrideContext.restore(fieldPath)}
+        disabled={disabled || readonly}
+      />
+    );
+  };
+
+  // The marker stays outside the label so the restore button does not toggle
+  // the field it belongs to.
+  const withFieldOverrideMarker = (labelNode: ReactNode) => {
+    if (!fieldOverrideStatus) {
+      return labelNode;
+    }
+
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {labelNode}
+        {renderFieldOverrideMarker()}
+      </div>
+    );
+  };
+
   const renderStandardLabel = () => {
     if (!shouldRenderStandardLabel) {
       return null;
     }
 
-    return (
+    return withFieldOverrideMarker(
       <Label
         htmlFor={id}
         className={cn(
@@ -522,7 +578,7 @@ export function FieldTemplate(props: FieldTemplateProps) {
             className="ml-2"
           />
         )}
-      </Label>
+      </Label>,
     );
   };
 
@@ -531,7 +587,7 @@ export function FieldTemplate(props: FieldTemplateProps) {
       return null;
     }
 
-    return (
+    return withFieldOverrideMarker(
       <Label
         htmlFor={id}
         className={cn("text-sm font-medium", isModified && "text-unsaved")}
@@ -545,7 +601,7 @@ export function FieldTemplate(props: FieldTemplateProps) {
             className="ml-2"
           />
         )}
-      </Label>
+      </Label>,
     );
   };
 
@@ -554,7 +610,7 @@ export function FieldTemplate(props: FieldTemplateProps) {
       return null;
     }
 
-    return (
+    return withFieldOverrideMarker(
       <Label
         htmlFor={id}
         className={cn(
@@ -572,7 +628,7 @@ export function FieldTemplate(props: FieldTemplateProps) {
             className="ml-2"
           />
         )}
-      </Label>
+      </Label>,
     );
   };
 
@@ -672,7 +728,17 @@ export function FieldTemplate(props: FieldTemplateProps) {
       <div className="flex flex-col space-y-6">
         {beforeContent}
         {beforeMessagesContent}
-        <div className={cn("space-y-1")} data-field-id={translationPath}>
+        <div
+          className={cn("space-y-1")}
+          data-field-id={translationPath}
+          data-field-override={
+            fieldOverrideStatus
+              ? fieldOverrideStatus.isOverridden
+                ? "overridden"
+                : "inherited"
+              : undefined
+          }
+        >
           {renderStandardLabel()}
           {renderFieldLayout()}
 

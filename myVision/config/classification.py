@@ -1,7 +1,7 @@
 import re
 from enum import Enum
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from .base import FrigateBaseModel
 
@@ -224,6 +224,13 @@ class SemanticSearchConfig(FrigateBaseModel):
                 return v
         return v
 
+    @model_validator(mode="after")
+    def validate_fusion_weights(self) -> "SemanticSearchConfig":
+        total = self.visual_weight + self.description_weight
+        if abs(total - 1.0) > 1e-6:
+            raise ValueError("visual_weight and description_weight must sum to 1")
+        return self
+
     model_size: ModelSizeEnum = Field(
         default=ModelSizeEnum.small,
         title="Model size",
@@ -233,6 +240,33 @@ class SemanticSearchConfig(FrigateBaseModel):
         default=None,
         title="Device",
         description="This is an override, to target a specific device. See https://onnxruntime.ai/docs/execution-providers/ for more information",
+    )
+    candidate_limit: int = Field(
+        default=500,
+        ge=1,
+        le=1_000_000,
+        title="Candidate expansion limit",
+        description="Maximum number of vector candidates retrieved per semantic search before filtering and pagination.",
+    )
+    fusion_version: str = Field(
+        default="v1",
+        min_length=1,
+        title="Fusion weights version",
+        description="Version label stored with semantic search visual and description fusion weights.",
+    )
+    visual_weight: float = Field(
+        default=0.65,
+        ge=0.0,
+        le=1.0,
+        title="Visual fusion weight",
+        description="Weight for thumbnail similarity when fusing visual and description results.",
+    )
+    description_weight: float = Field(
+        default=0.35,
+        ge=0.0,
+        le=1.0,
+        title="Description fusion weight",
+        description="Weight for description similarity when fusing visual and description results; must sum to 1 with visual_weight.",
     )
 
 
@@ -273,6 +307,11 @@ class TriggerConfig(FrigateBaseModel):
 
 
 class CameraSemanticSearchConfig(FrigateBaseModel):
+    enabled: bool | None = Field(
+        default=None,
+        title="Enable semantic search for camera",
+        description="Optional camera-level override. Unset inherits the site value, which inherits the global setting.",
+    )
     triggers: dict[str, TriggerConfig] = Field(
         default={},
         title="Triggers",

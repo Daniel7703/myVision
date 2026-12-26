@@ -8,7 +8,7 @@ from functools import reduce
 from pathlib import Path
 from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse
 from peewee import fn, operator
@@ -33,6 +33,13 @@ from myVision.const import (
     STREAM_TYPE_SUB,
 )
 from myVision.models import Event, Recordings
+from myVision.scale.list_pagination import (
+    ListQueryError,
+    decode_list_cursor,
+    encode_list_cursor,
+    parse_fields,
+    project_fields,
+)
 from myVision.util.recording_coverage import (
     coverage_spans,
     known_video_codecs,
@@ -46,6 +53,27 @@ from myVision.util.time import get_dst_transitions
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=[Tags.recordings])
+
+_RECORDING_LIST_FIELDS = frozenset(
+    {
+        "id",
+        "start_time",
+        "end_time",
+        "segment_size",
+        "motion",
+        "objects",
+        "motion_heatmap",
+        "duration",
+    }
+)
+_RECORDING_LIST_DEFAULT_FIELDS = (
+    "id",
+    "start_time",
+    "end_time",
+    "duration",
+    "motion",
+    "objects",
+)
 
 
 @router.get("/recordings/storage", dependencies=[Depends(require_role(["admin"]))])
@@ -90,23 +118,20 @@ async def all_recordings_summary(
     else:
         camera_list = allowed_cameras
 
-    min_time: float | None = None
-    max_time: float | None = None
-    for camera in camera_list:
-        cam_min = (
-            Recordings.select(fn.MIN(Recordings.start_time))
-            .where(Recordings.camera == camera)
-            .scalar()
+    if not camera_list:
+        return JSONResponse(content={})
+
+    time_range = (
+        Recordings.select(
+            fn.MIN(Recordings.start_time).alias("min_time"),
+            fn.MAX(Recordings.start_time).alias("max_time"),
         )
-        if cam_min is None:
-            continue
-        cam_max = (
-            Recordings.select(fn.MAX(Recordings.start_time))
-            .where(Recordings.camera == camera)
-            .scalar()
-        )
-        min_time = cam_min if min_time is None else min(min_time, cam_min)
-        max_time = cam_max if max_time is None else max(max_time, cam_max)
+        .where(Recordings.camera << camera_list)
+        .dicts()
+        .get()
+    )
+    min_time = time_range.get("min_time")
+    max_time = time_range.get("max_time")
 
     if min_time is None or max_time is None:
         return JSONResponse(content={})
@@ -151,21 +176,15 @@ async def all_recordings_summary(
                 continue
 
             # empty day
-            next_start: float | None = None
-            for camera in camera_list:
-                cam_next = (
-                    Recordings.select(fn.MIN(Recordings.start_time))
-                    .where(
-                        Recordings.camera == camera,
-                        Recordings.start_time >= day_end,
-                        Recordings.start_time <= period_end,
-                    )
-                    .scalar()
+            next_start = (
+                Recordings.select(fn.MIN(Recordings.start_time))
+                .where(
+                    (Recordings.camera << camera_list)
+                    & (Recordings.start_time >= day_end)
+                    & (Recordings.start_time <= period_end)
                 )
-                if cam_next is not None and (
-                    next_start is None or cam_next < next_start
-                ):
-                    next_start = cam_next
+                .scalar()
+            )
 
             if next_start is None:
                 break
@@ -362,12 +381,64 @@ async def recordings(
     camera_name: str,
     after: float | None = None,
     before: float | None = None,
+    limit: int = Query(default=500, ge=1, le=5000),
+    cursor: str | None = None,
+    fields: str | None = None,
 ):
     """Return specific camera recordings between the given 'after'/'end' times. If not provided the last hour will be used"""
+    try:
+        selected_fields = parse_fields(
+            fields, _RECORDING_LIST_FIELDS, default=_RECORDING_LIST_DEFAULT_FIELDS
+        )
+    except ListQueryError as err:
+        return JSONResponse(
+            content={"success": False, "message": str(err)}, status_code=400
+        )
+
+    cursor_start_time: float | None = None
+    cursor_id: str | None = None
+    if cursor:
+        try:
+            cursor_payload = decode_list_cursor(cursor, expected_length=2)
+        except ListQueryError:
+            return JSONResponse(
+                content={"success": False, "message": "Invalid cursor"},
+                status_code=400,
+            )
+        raw_start_time, raw_id = cursor_payload
+        if (
+            isinstance(raw_start_time, bool)
+            or not isinstance(raw_start_time, (int, float))
+            or not isinstance(raw_id, str)
+            or not raw_id
+        ):
+            return JSONResponse(
+                content={"success": False, "message": "Invalid cursor"},
+                status_code=400,
+            )
+        cursor_start_time = float(raw_start_time)
+        cursor_id = raw_id
+
     now = datetime.now()
     after = after if after is not None else (now - timedelta(hours=1)).timestamp()
     before = before if before is not None else now.timestamp()
-    recordings = (
+    clauses = [
+        Recordings.camera == camera_name,
+        Recordings.stream_type == STREAM_TYPE_MAIN,
+        Recordings.start_time >= after - MAX_SEGMENT_DURATION,
+        Recordings.end_time >= after,
+        Recordings.start_time <= before,
+    ]
+    if cursor_start_time is not None and cursor_id is not None:
+        clauses.append(
+            (Recordings.start_time > cursor_start_time)
+            | (
+                (Recordings.start_time == cursor_start_time)
+                & (Recordings.id > cursor_id)
+            )
+        )
+
+    rows = list(
         Recordings.select(
             Recordings.id,
             Recordings.start_time,
@@ -378,19 +449,22 @@ async def recordings(
             Recordings.motion_heatmap,
             Recordings.duration,
         )
-        .where(
-            Recordings.camera == camera_name,
-            Recordings.stream_type == STREAM_TYPE_MAIN,
-            Recordings.start_time >= after - MAX_SEGMENT_DURATION,
-            Recordings.end_time >= after,
-            Recordings.start_time <= before,
-        )
-        .order_by(Recordings.start_time)
+        .where(reduce(operator.and_, clauses))
+        .order_by(Recordings.start_time, Recordings.id)
+        .limit(limit + 1)
         .dicts()
         .iterator()
     )
-
-    return JSONResponse(content=list(recordings))
+    has_more = len(rows) > limit
+    if has_more:
+        rows = rows[:limit]
+    headers: dict[str, str] = {}
+    if has_more and rows:
+        headers["X-Next-Cursor"] = encode_list_cursor(
+            [rows[-1]["start_time"], str(rows[-1]["id"])]
+        )
+    content = [project_fields(row, selected_fields) for row in rows]
+    return JSONResponse(content=content, headers=headers)
 
 
 @router.get(
@@ -418,19 +492,17 @@ async def no_recordings(
     after = params.after or (datetime.now() - timedelta(hours=1)).timestamp()
     scale = params.scale
 
-    recordings: list[tuple[float, float]] = []
-    for camera in camera_list:
-        recordings.extend(
-            Recordings.select(Recordings.start_time, Recordings.end_time)
-            .where(
-                Recordings.camera == camera,
-                Recordings.start_time >= after - MAX_SEGMENT_DURATION,
-                Recordings.end_time >= after,
-                Recordings.start_time <= before,
-            )
-            .tuples()
-            .iterator()
+    recordings: list[tuple[float, float]] = list(
+        Recordings.select(Recordings.start_time, Recordings.end_time)
+        .where(
+            (Recordings.camera << camera_list)
+            & (Recordings.start_time >= after - MAX_SEGMENT_DURATION)
+            & (Recordings.end_time >= after)
+            & (Recordings.start_time <= before)
         )
+        .tuples()
+        .iterator()
+    )
 
     # the merge pass below expects a single start-ordered timeline
     recordings.sort()

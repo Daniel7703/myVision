@@ -40,6 +40,8 @@ class EventsQueryParams(BaseModel):
     event_id: str | None = None
     sort: str | None = None
     timezone: str | None = "UTC"
+    cursor: str | None = None
+    fields: str | None = None
 
 
 class EventsSearchQueryParams(BaseModel):
@@ -56,6 +58,7 @@ class EventsSearchQueryParams(BaseModel):
     )
     limit: int | None = 50
     offset: int | None = Field(0, ge=0)
+    cursor: str | None = None
     cameras: str | None = "all"
     labels: str | None = "all"
     sub_labels: str | None = "all"
@@ -80,3 +83,7 @@ class EventsSummaryQueryParams(BaseModel):
     timezone: str | None = "UTC"
     has_clip: int | None = None
     has_snapshot: int | None = None
+    cameras: str | None = "all"
+    limit: int | None = Field(default=500, ge=1, le=5000)
+    cursor: str | None = None
+    fields: str | None = None

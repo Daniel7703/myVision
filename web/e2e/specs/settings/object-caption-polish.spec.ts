@@ -215,7 +215,8 @@ test.describe("object caption polish request language @medium", () => {
     const capture = await installRoutes(frigateApp.page, {
       chat: { name: "chat", model: "gpt-4o", context_size: 32000 },
     });
-    await openActivityPrompt(frigateApp.page);
+    const prompt = await openActivityPrompt(frigateApp.page);
+    await prompt.fill("Describe normal behavior as safe.");
 
     await frigateApp.page.getByRole("button", { name: "润色" }).click();
 

@@ -1,0 +1,16 @@
+services:
+  frigate-all-in-one:
+    image: ghcr.io/daniel7703/myvision:stable
+    container_name: frigate-all-in-one
+    restart: unless-stopped
+    shm_size: "256mb"
+    environment:
+      FRIGATE_DEPLOYMENT_MODE: all-in-one
+    volumes:
+      - ./config:/config
+      - ./media:/media/frigate
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8971:8971"
+      - "8555:8555/tcp"
+      - "8555:8555/udp"

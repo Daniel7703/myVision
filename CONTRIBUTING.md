@@ -85,10 +85,10 @@ Pull requests that appear to be unreviewed AI output will be closed without revi
 uv pip install --python .venv/bin/python ruff
 
 # Python
-python3 -u -m myVision.test                           # Run all tests in parallel groups
+python3 -u -m myVision.test                          # Run all tests in parallel groups
 python3 -u -m unittest myVision.test.test_ffmpeg_presets  # Run specific test
-ruff format myVision                                  # Format
-ruff check myVision                                   # Lint
+ruff format myVision                                 # Format
+ruff check myVision                                  # Lint
 
 # Frontend (from web/ directory)
 npm run build                                        # Build
@@ -100,7 +100,7 @@ npm run prettier:write                               # Format
 ## Project structure
 
 ```
-myVision/           # Python backend
+myVision/          # Python backend
   api/             # FastAPI route handlers
   config/          # Configuration parsing and validation
   detectors/       # Object detection backends

@@ -1,8 +1,10 @@
 """Tests for the unified action contract, message references and attachments."""
 
 import dataclasses
+import json
 import unittest
 
+from myVision.api.notification_channels import get_notification_channel_kinds
 from myVision.notification_channels.actions import (
     Attachment,
     AttachmentRequest,
@@ -465,6 +467,37 @@ class TestAttachmentLimits(unittest.TestCase):
 
         self.assertTrue(wait_for(lambda: self.service.status()["ops"]["pending"] == 0))
         self.assertEqual(self.sender.call_count, 0)
+
+
+class TestKindTemplateContract(unittest.TestCase):
+    def setUp(self):
+        register_first_batch_kinds()
+
+    def test_kinds_endpoint_returns_template_defaults_and_inbound_support(self):
+        response = get_notification_channel_kinds()
+        kinds = {kind["name"]: kind for kind in json.loads(response.body)}
+
+        self.assertEqual(sorted(kinds), ["discord", "signed_webhook", "telegram"])
+
+        telegram = kinds["telegram"]
+        self.assertTrue(telegram["supports_inbound"])
+        self.assertFalse(kinds["discord"]["supports_inbound"])
+        self.assertFalse(kinds["signed_webhook"]["supports_inbound"])
+
+        for kind in kinds.values():
+            self.assertTrue(kind["delivery_defaults"])
+
+        fields = {field["name"]: field for field in telegram["credential_fields"]}
+        self.assertEqual(fields["api_base_url"]["default"], "https://api.telegram.org")
+        self.assertIsNone(fields["bot_token"]["default"])
+
+        hook_fields = {
+            field["name"]: field
+            for field in kinds["signed_webhook"]["credential_fields"]
+        }
+        self.assertEqual(
+            hook_fields["signature_header"]["default"], "X-Frigate-Signature"
+        )
 
 
 if __name__ == "__main__":

@@ -310,6 +310,150 @@ class TestHttpApp(BaseTestHttp):
 
                 assert paged == ["event-a", "event-b", "event-c"]
 
+    def test_event_search_cursor_pages_more_than_100_without_gaps(self):
+        now = datetime.now().timestamp()
+        ids = [f"event-{index:03d}" for index in range(130)]
+        mock_embeddings = Mock()
+        mock_embeddings.search_thumbnail.return_value = [
+            (event_id, 0.001 * index) for index, event_id in enumerate(ids)
+        ]
+
+        self.app.frigate_config.semantic_search.enabled = True
+        self.app.frigate_config.semantic_search.candidate_limit = 250
+        self.app.embeddings = mock_embeddings
+
+        with AuthTestClient(self.app) as client:
+            for index, event_id in enumerate(ids):
+                super().insert_mock_event(
+                    event_id,
+                    start_time=now,
+                    data={"score": 0.5, "average_estimated_speed": 10.0},
+                )
+            super().insert_mock_event("anchor", start_time=now, data={"score": 0.5})
+
+            for sort in ("relevance", "score_desc", "speed_asc", "date_desc"):
+                seen: list[str] = []
+                cursor: str | None = None
+                pages = 0
+                while True:
+                    params = {
+                        "search_type": "similarity",
+                        "event_id": "anchor",
+                        "sort": sort,
+                        "limit": 37,
+                    }
+                    if cursor is not None:
+                        params["cursor"] = cursor
+                    response = client.get("/events/search", params=params)
+                    assert response.status_code == 200
+                    page_ids = [event["id"] for event in response.json()]
+                    if sort == "date_desc":
+                        # All results share the same start time, so the event id
+                        # tie breaker provides the stable order.
+                        assert page_ids == sorted(page_ids)
+                    seen.extend(page_ids)
+                    pages += 1
+                    cursor = response.headers.get("X-Next-Cursor")
+                    if cursor is None:
+                        break
+                assert pages == 4
+                assert seen == sorted(ids)
+                assert len(seen) == len(set(seen))
+
+    def test_event_search_cursor_is_stable_when_filters_change(self):
+        now = datetime.now().timestamp()
+        ids = [f"event-{index:02d}" for index in range(30)]
+        mock_embeddings = Mock()
+        mock_embeddings.search_thumbnail.return_value = [
+            (event_id, 0.01 * index) for index, event_id in enumerate(ids)
+        ]
+
+        self.app.frigate_config.semantic_search.enabled = True
+        self.app.embeddings = mock_embeddings
+
+        with AuthTestClient(self.app) as client:
+            for index, event_id in enumerate(ids):
+                super().insert_mock_event(
+                    event_id,
+                    start_time=now - index,
+                    data={"score": index / 100.0},
+                )
+            super().insert_mock_event("anchor", start_time=now, data={"score": 1.0})
+            base = {
+                "search_type": "similarity",
+                "event_id": "anchor",
+                "sort": "date_asc",
+                "limit": 10,
+            }
+            first = client.get("/events/search", params=base)
+            assert first.status_code == 200
+            first_ids = [event["id"] for event in first.json()]
+            cursor = first.headers.get("X-Next-Cursor")
+            assert cursor is not None
+            response = client.get(
+                "/events/search",
+                params={
+                    **base,
+                    "cursor": cursor,
+                    "min_score": 0.05,
+                },
+            )
+            assert response.status_code == 200
+            second_ids = [event["id"] for event in response.json()]
+            assert not set(first_ids).intersection(second_ids)
+            assert all(event_id in ids for event_id in second_ids)
+
+    def test_event_search_rejects_invalid_cursor_and_cursor_with_offset(self):
+        mock_embeddings = Mock()
+        mock_embeddings.search_thumbnail.return_value = [("anchor", 0.1)]
+        self.app.frigate_config.semantic_search.enabled = True
+        self.app.embeddings = mock_embeddings
+
+        with AuthTestClient(self.app) as client:
+            super().insert_mock_event("anchor")
+            base = {"search_type": "similarity", "event_id": "anchor"}
+            invalid = client.get(
+                "/events/search", params={**base, "cursor": "not-a-cursor"}
+            )
+            assert invalid.status_code == 400
+            assert invalid.json()["message"] == "Invalid cursor"
+
+            with_offset = client.get(
+                "/events/search",
+                params={**base, "cursor": "anything", "offset": 1},
+            )
+            assert with_offset.status_code == 400
+            assert with_offset.json()["message"] == "Invalid cursor"
+
+    def test_event_search_uses_configured_candidate_limit(self):
+        mock_embeddings = Mock()
+        mock_embeddings.search_thumbnail.return_value = []
+        mock_embeddings.search_description.return_value = []
+        mock_embeddings.thumb_stats.normalize.return_value = []
+        mock_embeddings.desc_stats.normalize.return_value = []
+        self.app.frigate_config.semantic_search.enabled = True
+        self.app.frigate_config.semantic_search.candidate_limit = 750
+        self.app.embeddings = mock_embeddings
+        with AuthTestClient(self.app) as client:
+            super().insert_mock_event("anchor")
+            response = client.get(
+                "/events/search",
+                params={
+                    "query": "person",
+                    "search_type": "thumbnail,description",
+                },
+            )
+            assert response.status_code == 200
+            assert response.json() == []
+            assert (
+                mock_embeddings.search_thumbnail.call_args.kwargs["candidate_limit"]
+                == 750
+            )
+            assert (
+                mock_embeddings.search_description.call_args.kwargs["candidate_limit"]
+                == 750
+            )
+
     def test_event_list_rejects_negative_offset(self):
         with AuthTestClient(self.app) as client:
             response = client.get("/events", params={"offset": -5})

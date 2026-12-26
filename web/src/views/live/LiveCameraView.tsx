@@ -103,6 +103,7 @@ import axios from "axios";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { useIsAdmin } from "@/hooks/use-is-admin";
+import useGo2rtcStreams from "@/hooks/use-go2rtc-streams";
 import { useTranslation } from "react-i18next";
 import { useDocDomain } from "@/hooks/use-doc-domain";
 import { detectCameraAudioFeatures } from "@/utils/cameraUtil";
@@ -146,6 +147,7 @@ export default function LiveCameraView({
 }: LiveCameraViewProps) {
   const { t } = useTranslation(["views/live", "components/dialog"]);
   const navigate = useNavigate();
+  const runtimeGo2rtcStreams = useGo2rtcStreams();
   const { isPortrait } = useMobileOrientation();
   const mainRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -223,8 +225,8 @@ export default function LiveCameraView({
   );
 
   const isRestreamed = useMemo(
-    () => isRestreamedStream(config, streamName),
-    [config, streamName],
+    () => isRestreamedStream(config, streamName, runtimeGo2rtcStreams),
+    [config, streamName, runtimeGo2rtcStreams],
   );
 
   // a pin to a stream no longer in config falls back to auto

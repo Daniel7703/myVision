@@ -9,6 +9,8 @@ type AutoUpdatingCameraImageProps = {
   cameraClasses?: string;
   reloadInterval?: number;
   periodicCache?: boolean;
+  onImageLoad?: () => void;
+  onImageError?: () => void;
 };
 
 const MIN_LOAD_TIMEOUT_MS = 200;
@@ -22,6 +24,8 @@ export default function AutoUpdatingCameraImage({
   cameraClasses,
   reloadInterval = MIN_LOAD_TIMEOUT_MS,
   periodicCache = false,
+  onImageLoad,
+  onImageError,
 }: AutoUpdatingCameraImageProps) {
   const [key, setKey] = useState(Date.now());
   const [fps, setFps] = useState<string>("0");
@@ -43,6 +47,7 @@ export default function AutoUpdatingCameraImage({
   }, [reloadInterval]);
 
   const handleLoad = useCallback(() => {
+    onImageLoad?.();
     setIsCached(true);
 
     if (reloadInterval == -1) {
@@ -67,9 +72,10 @@ export default function AutoUpdatingCameraImage({
     );
     // we know that these deps are correct
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, setFps]);
+  }, [key, onImageLoad, setFps]);
 
   const handleError = useCallback(() => {
+    onImageError?.();
     if (reloadInterval == -1) {
       return;
     }
@@ -85,7 +91,7 @@ export default function AutoUpdatingCameraImage({
       () => setKey(Date.now()),
       Math.max(reloadInterval, ERROR_RETRY_MS),
     );
-  }, [reloadInterval]);
+  }, [onImageError, reloadInterval]);
 
   // periodic cache to reduce loading indicator
 

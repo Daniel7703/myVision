@@ -3,7 +3,6 @@
 import datetime
 import json
 import logging
-import os
 from typing import Any
 
 import cv2
@@ -16,12 +15,22 @@ from myVision.comms.event_metadata_updater import (
 )
 from myVision.comms.inter_process import InterProcessRequestor
 from myVision.config import FrigateConfig
-from myVision.const import CONFIG_DIR
 from myVision.data_processing.types import PostProcessDataEnum
 from myVision.db.sqlitevecq import SqliteVecQueueDatabase
 from myVision.embeddings.embeddings import Embeddings
-from myVision.embeddings.util import ZScoreNormalization
 from myVision.models import Event, Trigger
+from myVision.scale.config_policy import is_semantic_search_enabled
+from myVision.scale.semantic_scoring import (
+    DESCRIPTION_MODALITY,
+    VISUAL_MODALITY,
+    InMemorySemanticScoringStore,
+    SemanticScoringStore,
+    SemanticSearchScoring,
+    SharedNormalizationStats,
+    SqliteSemanticScoringStore,
+    fusion_weights_from_config,
+    semantic_search_model_version,
+)
 from myVision.util.builtin import cosine_distance
 from myVision.util.file import get_event_thumbnail_bytes
 
@@ -50,17 +59,35 @@ class SemanticTriggerProcessor(PostProcessorApi):
         self.sub_label_publisher = sub_label_publisher
         self.trigger_embeddings: list[np.ndarray] = []
 
-        self.thumb_stats = ZScoreNormalization()
-        self.desc_stats = ZScoreNormalization()
-
-        # load stats from disk
-        try:
-            with open(os.path.join(CONFIG_DIR, ".search_stats.json")) as f:
-                data = json.loads(f.read())
-                self.thumb_stats.from_dict(data["thumb_stats"])
-                self.desc_stats.from_dict(data["desc_stats"])
-        except FileNotFoundError:
-            pass
+        store: SemanticScoringStore
+        database = getattr(db, "database", None)
+        if (
+            isinstance(database, str)
+            and database
+            and database != ":memory:"
+            and not database.startswith("file:")
+        ):
+            try:
+                store = SqliteSemanticScoringStore(database)
+            except Exception:
+                logger.exception(
+                    "Failed to initialize shared semantic scoring store for triggers; "
+                    "falling back to process-local statistics"
+                )
+                store = InMemorySemanticScoringStore()
+        else:
+            store = InMemorySemanticScoringStore()
+        self.semantic_scoring = SemanticSearchScoring(
+            semantic_search_model_version(config),
+            store,
+            fusion_weights_from_config(config),
+        )
+        self.thumb_stats = SharedNormalizationStats(
+            self.semantic_scoring, VISUAL_MODALITY
+        )
+        self.desc_stats = SharedNormalizationStats(
+            self.semantic_scoring, DESCRIPTION_MODALITY
+        )
 
     def process_data(
         self, data: dict[str, Any], data_type: PostProcessDataEnum
@@ -68,6 +95,9 @@ class SemanticTriggerProcessor(PostProcessorApi):
         event_id = data["event_id"]
         camera = data["camera"]
         process_type = data["type"]
+
+        if not is_semantic_search_enabled(self.config, camera):
+            return
 
         if self.config.cameras[camera].semantic_search.triggers is None:
             return

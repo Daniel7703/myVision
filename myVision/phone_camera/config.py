@@ -9,7 +9,7 @@ import logging
 import os
 import subprocess
 from dataclasses import dataclass
-from typing import cast
+from typing import Any, cast
 
 from filelock import FileLock, Timeout
 from ruamel.yaml import YAML
@@ -218,7 +218,7 @@ def ensure_phone_camera(
             if camera_exists:
                 if not allow_existing_camera:
                     raise PhoneCameraExists(name)
-                if not is_phone_camera(name, cameras[name]):
+                if not is_phone_camera(name, cast(dict, cameras)[name]):
                     raise PhoneCameraConflict(name)
 
             streams = _streams(data)
@@ -232,7 +232,7 @@ def ensure_phone_camera(
             # Treat an empty non-null placeholder as added too: it must become
             # null and go2rtc must reload before the stream is usable.
             stream_added = not stream_exists or existing_stream is not None
-            updates = {}
+            updates: dict[str, Any] = {}
 
             if camera_added:
                 updates[f"cameras.{name}"] = _camera_config(name)

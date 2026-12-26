@@ -1,13 +1,21 @@
 ---
 id: notification_channels
-title: Notification Channels
+title: Channels
 ---
 
-# Notification Channels
+import NavPath from "@site/src/components/NavPath";
 
-Notification channels deliver the notifications Frigate already produces to an instant messaging destination, such as a Telegram chat, a Discord channel or a webhook you host.
+# Channels
+
+Channels deliver the notifications Frigate already produces to an instant messaging destination, such as a Telegram chat, a Discord channel or a webhook you host.
 
 Channels are an addition to the existing [notifications](/configuration/notifications). They read the same notification events, they never replace Web Push or MQTT, and a configuration without a `notification_channels` section behaves exactly as before.
+
+:::info
+
+In the settings UI, channels are managed on the admin-only <NavPath path="Settings > Channels" /> page, which sits directly above the Notifications entry in the Settings menu. The page contains the channel status table, the channel kinds and the `notification_channels` form section.
+
+:::
 
 :::info
 
@@ -17,15 +25,27 @@ The first batch of channel kinds runs inside the Frigate process and uses the HT
 
 ## Supported channel kinds
 
-Every kind declares the actions it supports, the credentials it needs, the attachment limits it accepts and the runtime components it requires.
+Every kind declares the actions it supports, the credentials it needs, the attachment limits it accepts, the runtime components it requires and whether it supports inbound commands.
 
-| Kind | Actions | Credentials | Attachment limits | Install |
-| --- | --- | --- | --- | --- |
-| `telegram` | `send_text`, `send_attachment`, `reply`, `react` | `bot_token` (required), `chat_id` (required), `message_thread_id` (optional), `api_base_url` (optional) | 10 MiB, `jpg`, `jpeg`, `png`, `webp` | Nothing to install |
-| `discord` | `send_text`, `send_attachment` | `webhook_url` (required) | 8 MiB, `jpg`, `jpeg`, `png`, `webp`, `gif` | Nothing to install |
-| `signed_webhook` | `send_text`, `send_attachment` | `url` (required), `secret` (required), `signature_header` (optional) | 10 MiB, `jpg`, `jpeg`, `png`, `webp`, `gif` | Nothing to install |
+| Kind | Actions | Credentials | Attachment limits | Inbound commands | Install |
+| --- | --- | --- | --- | --- | --- |
+| `telegram` | `send_text`, `send_attachment`, `reply`, `react` | `bot_token` (required), `chat_id` (required), `message_thread_id` (optional), `api_base_url` (optional) | 10 MiB, `jpg`, `jpeg`, `png`, `webp` | Supported | Nothing to install |
+| `discord` | `send_text`, `send_attachment` | `webhook_url` (required) | 8 MiB, `jpg`, `jpeg`, `png`, `webp`, `gif` | Not supported | Nothing to install |
+| `signed_webhook` | `send_text`, `send_attachment` | `url` (required), `secret` (required), `signature_header` (optional) | 10 MiB, `jpg`, `jpeg`, `png`, `webp`, `gif` | Not supported | Nothing to install |
 
 `reply` and `react` are only available through the admin action entry, because a notification route has no message to reference. `telegram` is the only kind of the first batch that accepts a `target` override in a route.
+
+### Kind templates
+
+Every kind declares a creation template: the credential fields with their defaults and the delivery parameter defaults. In the settings UI an admin picks a kind first, and the channel form then applies that template, so no parameter key has to be added by hand:
+
+- Credential fields that the admin has to fill in are marked as required, and a channel that is missing a required credential is marked unavailable with a readable reason.
+- Sensitive credential fields are entered masked, and a saved value is never echoed back in plain text.
+- A kind that is not registered, or whose declared runtime components are missing, cannot be selected and shows the reason.
+- Switching a channel to another kind removes the credential keys the new kind does not declare.
+- Kind names and credential field names are shown in the current language and fall back to English.
+
+`GET /notification_channels/kinds` returns the template of every kind, including whether the kind supports inbound commands.
 
 ### Runtime components and degradation
 
@@ -34,6 +54,8 @@ A kind can declare runtime components it needs. The first batch declares only th
 ## Configuration
 
 Channel instances are defined once at the top level, credentials included. Routing rules reference a channel by name.
+
+In the settings UI, channels are configured on the admin-only <NavPath path="Settings > Channels" /> page. The page uses the standard settings layout with a page heading and description, a **Channel status** card whose table sits in a bordered scroll container, and the **Channel instances** configuration section as a separate area. The registered-kind capability section and the camera override badge are not shown. Each channel instance card shows its kind select in the card header next to the instance name. Routing, the per-channel delivery parameters and the inbound block of a channel live under **Advanced settings** of that page, which is collapsed by default. Saving uses the existing configuration write path and keeps the existing validation. Changes to channels and inbound settings require a restart before they take effect.
 
 ```yaml
 notification_channels:
@@ -61,6 +83,7 @@ notification_channels:
 | `kind` | required | Registered channel kind that implements this channel. |
 | `enabled` | `true` | Whether the channel accepts deliveries. A disabled channel keeps its configuration and status but never sends. |
 | `credentials` | empty | Credential fields declared by the kind. Names and types are validated against the declaration. |
+| `inbound` | disabled | Inbound command settings of the channel, see [Inbound commands](#inbound-commands). |
 | `max_attempts` | `3` | Largest number of send attempts for one delivery, including the first attempt. |
 | `queue_size` | `32` | Largest number of pending deliveries for this channel. |
 | `retry_backoff_seconds` | `2.0` | Seconds to wait before the second attempt. The wait doubles with every further attempt. |
@@ -120,7 +143,26 @@ cameras:
       triggers: []
 ```
 
-A configuration is rejected at startup, with a readable reason, when it references an unknown kind, an undeclared credential field, a credential of the wrong type, an unknown channel, an unknown event type or an action the kind does not declare.
+A configuration is rejected at startup, with a readable reason, when it references an unknown kind, an undeclared credential field, a credential of the wrong type, an unknown channel, an unknown event type, an action the kind does not declare or a camera channel selection that names an unknown channel.
+
+### Per-camera channel selection
+
+A camera can limit the channels it may use, independently of the routes. The selection lives in `cameras.<name>.notifications.channels` and is edited in the **Notification channels** column of **Global settings** on the notifications page:
+
+```yaml
+cameras:
+  front_door:
+    notifications:
+      channels:
+        - web_push
+        - ops
+```
+
+- Values are channel names from `notification_channels.channels` plus the reserved name `web_push` for Web Push.
+- An unset selection means the camera receives notifications on every enabled channel.
+- A channel that is not in the selection never receives notifications from that camera, even when a route points at it. The same applies to Web Push: a camera whose selection excludes `web_push` gets no browser push.
+- The selection and the routes apply together, so actual delivery is the intersection of both.
+- Test notifications have no camera context, so they follow the global routing and ignore the camera selection.
 
 ### Which events reach a channel
 
@@ -128,6 +170,7 @@ A channel receives an event when the existing notification pre-gates allow it:
 
 - the camera has notifications enabled
 - notifications for that camera are not suspended
+- the camera's channel selection contains the channel, or the camera has no selection
 - for `triggers`, the trigger declares the `notification` action
 - for `notification_test`, at least one camera has notifications enabled
 
@@ -166,6 +209,79 @@ Credentials follow the existing redaction flow:
 - A non-admin read of the configuration removes the channel section entirely.
 - Credentials never appear in logs, delivery reasons, channel status or API responses. A known credential value is replaced with a placeholder before a reason is returned.
 
+## Inbound commands
+
+A channel can receive commands and hand them to the chat agent, so an admin can act on Frigate from the messaging app. Inbound is off by default, and only a kind that declares inbound support can enable it, which today is `telegram`.
+
+Inbound is enabled in the `inbound` block of the channel instance, under **Advanced settings** of the channels page, and requires:
+
+- `inbound.enabled` set to `true`
+- a non-empty `inbound.allowed_senders` sender allowlist
+- the credentials the kind declares as required, which stay in `credentials`
+
+```yaml
+notification_channels:
+  channels:
+    ops:
+      kind: telegram
+      credentials:
+        bot_token: "<bot-token>"
+        chat_id: "<chat-id>"
+      inbound:
+        enabled: true
+        allowed_senders:
+          - "123456789"
+```
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `inbound.enabled` | `false` | Whether a sender on the allowlist may drive the chat agent through this channel. Only a kind that declares inbound support can enable it. |
+| `inbound.allowed_senders` | empty | Platform sender ids that may send commands to this channel. Every other sender is ignored. A numeric id may be written unquoted. |
+
+The `inbound` block declares no credential field, so credentials stay in `credentials` and any other key inside the block is rejected.
+
+A configuration that enables inbound without an allowlist, without the required credentials, or on a kind that does not support inbound is rejected with a readable reason. The inbound configuration never contains a credential value in plain text. Inbound changes take effect after a restart.
+
+### Accepted messages
+
+Only text messages from an allowlisted sender in the chat the channel is bound to (the channel's `chat_id`) are processed. Everything else is ignored silently:
+
+- messages from senders that are not on the allowlist
+- messages from allowlisted senders in another chat
+- non-text messages
+
+An ignored message never reaches the agent and never receives a reply. Logs never contain credentials or message text.
+
+### Commands and the agent
+
+An accepted text command is handed to the chat agent as a user message. The agent runs with full permissions, limited to the enabled cameras.
+
+Each channel chat is bound to a fixed service identity and one persistent session:
+
+- The session never appears in the web chat list, and other users cannot read, continue or delete it.
+- Only one command per session runs at a time. A command that arrives while the previous one is still processing is answered that the previous command is still being processed.
+- `/new` starts a new conversation for that channel chat, and the previous conversation is not carried over.
+
+### Approving write tools in the channel
+
+Full permissions do not skip approval: a write tool still has to be approved, and the approval happens in the channel.
+
+- While a write tool call is pending, the channel lists the pending tool names with their numbers, and the run pauses.
+- `/approve <number>` approves the call and resumes the same run.
+- `/reject <number>` rejects the call and hands the rejection back to the agent.
+- An invalid or expired number is answered with a readable reason and does not change any pending call.
+- A new text command while a call is pending is handled as a new message, and the pending call is abandoned.
+
+### Replies and failures
+
+- The agent's reply is sent back to the same chat through the channel's own outbound path.
+- A reply longer than the channel's single message limit is split into several messages, without losing content.
+- When processing fails, the channel replies with a readable reason that never contains credentials, URLs or raw platform errors.
+
+### Isolation
+
+Inbound receiving is independent of outbound delivery. A failure, timeout or exception in inbound receiving never affects outbound delivery, detection or recording, and never blocks another channel. A channel without inbound keeps its existing outbound behavior and starts no inbound receiver.
+
 ## Delivery states and retries
 
 Each enabled channel owns one bounded queue and one worker thread. Submitting a delivery only enqueues it and returns, so a slow or failing channel never blocks detection, recording, Web Push, MQTT or another channel.
@@ -200,6 +316,14 @@ Channel status is available to admins and reports, per channel:
 | `last_delivery` | The most recent delivery, with `state`, `attempts`, `reason` and `message_reference`. |
 | `recent_deliveries` | The most recent deliveries of the channel. |
 
+Every channel status also carries an `inbound` block, admin only like the rest of the status:
+
+| Key | Meaning |
+| --- | --- |
+| `inbound.enabled` | Whether the configuration enables inbound commands for this channel. |
+| `inbound.running` | Whether the inbound receiver of the channel is running. |
+| `inbound.last_error` | The last readable reason the receiver failed, or `null` when the last attempt succeeded or none was made. |
+
 Common observations:
 
 | Observation | Cause |
@@ -209,7 +333,7 @@ Common observations:
 | `last_delivery.state` is `failed` with "queue is full" | The channel is slower than the event rate. Raise `queue_size` or lower the event rate. |
 | `last_delivery.state` is `failed` after `max_attempts` attempts | The platform rejected every attempt. Read `last_delivery.reason`. |
 | `last_delivery.state` stays `retrying` | The channel is waiting for its backoff. Lower `retry_backoff_seconds` or `max_backoff_seconds` to shorten the wait. |
-| No delivery is recorded for an event type | No rule selects a channel for that event type, or a camera rule replaced the global rule. |
+| No delivery is recorded for an event type | No rule selects a channel for that event type, a camera rule replaced the global rule, or the camera's channel selection excludes the channel. |
 
 ## Admin API
 
@@ -217,8 +341,8 @@ Channel kinds, channel status and the action entry point are admin-only. A reque
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/notification_channels/kinds` | What every registered kind declares: actions, credential fields, platform requirements, failure semantics and attachment limits. |
-| `GET` | `/notification_channels/status` | Per channel: availability, unavailable reason, queue state and recent deliveries. |
+| `GET` | `/notification_channels/kinds` | What every registered kind declares: actions, credential fields with their defaults, delivery parameter defaults, platform requirements, failure semantics, attachment limits and whether the kind supports inbound commands. |
+| `GET` | `/notification_channels/status` | Per channel: availability, unavailable reason, queue state, recent deliveries and the inbound block (`inbound.enabled`, `inbound.running`, `inbound.last_error`). |
 | `POST` | `/notification_channels/action` | Submit one action to one channel. |
 
 The action entry point is the only way to use `reply` and `react`. It accepts the unified action contract:

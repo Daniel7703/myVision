@@ -91,6 +91,8 @@ def require_admin_by_default():
         "/metrics",
         "/models",
         "/stats/history",
+        "/sites",
+        "/edge-nodes",
         # Authenticated user endpoints (allow_any_authenticated)
         "/stats",
         "/config",
@@ -132,6 +134,8 @@ def require_admin_by_default():
         "/cases/",  # /cases/{case_id}
         "/exports/",  # /exports/{export_id}
         "/jobs/export/",  # /jobs/export/{export_id}
+        "/sites/",  # /sites/{site_id}
+        "/edge-nodes/",  # /edge-nodes/{node_id}
         "/vod/",  # /vod/{camera_name}/...
         "/notifications/",  # /notifications/pubkey, /notifications/register
     )
@@ -504,6 +508,31 @@ def refresh_user_session(request: Request, username: str) -> None:
         request.app.user_sessions.pop(username, None)
     else:
         request.app.user_sessions[username] = _user_session(user)
+
+
+def current_user_session(
+    request: Request, username: str
+) -> tuple[str, int | None] | None:
+    """Return the current session for ``username`` across control plane replicas.
+
+    Persistent deployments read the user row so role changes and deletions made
+    on another replica take effect immediately. Tests and proxy-only setups that
+    inject an in-memory session map with an empty user table keep working.
+    """
+    sessions = request.app.user_sessions
+    cached = sessions.get(username)
+    if cached is not None:
+        return cached
+    if not bool(getattr(request.app, "user_sessions_shared", False)):
+        return None
+    user = User.get_or_none(User.username == username)
+    if user is not None:
+        session = _user_session(user)
+        sessions[username] = session
+        return session
+    if User.select(User.username).limit(1).exists():
+        sessions.pop(username, None)
+    return None
 
 
 def is_secure_request(request: Request) -> bool:
@@ -882,7 +911,7 @@ def auth(request: Request):
             return fail_response
 
         user = token.claims.get("sub")
-        session = request.app.user_sessions.get(user)
+        session = current_user_session(request, user)
         if session is None:
             logger.debug("jwt user %s no longer exists", user)
             return fail_response

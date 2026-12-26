@@ -55,6 +55,7 @@ export type ChannelCredentialField = {
   required: boolean;
   sensitive: boolean;
   description: string;
+  default?: string | number | boolean | null;
 };
 
 export type ChannelRuntimeComponent = {
@@ -80,4 +81,6 @@ export type ChannelKindInfo = {
   };
   attachment_limits: ChannelAttachmentLimits;
   supports_target_override: boolean;
+  delivery_defaults?: Record<string, number>;
+  supports_inbound?: boolean;
 };

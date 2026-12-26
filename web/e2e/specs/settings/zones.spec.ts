@@ -116,10 +116,12 @@ test.describe("zone rename and delete @medium @mobile", () => {
           front_door: {
             zones: {
               driveway: {
+                anchors: ["bottom_center"],
                 coordinates: COORDINATES,
                 enabled: true,
                 inertia: 3,
                 loitering_time: 0,
+                require_all_anchors: false,
                 friendly_name: "Main Driveway",
               },
             },
@@ -188,11 +190,13 @@ test.describe("zone rename and delete @medium @mobile", () => {
             zones: {
               driveway: null,
               front_drive: {
+                anchors: ["bottom_center"],
                 coordinates: COORDINATES,
                 enabled: true,
                 filters: FILTERS,
                 inertia: 3,
                 loitering_time: 0,
+                require_all_anchors: false,
               },
             },
             review: { alerts: { required_zones: ["front_drive"] } },

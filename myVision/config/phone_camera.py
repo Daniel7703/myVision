@@ -6,7 +6,6 @@ from pydantic import Field, field_validator
 
 from .base import FrigateBaseModel
 
-
 __all__ = ["PhoneCameraConfig"]
 
 

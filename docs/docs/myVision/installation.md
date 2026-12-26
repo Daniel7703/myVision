@@ -16,6 +16,12 @@ If you already have Frigate installed as a Home Assistant App, check out the [ge
 
 :::
 
+:::note
+
+For multi-site or large camera-count deployments using the all-in-one, control-plane, and edge-agent modes, see the [Scale Deployment Guide](../guides/scale_deployment.md) and [Scale Deployment Configuration](../configuration/scale.md).
+
+:::
+
 ## Dependencies
 
 **MQTT broker (optional)** - An MQTT broker is optional with Frigate, but is required for the Home Assistant integration. If using Home Assistant, Frigate and Home Assistant must be connected to the same MQTT broker.

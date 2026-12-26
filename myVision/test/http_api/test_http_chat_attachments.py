@@ -79,7 +79,9 @@ class TestChatAttachmentsHttp(BaseTestHttp):
     ):
         return self.client.post(
             "/chat/attachments",
-            files={"file": (name, data if data is not None else png_bytes(), content_type)},
+            files={
+                "file": (name, data if data is not None else png_bytes(), content_type)
+            },
             headers=headers or {},
         )
 

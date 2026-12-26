@@ -30,7 +30,11 @@ const CONFIG = {
   },
 };
 
-test.use({ expectedErrors: [/MSE error 'mse-codec'/] });
+test.use({
+  expectedErrors: [
+    /MSE error 'mse-codec'|503 Service Unavailable.*\/api\/front_door\/latest\.webp|Failed to load resource: the server responded with a status of 503/,
+  ],
+});
 
 async function writeIdb(page: Page, entries: Record<string, unknown>) {
   await page.evaluate(async (data) => {
@@ -68,7 +72,11 @@ async function readIdb(page: Page, key: string) {
 }
 
 // records the src of every MSE socket in open order
-async function mockGo2rtc(page: Page, failing: string[] = []) {
+async function mockGo2rtc(
+  page: Page,
+  failing: string[] = [],
+  runtimeStreams: string[] = [],
+) {
   const opened: string[] = [];
 
   await page.routeWebSocket("**/live/mse/api/ws**", (ws) => {
@@ -90,6 +98,20 @@ async function mockGo2rtc(page: Page, failing: string[] = []) {
       );
     });
   });
+
+  await page.route("**/api/go2rtc/streams", (route) =>
+    route.fulfill({
+      json: Object.fromEntries(
+        runtimeStreams.map((name) => [
+          name,
+          {
+            producers: [{ medias: ["video, recvonly, H264"] }],
+            consumers: [],
+          },
+        ]),
+      ),
+    }),
+  );
 
   await page.route("**/api/go2rtc/streams/**", (route) =>
     route.fulfill({
@@ -131,6 +153,61 @@ test.describe("Auto live stream @mobile", () => {
       .poll(() => opened, { timeout: 10_000 })
       .toContain("front_door_sub");
     expect(opened[0]).toBe("front_door");
+  });
+});
+
+test.describe("Runtime go2rtc stream @mobile", () => {
+  test("a stream served by go2rtc but missing from config plays over MSE", async ({
+    frigateApp,
+  }) => {
+    await frigateApp.installDefaults({
+      config: {
+        ...CONFIG,
+        go2rtc: {
+          streams: {},
+          webrtc: { candidates: [], ice_servers: [] },
+        },
+      },
+    });
+    const opened = await mockGo2rtc(frigateApp.page, [], ["garage"]);
+
+    await frigateApp.goto("/#garage");
+
+    await expect.poll(() => opened, { timeout: 10_000 }).toContain("garage");
+  });
+});
+
+test.describe("Live dashboard grid @mobile", () => {
+  test("a camera falls back to live video when snapshots are unavailable", async ({
+    frigateApp,
+  }) => {
+    await frigateApp.installDefaults({
+      config: {
+        ...CONFIG,
+        go2rtc: {
+          streams: {},
+          webrtc: { candidates: [], ice_servers: [] },
+        },
+      },
+    });
+    const opened = await mockGo2rtc(frigateApp.page, [], ["front_door"]);
+    await frigateApp.page.route("**/api/front_door/latest.webp**", (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ success: false }),
+      }),
+    );
+
+    await frigateApp.goto("/");
+    const live = new LivePage(frigateApp.page, !frigateApp.isMobile);
+    await expect(live.cameraCard("front_door")).toBeVisible({
+      timeout: 10_000,
+    });
+
+    await expect
+      .poll(() => opened, { timeout: 10_000 })
+      .toContain("front_door");
   });
 });
 

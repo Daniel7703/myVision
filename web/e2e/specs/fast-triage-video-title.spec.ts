@@ -153,8 +153,7 @@ function reviewFor(scenario: VideoTitleScenario) {
   };
 }
 
-// Clicking this review opens the viewer just before the target review starts.
-// The target review is still active while the player is at that boundary.
+// A second review keeps the list populated while the target review is selected.
 function triggerReview() {
   return {
     id: "video-title-trigger",
@@ -208,9 +207,9 @@ async function openRecording(
   );
 
   await frigateApp.goto("/review");
-
+  // Open the target review itself so it is the explicitly selected review.
   const item = frigateApp.page.locator(
-    `.review-item[data-start="${trigger.start_time}"]`,
+    `.review-item[data-start="${review.start_time}"]`,
   );
   await expect(item).toBeVisible({ timeout: 10_000 });
   await item.click();

@@ -118,7 +118,7 @@ test.describe("genai provider settings @medium", () => {
     await expect(model).toHaveText("gpt-4o");
 
     await frigateApp.page.locator(`#root_${ENTRY}_provider`).click();
-    await frigateApp.page.getByRole("option", { name: "llamacpp" }).click();
+    await frigateApp.page.getByRole("option", { name: "llama.cpp" }).click();
 
     await expect(model).toHaveText(MODEL_PLACEHOLDER);
     await expect(frigateApp.page.getByText(UNSAVED)).toBeVisible();
@@ -143,7 +143,7 @@ test.describe("genai provider settings @medium", () => {
     await expect(model).toHaveText("gpt-4o");
 
     await provider.click();
-    await frigateApp.page.getByRole("option", { name: "llamacpp" }).click();
+    await frigateApp.page.getByRole("option", { name: "llama.cpp" }).click();
     await model.click();
     await frigateApp.page.getByRole("option", { name: "qwen3" }).click();
     await expect(model).toHaveText("qwen3");
@@ -152,7 +152,7 @@ test.describe("genai provider settings @medium", () => {
     // saved one isn't filled back in since the endpoint may have changed
     await provider.click();
     await frigateApp.page
-      .getByRole("option", { name: "openai", exact: true })
+      .getByRole("option", { name: "OpenAI", exact: true })
       .click();
 
     await expect(model).toHaveText(MODEL_PLACEHOLDER);
@@ -174,7 +174,7 @@ test.describe("genai provider settings @medium", () => {
 
     const model = frigateApp.page.locator(`#root_${ENTRY}_model`);
     await frigateApp.page.locator(`#root_${ENTRY}_provider`).click();
-    await frigateApp.page.getByRole("option", { name: "llamacpp" }).click();
+    await frigateApp.page.getByRole("option", { name: "llama.cpp" }).click();
     await expect(model).toHaveText(MODEL_PLACEHOLDER);
 
     await frigateApp.page.getByRole("button", { name: "Undo" }).click();

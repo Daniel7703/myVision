@@ -36,6 +36,7 @@ import { useDocDomain } from "@/hooks/use-doc-domain";
 import { useCameraFriendlyName } from "@/hooks/use-camera-friendly-name";
 import { detectCameraAudioFeatures } from "@/utils/cameraUtil";
 import { isRestreamedStream } from "@/utils/liveTranscode";
+import useGo2rtcStreams from "@/hooks/use-go2rtc-streams";
 import { Switch } from "@/components/ui/switch";
 import { useWebRTCAvailableForStream } from "@/hooks/use-webrtc-availability";
 import StreamTechnologySelect from "@/components/player/StreamTechnologySelect";
@@ -67,6 +68,7 @@ export function CameraStreamingDialog({
 
   const { getLocaleDocUrl } = useDocDomain();
   const { data: config } = useSWR<FrigateConfig>("config");
+  const runtimeGo2rtcStreams = useGo2rtcStreams();
 
   const cameraName = useCameraFriendlyName(camera);
 
@@ -83,8 +85,8 @@ export function CameraStreamingDialog({
   // metadata
 
   const isRestreamed = useMemo(
-    () => isRestreamedStream(config, streamName),
-    [config, streamName],
+    () => isRestreamedStream(config, streamName, runtimeGo2rtcStreams),
+    [config, streamName, runtimeGo2rtcStreams],
   );
 
   // Fetch the go2rtc stream metadata directly when the parent didn't provide it

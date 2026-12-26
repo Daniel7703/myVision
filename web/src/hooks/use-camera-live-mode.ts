@@ -5,6 +5,7 @@ import { LivePlayerMode } from "@/types/live";
 import useDeferredStreamMetadata from "./use-deferred-stream-metadata";
 import { detectCameraAudioFeatures } from "@/utils/cameraUtil";
 import { isRestreamedStream } from "@/utils/liveTranscode";
+import useGo2rtcStreams from "./use-go2rtc-streams";
 import {
   evaluateStreamWebRTCAvailability,
   useWebRTCGloballyAvailable,
@@ -43,6 +44,7 @@ export default function useCameraLiveMode(
   preferredModes?: { [cameraName: string]: LivePlayerMode | undefined },
 ) {
   const { data: config } = useSWR<FrigateConfig>("config");
+  const runtimeGo2rtcStreams = useGo2rtcStreams();
 
   // Compute which streams need metadata (restreamed streams only)
   const restreamedStreamNames = useMemo(() => {
@@ -52,14 +54,22 @@ export default function useCameraLiveMode(
     cameras.forEach((camera) => {
       if (activeStreams && activeStreams[camera.name]) {
         const selectedStreamName = activeStreams[camera.name];
-        const isRestreamed = isRestreamedStream(config, selectedStreamName);
+        const isRestreamed = isRestreamedStream(
+          config,
+          selectedStreamName,
+          runtimeGo2rtcStreams,
+        );
 
         if (isRestreamed) {
           streamNames.add(selectedStreamName);
         }
       } else {
         Object.values(camera.live.streams).forEach((streamName) => {
-          const isRestreamed = isRestreamedStream(config, streamName);
+          const isRestreamed = isRestreamedStream(
+            config,
+            streamName,
+            runtimeGo2rtcStreams,
+          );
 
           if (isRestreamed) {
             streamNames.add(streamName);
@@ -69,7 +79,7 @@ export default function useCameraLiveMode(
     });
 
     return Array.from(streamNames);
-  }, [cameras, config, activeStreams]);
+  }, [cameras, config, activeStreams, runtimeGo2rtcStreams]);
 
   // Fetch stream metadata with deferred loading (doesn't block initial render)
   const streamMetadata = useDeferredStreamMetadata(restreamedStreamNames);
@@ -122,7 +132,11 @@ export default function useCameraLiveMode(
     cameras.forEach((camera) => {
       const selectedStreamName =
         activeStreams?.[camera.name] ?? Object.values(camera.live.streams)[0];
-      const isRestreamed = isRestreamedStream(config, selectedStreamName);
+      const isRestreamed = isRestreamedStream(
+        config,
+        selectedStreamName,
+        runtimeGo2rtcStreams,
+      );
 
       newIsRestreamedStates[camera.name] = isRestreamed ?? false;
 
@@ -160,6 +174,7 @@ export default function useCameraLiveMode(
     activeStreams,
     cameras,
     config,
+    runtimeGo2rtcStreams,
     windowVisible,
     streamMetadata,
     webRTCUsableStates,
@@ -176,7 +191,11 @@ export default function useCameraLiveMode(
         (cameraConfig
           ? Object.values(cameraConfig.live.streams)[0]
           : cameraName);
-      const isRestreamed = isRestreamedStream(config, selectedStreamName);
+      const isRestreamed = isRestreamedStream(
+        config,
+        selectedStreamName,
+        runtimeGo2rtcStreams,
+      );
 
       setPreferredLiveModes((prevModes) => ({
         ...prevModes,
@@ -188,7 +207,14 @@ export default function useCameraLiveMode(
         ),
       }));
     },
-    [activeStreams, cameras, config, webRTCUsableStates, preferredModes],
+    [
+      activeStreams,
+      cameras,
+      config,
+      runtimeGo2rtcStreams,
+      webRTCUsableStates,
+      preferredModes,
+    ],
   );
 
   return {

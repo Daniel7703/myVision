@@ -11,6 +11,7 @@ export const CAMERA_PAGE_BY_SECTION: Record<string, string> = {
   audio: "cameraAudioEvents",
   audio_transcription: "cameraAudioTranscription",
   notifications: "cameraNotifications",
+  frame_privacy: "cameraFramePrivacy",
   live: "cameraLivePlayback",
   birdseye: "cameraBirdseye",
   face_recognition: "cameraFaceRecognition",
@@ -49,6 +50,7 @@ export const GLOBAL_PAGE_BY_SECTION: Record<string, string> = {
   lpr: "integrationLpr",
   classification: "integrationObjectClassification",
   audio_transcription: "integrationAudioTranscription",
+  frame_privacy: "framePrivacy",
 };
 
 export function settingsLink(

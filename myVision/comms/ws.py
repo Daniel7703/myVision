@@ -40,6 +40,11 @@ from myVision.const import (
 )
 from myVision.models import User
 from myVision.output.ws_auth import ws_has_camera_access
+from myVision.scale.bus import BusMessage, EventBus, EventBusError
+from myVision.scale.ws_subscriptions import (
+    CONFIG_CHANGE_TOPIC,
+    WebSocketSubscriptionManager,
+)
 from myVision.util.builtin import scope_stats_for_non_admin
 from myVision.util.origin import origin_allowed
 
@@ -581,38 +586,88 @@ class WebSocket(WebSocket_):  # type: ignore[misc]
 class WebSocketClient(Communicator):
     """Frigate wrapper for ws client."""
 
-    def __init__(self, config: FrigateConfig) -> None:
+    def __init__(
+        self, config: FrigateConfig, *, event_bus: EventBus | None = None
+    ) -> None:
         self.config = config
+        self.event_bus = event_bus
         self.websocket_server: WSGIServer | None = None
+        self._bus_subscription: Any | None = None
+        self.subscriptions = WebSocketSubscriptionManager(
+            config,
+            event_bus,
+            allowed_cameras_provider=self._subscription_allowed_cameras,
+            topic_allowed_provider=self._subscription_topic_allowed,
+        )
 
     def subscribe(self, receiver: Callable) -> None:
         self._dispatcher = receiver
+
+    def _subscription_allowed_cameras(self, ws: Any) -> frozenset[str] | None:
+        if _ws_is_unrestricted(ws, self.config):
+            return None
+        return frozenset(_ws_allowed_cameras(ws, self.config))
+
+    def _subscription_topic_allowed(self, ws: Any, topic: str) -> bool:
+        if topic == CONFIG_CHANGE_TOPIC:
+            return bool(_ws_valid_roles(ws, self.config))
+        scope = _classify_outbound(
+            topic,
+            set(self.config.cameras.keys()),
+            _collect_zone_names(self.config),
+        )
+        if scope[0] == "drop":
+            return False
+        if scope[0] in ("admin", "unrestricted"):
+            return _ws_is_unrestricted(ws, self.config)
+        return True
+
+    def _on_bus_message(self, message: BusMessage) -> None:
+        self.subscriptions.handle_bus_message(message)
+        self._broadcast_local(message.topic, message.payload.get("payload"))
 
     def start(self) -> None:
         """Start the websocket client."""
 
         class _WebSocketHandler(WebSocket):
             receiver = self._dispatcher
+            subscription_manager = self.subscriptions
             role_separator = self.config.proxy.separator or ","
             roles_config = self.config.auth.roles
             camera_names = set(self.config.cameras.keys())
 
             def received_message(self, message: WebSocket.received_message) -> None:  # type: ignore[name-defined]
                 try:
-                    json_message = json.loads(message.data.decode("utf-8"))
-                    json_message = {
-                        "topic": json_message.get("topic"),
-                        "payload": json_message.get("payload"),
-                    }
+                    raw_message = json.loads(message.data.decode("utf-8"))
                 except Exception:
                     logger.warning(
                         f"Unable to parse websocket message as valid json: {message.data.decode('utf-8')}"
                     )
                     return
+                if isinstance(raw_message, dict) and raw_message.get("type") in (
+                    "subscribe",
+                    "unsubscribe",
+                ):
+                    self.subscription_manager.handle_message(self, raw_message)
+                    return
+                if not isinstance(raw_message, dict):
+                    logger.warning(
+                        f"Unable to parse websocket message as valid json: {message.data.decode('utf-8')}"
+                    )
+                    return
+                json_message = {
+                    "topic": raw_message.get("topic"),
+                    "payload": raw_message.get("payload"),
+                }
 
                 topic = json_message["topic"]
+                if not isinstance(topic, str):
+                    logger.warning(
+                        f"Unable to parse websocket message as valid json: {message.data.decode('utf-8')}"
+                    )
+                    return
 
-                # Authorization check (skip when environ is None — direct internal connection)
+                # Authorization check (skip when environ is None, direct internal connection)
                 role_header = (
                     self.environ.get("HTTP_REMOTE_ROLE") if self.environ else None
                 )
@@ -636,6 +691,10 @@ class WebSocketClient(Communicator):
                     json_message["payload"],
                 )
 
+            def closed(self, code: int, reason: str | None = None) -> None:
+                self.subscription_manager.remove_connection(self)
+                super().closed(code, reason)
+
         # start a websocket server on 5002
         WebSocketWSGIHandler.http_version = "1.1"
         self.websocket_server = make_server(
@@ -650,8 +709,34 @@ class WebSocketClient(Communicator):
             target=self.websocket_server.serve_forever
         )
         self.websocket_thread.start()
+        if self.event_bus is not None and self._bus_subscription is None:
+            self._bus_subscription = self.event_bus.subscribe("*", self._on_bus_message)
 
     def publish(self, topic: str, payload: Any, _: bool = False) -> None:
+        if self.websocket_server is None:
+            logger.debug("Skipping message, websocket not connected yet")
+            return
+
+        if self.event_bus is not None:
+            try:
+                json.dumps({"payload": payload})
+            except (TypeError, ValueError):
+                logger.debug(f"payload for {topic} wasn't text. Skipping...")
+                return
+            try:
+                self.event_bus.publish(topic, {"payload": payload})
+            except (EventBusError, TypeError, ValueError):
+                logger.exception(
+                    "Unable to publish websocket message to shared event bus: %s",
+                    topic,
+                )
+            return
+
+        if self.event_bus is None:
+            self.subscriptions.handle_local_event(topic, payload)
+        self._broadcast_local(topic, payload)
+
+    def _broadcast_local(self, topic: str, payload: Any) -> None:
         if self.websocket_server is None:
             logger.debug("Skipping message, websocket not connected yet")
             return
@@ -685,7 +770,7 @@ class WebSocketClient(Communicator):
         ):
             parsed_payload = _parse_json_payload(payload)
             if parsed_payload is None:
-                # malformed payload — fail closed
+                # malformed payload, fail closed
                 return
 
         manager = self.websocket_server.manager
@@ -695,6 +780,8 @@ class WebSocketClient(Communicator):
         for ws in websockets:
             if getattr(ws, "terminated", False):
                 continue
+            if self.subscriptions.is_managed(ws):
+                continue
             message = _materialize_for_ws(
                 ws, topic, ws_message, scope, parsed_payload, self.config
             )
@@ -703,11 +790,17 @@ class WebSocketClient(Communicator):
             ws.send(message)
 
     def stop(self) -> None:
+        if self._bus_subscription is not None:
+            self._bus_subscription.close()
+            self._bus_subscription = None
+        self.subscriptions.close()
         if self.websocket_server is not None:
             self.websocket_server.manager.close_all()
             self.websocket_server.manager.stop()
             self.websocket_server.manager.join()
             self.websocket_server.shutdown()
 
-        self.websocket_thread.join()
+        thread = getattr(self, "websocket_thread", None)
+        if thread is not None:
+            thread.join()
         logger.info("Exiting websocket client...")

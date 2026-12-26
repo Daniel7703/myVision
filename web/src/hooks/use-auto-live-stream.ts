@@ -1,5 +1,5 @@
 import { LiveStreamGovernor } from "@/components/player/LiveStreamGovernor";
-import { isCameraOffline } from "@/hooks/use-camera-activity";
+import { useCameraOffline } from "@/hooks/use-camera-activity";
 import { useAutoFrigateStats } from "@/hooks/use-stats";
 import {
   LiveAutoReason,
@@ -60,7 +60,7 @@ export function useAutoLiveStream({
   const active = selected && !paused;
 
   const stats = useAutoFrigateStats();
-  const offline = isCameraOffline(stats, cameraName);
+  const offline = useCameraOffline(stats, cameraName);
 
   // evidence from before a pin, a pause, or a remount does not count
   useEffect(() => {

@@ -33,6 +33,8 @@ const PREFIX_RULES = {
   "AudioTranscriptionConfig.model_size": "modelSize",
   "ChannelRouteRule.action": "notificationChannels.action",
   "FaceRecognitionConfig.model_size": "modelSize",
+  "FramePrivacyConfig.regions.mode": "framePrivacy.regions",
+  "FramePrivacyConfig.regions.no_region_fallback": "framePrivacy.fallback",
   "GenAIConfig.provider": "genaiProvider",
   "GenAIConfig.transcription_protocol": "transcriptionProtocol",
   "GenAIReviewConfig.image_source": "review.imageSource",
@@ -95,22 +97,42 @@ function localeSettings(locale) {
 const en = localeSettings("en");
 const zh = localeSettings("zh-CN");
 
-// Discover enum fields from the schema.
+// Discover enum fields from the schema. Enum fields nested in inline objects
+// are reported with their dotted path (for example
+// "FramePrivacyConfig.regions.mode"). Referenced definitions are visited on
+// their own, so a field is never reported twice.
 const schemaEnumFields = new Map();
-for (const [defName, def] of Object.entries(defs)) {
-  for (const [fieldName, fieldSchema] of Object.entries(def.properties ?? {})) {
-    let enumValues = Array.isArray(fieldSchema.enum)
-      ? fieldSchema.enum
-      : undefined;
-    const ref = fieldSchema.$ref;
-    if (!enumValues && typeof ref === "string") {
-      const refName = ref.split("/").pop();
-      enumValues = defs[refName]?.enum;
+
+function enumValuesOf(fieldSchema) {
+  if (Array.isArray(fieldSchema.enum)) {
+    return fieldSchema.enum;
+  }
+  const ref = fieldSchema.$ref;
+  if (typeof ref === "string") {
+    const refName = ref.split("/").pop();
+    return defs[refName]?.enum;
+  }
+  return undefined;
+}
+
+function collectEnumFields(defName, properties, pathPrefix) {
+  for (const [fieldName, fieldSchema] of Object.entries(properties ?? {})) {
+    if (!fieldSchema || typeof fieldSchema !== "object") {
+      continue;
     }
+    const fieldPath = pathPrefix ? `${pathPrefix}.${fieldName}` : fieldName;
+    const enumValues = enumValuesOf(fieldSchema);
     if (Array.isArray(enumValues)) {
-      schemaEnumFields.set(`${defName}.${fieldName}`, enumValues.map(String));
+      schemaEnumFields.set(`${defName}.${fieldPath}`, enumValues.map(String));
+    }
+    if (!fieldSchema.$ref && fieldSchema.properties) {
+      collectEnumFields(defName, fieldSchema.properties, fieldPath);
     }
   }
+}
+
+for (const [defName, def] of Object.entries(defs)) {
+  collectEnumFields(defName, def.properties, "");
 }
 
 for (const fieldKey of schemaEnumFields.keys()) {

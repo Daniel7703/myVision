@@ -6,7 +6,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -253,8 +253,12 @@ def _fit_structured_preview(preview: dict[str, Any]) -> dict[str, Any]:
     sheets = trimmed.get("sheets")
     if isinstance(sheets, list):
         while sheets and _preview_size(trimmed) > MAX_PREVIEW_BYTES:
+            # mypy does not carry the isinstance narrowing into the lambda
             largest = max(
-                range(len(sheets)), key=lambda i: len(sheets[i].get("rows", []))
+                range(len(sheets)),
+                key=lambda i: len(
+                    cast(list[dict[str, Any]], sheets)[i].get("rows", [])
+                ),
             )
             rows = sheets[largest].get("rows", [])
             sheets = list(sheets)
@@ -539,7 +543,7 @@ def _render_text(format: str, title: str, sections: list[dict[str, Any]]) -> str
     if format == "json":
         return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
-    return yaml.safe_dump(payload, allow_unicode=True, sort_keys=False)
+    return cast(str, yaml.safe_dump(payload, allow_unicode=True, sort_keys=False))
 
 
 def render_report(

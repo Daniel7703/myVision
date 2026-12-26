@@ -11,7 +11,7 @@ from urllib.parse import quote_plus
 
 import httpx
 import requests
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from filelock import FileLock, Timeout
 from onvif import ONVIFCamera, ONVIFError
@@ -22,6 +22,7 @@ from zeep.transports import AsyncTransport
 from myVision.api.auth import (
     _get_stream_owner_cameras,
     allow_any_authenticated,
+    get_allowed_cameras_for_filter,
     get_current_user,
     require_go2rtc_stream_access,
     require_role,
@@ -34,7 +35,14 @@ from myVision.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateTopic,
 )
-from myVision.models import User
+from myVision.models import CameraPlacement, User
+from myVision.scale.list_pagination import (
+    ListQueryError,
+    decode_list_cursor,
+    encode_list_cursor,
+    parse_fields,
+    project_fields,
+)
 from myVision.util.builtin import (
     clean_camera_user_pass,
     clear_orphaned_comments,
@@ -1252,6 +1260,135 @@ async def onvif_probe(
                     await onvif_camera.close()
             except Exception as e:
                 logger.debug(f"Error closing ONVIF camera session: {e}")
+
+
+_CAMERA_LIST_FIELDS = frozenset(
+    {
+        "camera",
+        "friendly_name",
+        "site",
+        "node_id",
+        "enabled",
+        "detect_fps",
+        "record_enabled",
+        "record_retain_days",
+        "semantic_search_enabled",
+    }
+)
+_CAMERA_LIST_DEFAULT_FIELDS = ("camera", "site", "node_id", "enabled")
+
+
+@router.get(
+    "/cameras",
+    dependencies=[Depends(allow_any_authenticated())],
+    summary="List cameras",
+    description=(
+        "Returns a paginated, field-trimmed list of configured cameras with "
+        "site and node filters."
+    ),
+)
+def list_cameras(
+    request: Request,
+    site: str | None = None,
+    node: str | None = None,
+    limit: int = Query(default=100, ge=1, le=1000),
+    cursor: str | None = None,
+    fields: str | None = None,
+    allowed_cameras: list[str] = Depends(get_allowed_cameras_for_filter),
+):
+    config_obj: FrigateConfig = request.app.frigate_config
+    try:
+        selected_fields = parse_fields(
+            fields,
+            _CAMERA_LIST_FIELDS,
+            default=_CAMERA_LIST_DEFAULT_FIELDS,
+        )
+    except ListQueryError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from err
+
+    cursor_camera: str | None = None
+    if cursor:
+        try:
+            cursor_payload = decode_list_cursor(cursor, expected_length=1)
+        except ListQueryError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        if not isinstance(cursor_payload[0], str) or not cursor_payload[0]:
+            raise HTTPException(status_code=400, detail="Invalid cursor")
+        cursor_camera = cursor_payload[0]
+
+    node_site: str | None = None
+    node_id_filter: str | None = None
+    if node is not None:
+        node_config = config_obj.edge_nodes.get(node)
+        if node_config is None:
+            raise HTTPException(status_code=404, detail="Node not found")
+        node_id_filter = node
+        node_site = node_config.site
+
+    placements: dict[str, str | None] = {}
+    configured_camera_ids = list(config_obj.cameras.keys())
+    if configured_camera_ids:
+        try:
+            for camera_id, node_id in (
+                CameraPlacement.select(
+                    CameraPlacement.camera_id, CameraPlacement.node_id
+                )
+                .where(CameraPlacement.camera_id << configured_camera_ids)
+                .tuples()
+                .iterator()
+            ):
+                placements[str(camera_id)] = node_id
+        except Exception:
+            placements = {}
+
+    allowed_set = set(allowed_cameras)
+    rows: list[dict[str, Any]] = []
+    for camera_name in sorted(config_obj.cameras.keys()):
+        if camera_name not in allowed_set:
+            continue
+        camera_config = config_obj.cameras[camera_name]
+        camera_site = camera_config.site
+        placement_node = placements.get(camera_name)
+        if site is not None and camera_site != site:
+            continue
+        if node_id_filter is not None:
+            matches_node = placement_node == node_id_filter
+            if placement_node is None and node_site is not None:
+                matches_node = camera_site == node_site
+            if not matches_node:
+                continue
+        rows.append(
+            {
+                "camera": camera_name,
+                "friendly_name": camera_config.friendly_name or camera_name,
+                "site": camera_site,
+                "node_id": placement_node,
+                "enabled": camera_config.enabled,
+                "detect_fps": camera_config.detect.fps,
+                "record_enabled": camera_config.record.enabled,
+                "record_retain_days": camera_config.record.continuous.days,
+                "semantic_search_enabled": camera_config.semantic_search.enabled,
+            }
+        )
+
+    total = len(rows)
+    if cursor_camera is not None:
+        rows = [row for row in rows if row["camera"] > cursor_camera]
+    has_more = len(rows) > limit
+    if has_more:
+        rows = rows[:limit]
+    next_cursor = (
+        encode_list_cursor([rows[-1]["camera"]]) if has_more and rows else None
+    )
+    content = [project_fields(row, selected_fields) for row in rows]
+    return JSONResponse(
+        content={
+            "cameras": content,
+            "count": len(content),
+            "total": total,
+            "next_cursor": next_cursor,
+        }
+    )
 
 
 @router.delete(

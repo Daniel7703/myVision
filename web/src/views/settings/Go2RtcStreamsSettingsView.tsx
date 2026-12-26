@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import axios from "axios";
 import isEqual from "lodash/isEqual";
 import { toast } from "sonner";
@@ -120,6 +120,7 @@ export default function Go2RtcStreamsSettingsView({
     useSWR<FrigateConfig>("config");
   const { data: rawPaths, mutate: updateRawPaths } =
     useSWR<RawPathsResponse>("config/raw_paths");
+  const { mutate } = useSWRConfig();
 
   const [isLoading, setIsLoading] = useState(false);
   const [credentialVisibility, setCredentialVisibility] = useState<
@@ -275,6 +276,7 @@ export default function Go2RtcStreamsSettingsView({
 
       await updateConfig();
       await updateRawPaths();
+      await mutate("go2rtc/streams");
       onPendingDataChange?.(SECTION_KEY, undefined, null);
     } catch {
       toast.error(
@@ -293,6 +295,7 @@ export default function Go2RtcStreamsSettingsView({
     t,
     updateConfig,
     updateRawPaths,
+    mutate,
     onPendingDataChange,
     onSectionSavingChange,
   ]);

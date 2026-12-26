@@ -2,7 +2,9 @@
 
 Channel instances are defined once at the top level. Routing rules reference a
 channel by name, globally and per camera. A camera rule list for an event type
-replaces the global rule list for that event type.
+replaces the global rule list for that event type. A camera may also select the
+channels it accepts at all; the delivery is the intersection of that selection
+and the routing rules.
 
 Credential values never reach a pydantic error payload: they are wrapped before
 validation, so a rejected config can be logged without leaking them.
@@ -10,7 +12,7 @@ validation, so a rejected config can be logged without leaking them.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from io import StringIO
 from typing import Any, Self
 
@@ -27,9 +29,11 @@ from myVision.notification_channels.errors import (
 from myVision.notification_channels.events import NOTIFICATION_EVENT_TYPES
 from myVision.notification_channels.kinds import register_first_batch_kinds
 from myVision.notification_channels.registry import (
+    ChannelKind,
     credential_problems,
     get_kind,
     known_kind_names,
+    missing_required_credentials,
     unsupported_action_reason,
 )
 from myVision.util.config import redact_credential
@@ -39,10 +43,12 @@ from myVision.util.config import redact_credential
 register_first_batch_kinds()
 
 __all__ = [
+    "ChannelInboundConfig",
     "ChannelRouteRule",
     "NotificationChannelConfig",
     "NotificationChannelsConfig",
     "NotificationRoutesConfig",
+    "WEB_PUSH_CHANNEL",
     "mask_channel_credentials",
     "redact_channel_credentials_yaml",
     "redact_notification_channels",
@@ -58,6 +64,10 @@ CHANNEL_SECTION_PREFIX = "notification_channel"
 
 # Deepest mapping level that is inspected for a channel section.
 MAX_MASK_DEPTH = 6
+
+# Reserved channel name a camera selection uses for browser push. Web Push does
+# not run through the channel layer, so it is never a channel instance.
+WEB_PUSH_CHANNEL = "web_push"
 
 
 class _MaskedInput:
@@ -97,6 +107,48 @@ def _mask_credentials(credentials: Any) -> Any:
         return _wrap(credentials)
 
     return {key: _wrap(value) for key, value in credentials.items()}
+
+
+def _mask_allowed_senders(senders: Any) -> Any:
+    """Return a sender allowlist with every value pydantic cannot accept wrapped."""
+    if not isinstance(senders, list):
+        return _wrap(senders)
+
+    masked: list[Any] = []
+
+    for sender in senders:
+        if isinstance(sender, str):
+            masked.append(sender)
+        elif isinstance(sender, int) and not isinstance(sender, bool):
+            # a platform sender id is numeric, so an unquoted id is accepted
+            masked.append(str(sender))
+        else:
+            masked.append(_wrap(sender))
+
+    return masked
+
+
+def _mask_inbound(inbound: Any) -> Any:
+    """Return an inbound block with every value pydantic cannot accept wrapped.
+
+    The block declares no credential, so a value that does not match a declared
+    field is a mistake. A credential pasted into the block by mistake must not
+    reach a validation error payload either.
+    """
+    if not isinstance(inbound, dict):
+        return _wrap(inbound)
+
+    masked: dict[str, Any] = {}
+
+    for key, value in inbound.items():
+        if key == "enabled" and isinstance(value, bool):
+            masked[key] = value
+        elif key == "allowed_senders":
+            masked[key] = _mask_allowed_senders(value)
+        else:
+            masked[key] = _wrap(value)
+
+    return masked
 
 
 def _mask_channel_entry(channel: Any) -> Any:
@@ -276,6 +328,25 @@ class NotificationRoutesConfig(FrigateBaseModel):
         ).as_validation_error()
 
 
+class ChannelInboundConfig(FrigateBaseModel):
+    """Inbound command settings of a single channel instance.
+
+    The block never holds a credential: a kind that supports inbound reads its
+    credentials from the channel ``credentials`` mapping.
+    """
+
+    enabled: bool = Field(
+        default=False,
+        title="Enable inbound commands",
+        description="Whether a sender on the allowlist may drive the chat agent through this channel. Only a channel kind that declares inbound support can enable this.",
+    )
+    allowed_senders: list[str] = Field(
+        default_factory=list,
+        title="Allowed senders",
+        description="Platform sender ids that may send commands to this channel. Every other sender is ignored. A numeric id may be written unquoted.",
+    )
+
+
 class NotificationChannelConfig(FrigateBaseModel):
     """A single globally defined channel instance."""
 
@@ -292,6 +363,11 @@ class NotificationChannelConfig(FrigateBaseModel):
         default_factory=dict,
         title="Credentials",
         description="Credential fields declared by the channel kind. Every field is validated against the declared name and type. Saved values are redacted when the configuration is read.",
+    )
+    inbound: ChannelInboundConfig = Field(
+        default_factory=ChannelInboundConfig,
+        title="Inbound commands",
+        description="Settings that let allowlisted senders drive the chat agent through this channel. Enabling inbound requires a kind that declares inbound support, a non-empty sender allowlist and every required credential of the kind.",
     )
     max_attempts: int = Field(
         default=3,
@@ -332,10 +408,18 @@ class NotificationChannelConfig(FrigateBaseModel):
     @model_validator(mode="before")
     @classmethod
     def mask_credentials(cls, data: Any) -> Any:
-        if isinstance(data, dict) and "credentials" in data:
-            return {**data, "credentials": _mask_credentials(data["credentials"])}
+        if not isinstance(data, dict):
+            return data
 
-        return data
+        masked = dict(data)
+
+        if "credentials" in masked:
+            masked["credentials"] = _mask_credentials(masked["credentials"])
+
+        if "inbound" in masked:
+            masked["inbound"] = _mask_inbound(masked["inbound"])
+
+        return masked
 
     @model_validator(mode="after")
     def unwrap_credentials(self) -> Self:
@@ -462,20 +546,116 @@ def _route_problems(
     return problems
 
 
+def _inbound_problems(
+    kind: ChannelKind,
+    name: str,
+    channel: NotificationChannelConfig,
+    location: tuple[str, ...],
+) -> list[ChannelConfigProblem]:
+    """Return the reasons an enabled inbound block cannot be accepted."""
+    if not channel.inbound.enabled:
+        return []
+
+    summary = {"channel": name, "kind": kind.name}
+
+    if not kind.supports_inbound:
+        return [
+            ChannelConfigProblem(
+                location=(*location, "inbound", "enabled"),
+                message=(
+                    f"channel '{name}' enables inbound commands but kind "
+                    f"'{kind.name}' does not support inbound"
+                ),
+                summary=summary,
+            )
+        ]
+
+    problems: list[ChannelConfigProblem] = []
+
+    if not any(sender.strip() for sender in channel.inbound.allowed_senders):
+        problems.append(
+            ChannelConfigProblem(
+                location=(*location, "inbound", "allowed_senders"),
+                message=(
+                    f"channel '{name}' enables inbound commands without a sender "
+                    "allowlist; add at least one sender id"
+                ),
+                summary=summary,
+            )
+        )
+
+    missing = missing_required_credentials(kind, channel.credentials)
+
+    if missing:
+        problems.append(
+            ChannelConfigProblem(
+                location=(*location, "inbound", "enabled"),
+                message=(
+                    f"channel '{name}' enables inbound commands but kind "
+                    f"'{kind.name}' requires credential(s) that are not "
+                    f"configured: {', '.join(missing)}"
+                ),
+                summary=summary,
+            )
+        )
+
+    return problems
+
+
+def _camera_selection_problems(
+    selections: Mapping[str, Sequence[str] | None],
+    channels: Mapping[str, NotificationChannelConfig],
+) -> list[ChannelConfigProblem]:
+    """Return the reasons a camera channel selection names an unknown channel."""
+    problems: list[ChannelConfigProblem] = []
+
+    for camera_name, selection in selections.items():
+        if selection is None:
+            continue
+
+        for index, name in enumerate(selection):
+            if name == WEB_PUSH_CHANNEL or name in channels:
+                continue
+
+            defined = ", ".join(sorted(channels)) or "none"
+            problems.append(
+                ChannelConfigProblem(
+                    location=(
+                        "cameras",
+                        camera_name,
+                        "notifications",
+                        "channels",
+                        index,
+                    ),
+                    message=(
+                        f"camera '{camera_name}' notification channel selection "
+                        f"references unknown channel '{name}'; defined channels: "
+                        f"{defined}; reserved names: {WEB_PUSH_CHANNEL}"
+                    ),
+                    summary={"camera": camera_name, "channel": name},
+                )
+            )
+
+    return problems
+
+
 def validate_notification_channels(
     channels_config: NotificationChannelsConfig,
     camera_routes: Mapping[str, NotificationRoutesConfig],
+    camera_selections: Mapping[str, Sequence[str] | None] | None = None,
 ) -> None:
-    """Validate channels and routes against the kind registry.
+    """Validate channels, routes and camera selections against the registry.
 
     Args:
         channels_config: The notification_channels section.
         camera_routes: Per-camera routes, keyed by camera name.
+        camera_selections: Channels each camera accepts, keyed by camera name.
+            None selects every channel for that camera.
 
     Raises:
-        ChannelConfigError: A channel kind, credential field or route rule does
-            not match what the registry declares. The problems never contain a
-            credential value.
+        ChannelConfigError: A channel kind, credential field, inbound block,
+            route rule or camera selection does not match what the registry
+            declares. The problems never contain a credential value.
     """
     problems: list[ChannelConfigProblem] = []
 
@@ -501,6 +681,7 @@ def validate_notification_channels(
                 kind, name, channel.credentials, (*location, "credentials")
             )
         )
+        problems.extend(_inbound_problems(kind, name, channel, location))
 
     problems.extend(
         _route_problems(
@@ -517,6 +698,11 @@ def validate_notification_channels(
                 channels_config.channels,
                 ("cameras", camera_name, "notification_routes"),
             )
+        )
+
+    if camera_selections:
+        problems.extend(
+            _camera_selection_problems(camera_selections, channels_config.channels)
         )
 
     if problems:

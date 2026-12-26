@@ -42,10 +42,19 @@ const notifications: SectionConfigOverrides = {
       ttl: { "ui:options": { enumI18nPrefix: "notificationTtl" } },
       cooldown: { "ui:widget": "hidden" },
       enabled_in_config: { "ui:widget": "hidden" },
+      // The per-camera selection is edited by the channel column of the
+      // notification settings extras, not by the generic form.
+      channels: { "ui:widget": "hidden" },
     },
   },
   camera: {
     hiddenFields: ["enabled_in_config", "email", "ttl"],
+    // Hidden through the uiSchema on purpose: a hidden field is stripped from
+    // the saved base, so "select all" could no longer delete a saved
+    // selection.
+    uiSchema: {
+      channels: { "ui:widget": "hidden" },
+    },
   },
 };
 

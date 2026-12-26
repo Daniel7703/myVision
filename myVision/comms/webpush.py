@@ -29,6 +29,7 @@ from myVision.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateSubscriber,
 )
+from myVision.config.notification_channels import WEB_PUSH_CHANNEL
 from myVision.const import BASE_DIR, CONFIG_DIR
 from myVision.models import User
 
@@ -405,6 +406,8 @@ class WebPushClient(Communicator):
 
             if camera_config is None or not camera_config.notifications.enabled:
                 return
+            if not self._camera_allows_web_push(camera_config):
+                return
             if self.is_camera_suspended(camera):
                 logger.debug(f"Notifications for {camera} are currently suspended.")
                 return
@@ -419,6 +422,8 @@ class WebPushClient(Communicator):
             camera_config = self.config.cameras.get(camera)
 
             if camera_config is None or not camera_config.notifications.enabled:
+                return
+            if not self._camera_allows_web_push(camera_config):
                 return
             if self.is_camera_suspended(camera):
                 logger.debug(f"Notifications for {camera} are currently suspended.")
@@ -443,6 +448,9 @@ class WebPushClient(Communicator):
             ):
                 return
 
+            if not self._camera_allows_web_push(camera_config):
+                return
+
             if self.is_camera_suspended(camera):
                 logger.debug(f"Notifications for {camera} are currently suspended.")
                 return
@@ -453,6 +461,8 @@ class WebPushClient(Communicator):
             camera_config = self.config.cameras.get(camera)
 
             if camera_config is None or not camera_config.notifications.enabled:
+                return
+            if not self._camera_allows_web_push(camera_config):
                 return
             if self.is_camera_suspended(camera):
                 logger.debug(f"Notifications for {camera} are currently suspended.")
@@ -467,6 +477,25 @@ class WebPushClient(Communicator):
                 )
                 return
             self.send_notification_test()
+
+    def _camera_allows_web_push(self, camera_config: Any) -> bool:
+        """Return whether the camera channel selection still includes Web Push.
+
+        Web Push does not run through the channel manager, so the camera
+        selection is applied here. A camera that selects no channel at all
+        accepts every channel, Web Push included.
+        """
+        notifications = getattr(camera_config, "notifications", None)
+        channels = getattr(notifications, "channels", None)
+
+        if channels is None or WEB_PUSH_CHANNEL in channels:
+            return True
+
+        logger.debug(
+            "Skipping Web Push for %s: the camera channel selection excludes it",
+            getattr(camera_config, "name", "camera"),
+        )
+        return False
 
     def send_push_notification(
         self,

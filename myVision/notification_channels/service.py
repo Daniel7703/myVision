@@ -42,6 +42,11 @@ from myVision.notification_channels.errors import (
     ChannelSendError,
     MessageReferenceError,
 )
+from myVision.notification_channels.inbound import (
+    InboundSettings,
+    TelegramInboundReceiver,
+    build_inbound_settings,
+)
 from myVision.notification_channels.kinds import register_first_batch_kinds
 from myVision.notification_channels.redaction import (
     CredentialRedactingFilter,
@@ -63,10 +68,26 @@ from myVision.notification_channels.senders import (
     ChannelSender,
     OutgoingAction,
     SenderFactory,
+    SessionFactory,
     default_sender_factory,
+    default_session_factory,
 )
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class InboundState:
+    """What the inbound receiver of one channel last reported.
+
+    Attributes:
+        running: Whether the inbound receiver of the channel is running.
+        last_error: Last readable reason the receiver failed, None when the
+            last attempt succeeded or none was made.
+    """
+
+    running: bool = False
+    last_error: str | None = None
 
 
 @dataclass
@@ -89,6 +110,10 @@ class ChannelRuntime:
         history: Bounded record history of this channel.
         worker: Worker of an available channel, None otherwise.
         sender: Sender of an available channel, None otherwise.
+        inbound_enabled: Whether the configuration enables inbound commands
+            for a kind that supports them.
+        inbound_settings: What the inbound receiver of the channel needs to
+            poll, None when the channel cannot receive commands.
     """
 
     name: str
@@ -106,6 +131,8 @@ class ChannelRuntime:
     history: deque[DeliveryRecord] = field(default_factory=deque)
     worker: ChannelWorker | None = None
     sender: ChannelSender | None = None
+    inbound_enabled: bool = False
+    inbound_settings: InboundSettings | None = None
 
 
 class ChannelService:
@@ -120,6 +147,7 @@ class ChannelService:
         base_dir: str = BASE_DIR,
         history_size: int = DEFAULT_HISTORY_SIZE,
         start_workers: bool = True,
+        inbound_session_factory: SessionFactory = default_session_factory,
     ) -> None:
         """Build the channel layer for a configuration.
 
@@ -132,6 +160,8 @@ class ChannelService:
             base_dir: Media root the existing media artifacts live under.
             history_size: Number of delivery records kept per channel.
             start_workers: Whether the worker threads start right away.
+            inbound_session_factory: Builds the HTTP session an inbound receiver
+                polls with. Injectable for tests.
         """
         register_first_batch_kinds()
 
@@ -143,6 +173,9 @@ class ChannelService:
         self._history_size = history_size
         self._delivery_ids = DeliveryIds()
         self._channels: dict[str, ChannelRuntime] = {}
+        self._inbound_states: dict[str, InboundState] = {}
+        self._inbound_session_factory = inbound_session_factory
+        self._receivers: dict[str, TelegramInboundReceiver] = {}
         self._log_filters: list[tuple[logging.Logger, CredentialRedactingFilter]] = []
 
         section = getattr(config, "notification_channels", None)
@@ -150,6 +183,7 @@ class ChannelService:
 
         for name, channel in channels.items():
             self._channels[name] = self._build_runtime(name, channel, start_workers)
+            self._inbound_states[name] = InboundState()
 
         combined = CredentialRedactor()
         for runtime in self._channels.values():
@@ -169,14 +203,42 @@ class ChannelService:
             if runtime.worker is not None:
                 runtime.worker.start()
 
+        self._start_inbound_receivers()
+
     def stop(self) -> None:
         """Stop every worker and release the channel layer."""
+        for receiver in self._receivers.values():
+            receiver.stop()
+
+        self._receivers.clear()
+
         for runtime in self._channels.values():
             if runtime.worker is not None:
                 runtime.worker.stop()
 
         remove_log_redaction(self._log_filters)
         self._log_filters = []
+
+    def _start_inbound_receivers(self) -> None:
+        """Start the inbound receiver of every channel that enables inbound."""
+        for runtime in self._channels.values():
+            settings = runtime.inbound_settings
+
+            if (
+                not runtime.inbound_enabled
+                or settings is None
+                or not runtime.available
+                or runtime.name in self._receivers
+            ):
+                continue
+
+            receiver = TelegramInboundReceiver(
+                settings,
+                self,
+                session_factory=self._inbound_session_factory,
+            )
+            self._receivers[runtime.name] = receiver
+            receiver.start()
 
     def wait_idle(self, timeout: float) -> bool:
         """Wait until no channel has a pending delivery.
@@ -198,6 +260,39 @@ class ChannelService:
     def kinds(self) -> list[dict[str, Any]]:
         """Return what every registered channel kind declares."""
         return [kind.as_dict() for kind in list_kinds()]
+
+    def report_inbound_running(self, name: str, running: bool) -> None:
+        """Record whether the inbound receiver of a channel is running.
+
+        Args:
+            name: Name of the channel instance.
+            running: Whether the receiver is running right now.
+        """
+        state = self._inbound_states.get(name)
+
+        if state is None:
+            logger.debug("Ignoring inbound state of unknown channel %s", name)
+            return
+
+        state.running = running
+
+    def report_inbound_error(self, name: str, reason: str | None) -> None:
+        """Record the last readable inbound error of a channel.
+
+        Args:
+            name: Name of the channel instance.
+            reason: Readable reason the receiver failed, None when the last
+                attempt succeeded. Known credential values are replaced before
+                the reason is stored.
+        """
+        runtime = self._channels.get(name)
+        state = self._inbound_states.get(name)
+
+        if runtime is None or state is None:
+            logger.debug("Ignoring inbound error of unknown channel %s", name)
+            return
+
+        state.last_error = runtime.redactor.scrub_reason(reason)
 
     def status(self) -> dict[str, dict[str, Any]]:
         """Return the readable status of every configured channel."""
@@ -256,6 +351,7 @@ class ChannelService:
     ) -> ChannelRuntime:
         credentials: Mapping[str, Any] = getattr(channel, "credentials", None) or {}
         kind = get_kind(channel.kind)
+        inbound = getattr(channel, "inbound", None)
         runtime = ChannelRuntime(
             name=name,
             kind_name=channel.kind,
@@ -270,6 +366,10 @@ class ChannelService:
             reference_cache=MessageReferenceCache(int(channel.reference_cache_size)),
             redactor=CredentialRedactor(credentials.values()),
             history=deque(maxlen=self._history_size),
+            inbound_enabled=bool(getattr(inbound, "enabled", False))
+            and kind is not None
+            and kind.supports_inbound,
+            inbound_settings=build_inbound_settings(name, credentials, inbound),
         )
 
         reason: str | None = None
@@ -504,6 +604,7 @@ class ChannelService:
 
     def _channel_status(self, runtime: ChannelRuntime) -> dict[str, Any]:
         kind = runtime.kind
+        inbound_state = self._inbound_states.get(runtime.name, InboundState())
         status: dict[str, Any] = {
             "name": runtime.name,
             "kind": runtime.kind_name,
@@ -516,6 +617,11 @@ class ChannelService:
             "attachment_limits": (kind.attachment_limits.as_dict() if kind else None),
             "reference_cache_size": runtime.reference_cache.max_entries,
             "reference_cache_entries": runtime.reference_cache.size(runtime.name),
+            "inbound": {
+                "enabled": runtime.inbound_enabled,
+                "running": inbound_state.running,
+                "last_error": inbound_state.last_error,
+            },
         }
 
         if runtime.worker is not None:

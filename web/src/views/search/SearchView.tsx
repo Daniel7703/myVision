@@ -36,6 +36,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { IoMdArrowRoundBack } from "react-icons/io";
 import { useAllowedCameras } from "@/hooks/use-allowed-cameras";
+import { isSemanticSearchAvailable } from "@/utils/configUtil";
 
 type SearchViewProps = {
   search: string;
@@ -80,6 +81,7 @@ export default function SearchView({
   const { data: config } = useSWR<FrigateConfig>("config", {
     revalidateOnFocus: false,
   });
+  const semanticSearchAvailable = isSemanticSearchAvailable(config);
   const is24Hour = use24HourTime(config);
   const navigate = useNavigate();
   const location = useLocation();
@@ -534,13 +536,11 @@ export default function SearchView({
       <div
         className={cn(
           "flex flex-col items-start space-y-2 pl-2 pr-2 md:mb-2 md:pl-3 lg:relative lg:h-10 lg:flex-row lg:items-center lg:space-y-0",
-          config?.semantic_search?.enabled
-            ? "justify-between"
-            : "justify-center",
+          semanticSearchAvailable ? "justify-between" : "justify-center",
           isMobileOnly && "mb-2 h-auto flex-wrap gap-2 space-y-0",
         )}
       >
-        {(canGoBack || config?.semantic_search?.enabled) && (
+        {(canGoBack || semanticSearchAvailable) && (
           <div
             className={cn(
               "z-[41] flex w-full flex-row items-start gap-2 lg:absolute lg:top-0 lg:w-1/3",
@@ -560,7 +560,7 @@ export default function SearchView({
                 )}
               </Button>
             )}
-            {config?.semantic_search?.enabled && (
+            {semanticSearchAvailable && (
               <div className="min-w-0 flex-1">
                 <InputWithTags
                   inputFocused={inputFocused}
@@ -716,7 +716,7 @@ export default function SearchView({
                           searchResult={value}
                           columns={columns}
                           findSimilar={() => {
-                            if (config?.semantic_search.enabled) {
+                            if (semanticSearchAvailable) {
                               setSimilaritySearch(value);
                             }
                           }}
@@ -726,7 +726,7 @@ export default function SearchView({
                           }
                           addTrigger={() => {
                             if (
-                              config?.semantic_search.enabled &&
+                              semanticSearchAvailable &&
                               value.data.type == "object"
                             ) {
                               navigate(

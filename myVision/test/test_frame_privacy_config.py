@@ -1,5 +1,6 @@
 """Tests for the frame privacy transform configuration, scope and validation."""
 
+import json
 import unittest
 from unittest.mock import patch
 
@@ -7,9 +8,14 @@ from myVision.config import FrigateConfig
 from myVision.config.frame_privacy import (
     DETECTION_INPUT_SURFACE,
     FRAME_PRIVACY_SURFACES,
+    MAX_FPS_MAXIMUM,
+    MAX_FPS_MINIMUM,
     RECORDING_SURFACE,
+    REGION_PADDING_MAXIMUM,
+    FramePrivacyConfig,
     NoRegionFallbackEnum,
     RegionModeEnum,
+    default_settings,
     region_category_availability,
     resolve_frame_privacy,
 )
@@ -555,3 +561,198 @@ class TestFramePrivacyStatusDict(unittest.TestCase):
         self.assertEqual(payload["regions"]["mode"], "full_frame")
         self.assertEqual(payload["sources"]["kind"], "global")
         self.assertNotIn("ffmpeg", payload)
+
+
+class TestFramePrivacyConfigDict(unittest.TestCase):
+    """The config payload carries every resolved value and no source."""
+
+    def test_config_dict_holds_settings_without_sources(self):
+        config = _build(
+            frame_privacy={"enabled": True, "kind": "blur", "params": {"strength": 3}}
+        )
+        payload = config.cameras["front"].get_frame_privacy().to_config_dict()
+
+        self.assertEqual(
+            set(payload),
+            {
+                "enabled",
+                "kind",
+                "params",
+                "surfaces",
+                "extend_to_recording",
+                "extend_to_detection",
+                "max_fps",
+                "regions",
+            },
+        )
+        self.assertNotIn("sources", payload)
+        self.assertTrue(payload["enabled"])
+        self.assertEqual(payload["kind"], "blur")
+        self.assertEqual(payload["params"], {"strength": 3.0})
+        self.assertEqual(set(payload["surfaces"]), set(FRAME_PRIVACY_SURFACES))
+        self.assertEqual(
+            set(payload["regions"]),
+            {"mode", "categories", "padding", "no_region_fallback"},
+        )
+
+    def test_config_dict_matches_status_dict_without_sources(self):
+        config = _build(
+            frame_privacy={"enabled": True, "extend_to_recording": True},
+            cameras={
+                "front": _camera(
+                    frame_privacy={"max_fps": 5, "surfaces": {"share": False}}
+                )
+            },
+        )
+        settings = config.cameras["front"].get_frame_privacy()
+        status = settings.to_status_dict()
+
+        self.assertTrue(status["sources"])
+        self.assertEqual(
+            settings.to_config_dict(),
+            {key: value for key, value in status.items() if key != "sources"},
+        )
+
+    def test_config_dict_of_unconfigured_section_holds_builtin_defaults(self):
+        settings = default_settings()
+        payload = settings.to_config_dict()
+
+        self.assertFalse(payload["enabled"])
+        self.assertEqual(payload["kind"], "blur")
+        self.assertEqual(payload["params"], dict(settings.params))
+        self.assertEqual(
+            payload["surfaces"], {name: True for name in FRAME_PRIVACY_SURFACES}
+        )
+        self.assertEqual(payload["max_fps"], 10.0)
+        self.assertEqual(payload["regions"]["mode"], "full_frame")
+        self.assertEqual(
+            payload["regions"]["categories"], ["person", "face", "license_plate"]
+        )
+
+    def test_config_dict_is_plain_json_data(self):
+        config = _build(
+            frame_privacy={"enabled": True},
+            cameras={
+                "front": _camera(
+                    frame_privacy={
+                        "regions": {
+                            "mode": "detections",
+                            "no_region_fallback": "untransformed",
+                        }
+                    }
+                )
+            },
+        )
+        payload = config.cameras["front"].get_frame_privacy().to_config_dict()
+
+        self.assertEqual(json.loads(json.dumps(payload)), payload)
+
+
+class TestFramePrivacySchema(unittest.TestCase):
+    """The generated schema describes the section; the resolver owns its rules."""
+
+    def setUp(self):
+        self.schema = FrigateConfig.model_json_schema()
+        self.section = self.schema["$defs"]["FramePrivacyConfig"]
+        self.properties = self.section["properties"]
+
+    def test_defaults_match_default_settings(self):
+        settings = default_settings()
+
+        self.assertEqual(self.properties["enabled"]["default"], settings.enabled)
+        self.assertEqual(self.properties["kind"]["default"], settings.kind)
+        self.assertEqual(
+            self.properties["surfaces"]["default"], dict(settings.surfaces)
+        )
+        self.assertEqual(
+            self.properties["extend_to_recording"]["default"],
+            settings.extend_to_recording,
+        )
+        self.assertEqual(
+            self.properties["extend_to_detection"]["default"],
+            settings.extend_to_detection,
+        )
+        self.assertEqual(self.properties["max_fps"]["default"], settings.max_fps)
+
+        regions = self.properties["regions"]["default"]
+
+        self.assertEqual(regions["mode"], settings.region_mode.value)
+        self.assertEqual(regions["categories"], list(settings.region_categories))
+        self.assertEqual(regions["padding"], settings.region_padding)
+        self.assertEqual(
+            regions["no_region_fallback"], settings.no_region_fallback.value
+        )
+
+    def test_params_defaults_to_an_empty_number_mapping(self):
+        # A kind owns the defaults of its own parameters, so the schema cannot
+        # publish one value for them.
+        self.assertEqual(self.properties["params"]["default"], {})
+        self.assertEqual(self.properties["params"]["type"], "object")
+        self.assertEqual(
+            self.properties["params"]["additionalProperties"], {"type": "number"}
+        )
+
+    def test_ranges_come_from_the_resolver_constants(self):
+        self.assertEqual(self.properties["max_fps"]["minimum"], MAX_FPS_MINIMUM)
+        self.assertEqual(self.properties["max_fps"]["maximum"], MAX_FPS_MAXIMUM)
+
+        padding = self.properties["regions"]["properties"]["padding"]
+
+        self.assertEqual(padding["type"], "integer")
+        self.assertEqual(padding["minimum"], 0)
+        self.assertEqual(padding["maximum"], REGION_PADDING_MAXIMUM)
+
+    def test_kind_is_a_string_without_an_enum(self):
+        self.assertEqual(self.properties["kind"]["type"], "string")
+        self.assertNotIn("enum", self.properties["kind"])
+
+    def test_surfaces_and_regions_reject_extra_keys(self):
+        self.assertFalse(self.properties["surfaces"]["additionalProperties"])
+        self.assertFalse(self.properties["regions"]["additionalProperties"])
+
+        self.assertEqual(
+            set(self.properties["surfaces"]["properties"]),
+            set(FRAME_PRIVACY_SURFACES),
+        )
+        self.assertEqual(
+            set(self.properties["regions"]["properties"]),
+            {"mode", "categories", "padding", "no_region_fallback"},
+        )
+
+    def test_both_usages_resolve_to_the_typed_schema(self):
+        self.assertEqual(
+            self.schema["properties"]["frame_privacy"]["$ref"],
+            "#/$defs/FramePrivacyConfig",
+        )
+        self.assertEqual(
+            self.schema["$defs"]["CameraConfig"]["properties"]["frame_privacy"]["$ref"],
+            "#/$defs/FramePrivacyConfig",
+        )
+
+    def test_loading_model_stays_permissive(self):
+        section = FramePrivacyConfig(enabled="yes", max_fps=999, strenght=5)
+
+        self.assertEqual(section.enabled, "yes")
+        self.assertEqual(section.max_fps, 999)
+        self.assertEqual(section.model_extra["strenght"], 5)
+
+    def test_resolver_still_rejects_an_unknown_field_and_an_out_of_range_value(self):
+        with self.assertRaises(ValueError) as raised:
+            _build(
+                cameras={
+                    "front": _camera(frame_privacy={"enabled": True, "strenght": 5})
+                }
+            )
+
+        self.assertIn("strenght", str(raised.exception))
+        self.assertIn("valid fields", str(raised.exception))
+
+        with self.assertRaises(ValueError) as raised:
+            _build(
+                cameras={
+                    "front": _camera(frame_privacy={"enabled": True, "max_fps": 999})
+                }
+            )
+
+        self.assertIn("front", str(raised.exception))
+        self.assertIn("max_fps", str(raised.exception))

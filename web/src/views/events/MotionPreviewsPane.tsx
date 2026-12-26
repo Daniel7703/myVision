@@ -15,6 +15,7 @@ import { CameraConfig } from "@/types/frigateConfig";
 import useSWR from "swr";
 import { baseUrl } from "@/api/baseUrl";
 import { Recording } from "@/types/record";
+import { RECORDING_LIST_FIELDS } from "@/utils/apiFields";
 import { useResizeObserver } from "@/hooks/resize-observer";
 import { Skeleton } from "@/components/ui/skeleton";
 import ActivityIndicator from "@/components/indicators/activity-indicator";
@@ -776,6 +777,7 @@ export default function MotionPreviewsPane({
           {
             after: Math.floor(recordingTimeRange.after),
             before: Math.ceil(recordingTimeRange.before),
+            fields: RECORDING_LIST_FIELDS,
           },
         ]
       : null,

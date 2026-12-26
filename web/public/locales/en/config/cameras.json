@@ -12,6 +12,90 @@
     "label": "Enabled",
     "description": "Enabled"
   },
+  "site": {
+    "label": "Site",
+    "description": "Site that owns this camera. Each camera belongs to exactly one site; leave unset for compatibility with existing single-node configs."
+  },
+  "retention_policy": {
+    "label": "Retention policy",
+    "description": "Optional camera-level retention override; unset values inherit from the site and global policy.",
+    "template": {
+      "label": "Retention template",
+      "description": "Retention preset for event media and derived data: 30d, 90d, 180d, or custom."
+    },
+    "retention_days": {
+      "label": "Explicit retention days",
+      "description": "Optional explicit retention period in days. Required when the template is custom and overrides the template value otherwise."
+    },
+    "asset_overrides": {
+      "label": "Asset category retention overrides",
+      "description": "Optional per-asset-category retention overrides in days that take precedence over the template or explicit retention days.",
+      "recordings": {
+        "label": "Recording retention days",
+        "description": "Optional retention period override in days for continuous recordings."
+      },
+      "event_clips": {
+        "label": "Event clip retention days",
+        "description": "Optional retention period override in days for event clips."
+      },
+      "event_metadata": {
+        "label": "Event metadata retention days",
+        "description": "Optional retention period override in days for event metadata."
+      },
+      "thumbnails": {
+        "label": "Thumbnail retention days",
+        "description": "Optional retention period override in days for event thumbnails and snapshots."
+      },
+      "semantic_vectors": {
+        "label": "Semantic vector retention days",
+        "description": "Optional retention period override in days for semantic search vectors."
+      }
+    }
+  },
+  "capacity_budget": {
+    "label": "Capacity budget",
+    "description": "Optional camera-level capacity policy override; unset values inherit from the site and global policy.",
+    "max_cameras": {
+      "label": "Maximum cameras",
+      "description": "Maximum number of cameras assigned to this scope."
+    },
+    "max_event_rate": {
+      "label": "Maximum event rate",
+      "description": "Maximum sustained event rate per second for this scope."
+    },
+    "max_embedding_rate": {
+      "label": "Maximum embedding rate",
+      "description": "Maximum sustained embedding throughput per second for this scope."
+    },
+    "max_storage_bytes": {
+      "label": "Maximum storage bytes",
+      "description": "Maximum storage budget in bytes for recordings, snapshots, and local metadata."
+    },
+    "max_accelerator_slots": {
+      "label": "Maximum accelerator slots",
+      "description": "Maximum concurrent GPU or NPU task slots for detection and embedding."
+    },
+    "reserved_ratio": {
+      "label": "Reserved capacity ratio",
+      "description": "Fraction of each capacity dimension kept free as headroom for failover and bursts."
+    }
+  },
+  "placement": {
+    "label": "Placement constraints",
+    "description": "Optional node affinity and capability constraints for runtime camera placement. Requires the camera site to be configured.",
+    "required_node_id": {
+      "label": "Required node",
+      "description": "Optional hard node affinity. The camera is only placed on this edge node when it satisfies all eligibility and capacity constraints."
+    },
+    "preferred_node_id": {
+      "label": "Preferred node",
+      "description": "Optional soft node affinity. The scheduler prefers this edge node and falls back to another eligible node when it cannot accept the camera."
+    },
+    "required_capabilities": {
+      "label": "Required capabilities",
+      "description": "Optional capability labels an edge node must provide, such as gpu or npu, in addition to the camera site constraints."
+    }
+  },
   "audio": {
     "label": "Audio detection",
     "description": "Settings for audio-based event detection for this camera.",
@@ -192,7 +276,23 @@
     },
     "surfaces": {
       "label": "Output surfaces",
-      "description": "Output surfaces the transform applies to. A mapping lists exactly the surfaces in scope, and a surface it leaves out is left exactly as it is today. When no mapping is set, every output surface is in scope."
+      "description": "Output surfaces the transform applies to. A mapping lists exactly the surfaces in scope, and a surface it leaves out is left exactly as it is today. When no mapping is set, every output surface is in scope.",
+      "preview": {
+        "label": "Live preview",
+        "description": "The live preview and the single frame endpoints (latest.jpg, the image stream and the grid snapshot)."
+      },
+      "export": {
+        "label": "Export",
+        "description": "Export clips and the export thumbnail."
+      },
+      "share": {
+        "label": "Share",
+        "description": "The clips this system shares, which are the export clips."
+      },
+      "vision_model_input": {
+        "label": "Images sent to vision models",
+        "description": "The images handed to a vision model (review descriptions, object descriptions, live monitoring and chat)."
+      }
     },
     "extend_to_recording": {
       "label": "Extend to recordings",
@@ -208,7 +308,23 @@
     },
     "regions": {
       "label": "Regions",
-      "description": "Where the transform is applied: the whole frame, or the regions the current frame's detections give."
+      "description": "Where the transform is applied: the whole frame, or the regions the current frame's detections give.",
+      "mode": {
+        "label": "Region mode",
+        "description": "Whether the transform covers the whole frame, or only the regions the current frame's detections give."
+      },
+      "categories": {
+        "label": "Region labels",
+        "description": "Detection labels whose boxes become regions. Only used when the region mode is detections."
+      },
+      "padding": {
+        "label": "Region padding (pixels)",
+        "description": "Number of pixels every region grows by on each side."
+      },
+      "no_region_fallback": {
+        "label": "Fallback when the frame has no region",
+        "description": "What a frame is transformed as when the current frame has no region."
+      }
     }
   },
   "ffmpeg": {
@@ -870,6 +986,10 @@
   "semantic_search": {
     "label": "Semantic Search",
     "description": "Settings for semantic search which builds and queries object embeddings to find similar items.",
+    "enabled": {
+      "label": "Enable semantic search for camera",
+      "description": "Optional camera-level override. Unset inherits the site value, which inherits the global setting."
+    },
     "triggers": {
       "label": "Triggers",
       "description": "Actions and matching criteria for camera-specific semantic search triggers.",
@@ -1025,6 +1145,10 @@
     "email": {
       "label": "Notification email",
       "description": "Email address used for push notifications or required by certain notification providers."
+    },
+    "channels": {
+      "label": "Notification channels",
+      "description": "Channels that may receive notifications for this camera. Leave unset to allow every enabled channel. The reserved name web_push selects browser push. A channel that is not selected never receives a notification of this camera, even when a route selects it."
     },
     "cooldown": {
       "label": "Cooldown period",

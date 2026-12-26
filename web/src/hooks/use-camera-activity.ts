@@ -44,6 +44,34 @@ export function isCameraOffline(
   );
 }
 
+const CAMERA_OFFLINE_GRACE_MS = 15000;
+
+export function useCameraOffline(
+  stats: FrigateStats | undefined,
+  cameraName: string | undefined,
+): boolean {
+  const rawOffline = useMemo(
+    () => isCameraOffline(stats, cameraName),
+    [cameraName, stats],
+  );
+  const [offlineCamera, setOfflineCamera] = useState<string | undefined>();
+
+  useEffect(() => {
+    if (!rawOffline || !cameraName) {
+      setOfflineCamera(undefined);
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      setOfflineCamera(cameraName);
+    }, CAMERA_OFFLINE_GRACE_MS);
+
+    return () => window.clearTimeout(timeout);
+  }, [cameraName, rawOffline]);
+
+  return rawOffline && offlineCamera === cameraName;
+}
+
 export function useCameraActivity(
   camera: CameraConfig | undefined,
   revalidateOnFocus: boolean = true,
@@ -181,10 +209,7 @@ export function useCameraActivity(
 
   const stats = useAutoFrigateStats();
 
-  const offline = useMemo(
-    () => isCameraOffline(stats, camera?.name),
-    [camera, stats],
-  );
+  const offline = useCameraOffline(stats, camera?.name);
 
   const isCameraEnabled = cameraEnabled ? cameraEnabled === "ON" : true;
 

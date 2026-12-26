@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatUnixTimestampToDateTime } from "@/utils/dateUtil";
+import { EVENT_LIST_FIELDS } from "@/utils/apiFields";
 import { isReplayCamera } from "@/utils/cameraUtil";
 import { useTimezone } from "@/hooks/use-date-utils";
 import { Button } from "@/components/ui/button";
@@ -62,6 +63,7 @@ export default function ObjectPathPlotter() {
         include_thumbnails: 0,
         limit: 1000,
         timezone,
+        fields: EVENT_LIST_FIELDS,
       },
     ];
   }, [selectedCamera, timeRange, timezone]);

@@ -175,8 +175,8 @@ class ModelConfig(BaseModel):
         for attributes in self.attributes_map.values():
             unique_attributes.update(attributes)
 
-        self._all_attributes = list(unique_attributes)
-        self._all_attribute_logos = list(
+        self._all_attributes = sorted(unique_attributes)
+        self._all_attribute_logos = sorted(
             unique_attributes - set(self.non_logo_attributes)
         )
 
@@ -262,8 +262,8 @@ class ModelConfig(BaseModel):
         for attributes in self.attributes_map.values():
             unique_attributes.update(attributes)
 
-        self._all_attributes = list(unique_attributes)
-        self._all_attribute_logos = list(unique_attributes - set(NON_LOGO_ATTRIBUTES))
+        self._all_attributes = sorted(unique_attributes)
+        self._all_attribute_logos = sorted(unique_attributes - set(NON_LOGO_ATTRIBUTES))
 
         self._merged_labelmap = {
             **{int(key): val for key, val in model_info["labelMap"].items()},

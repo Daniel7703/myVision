@@ -5,6 +5,14 @@ title: Planning a New Installation
 
 Choosing the right hardware for your Frigate NVR setup is important for optimal performance and a smooth experience. This guide will walk you through the key considerations, focusing on the number of cameras and the hardware required for efficient object detection.
 
+For large installations and multi-site deployments, see the
+[Scale Deployment Guide](../guides/scale_deployment.md),
+[Scale Deployment Configuration](../configuration/scale.md), the
+[Single-Node Scale Baseline](../development/scale-baseline.md), and the
+[Scale Capacity Validation](../development/scale-capacity-validation.md) for
+edge node sizing, retention, storage, vector capacity, and capacity budget
+planning.
+
 ## Key Considerations
 
 ### Number of Cameras and Simultaneous Activity

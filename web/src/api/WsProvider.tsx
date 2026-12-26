@@ -1,8 +1,10 @@
 import { baseUrl } from "./baseUrl";
-import { ReactNode, useCallback, useEffect, useRef } from "react";
-import { WsSendContext } from "./wsContext";
-import type { Update } from "./wsContext";
+import { ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
+import { WsSendContext, WsSubscriptionContext } from "./wsContext";
+import type { Update, WsSubscriptionControl } from "./wsContext";
+import type { WsSubscribeRequest } from "@/utils/wsSubscriptionProtocol";
 import {
+  getSubscriptionCursor,
   invalidateCameraActivityCache,
   processWsMessage,
   resetWsStore,
@@ -15,6 +17,14 @@ export function WsProvider({ children }: { children: ReactNode }) {
   const reconnectAttempt = useRef(0);
   const unmounted = useRef(false);
   const pendingSends = useRef<Map<string, unknown>>(new Map());
+  const subscriptionWsRef = useRef<WebSocket | null>(null);
+  const subscriptionReconnectTimer = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
+  const subscriptionReconnectAttempt = useRef(0);
+  const activeSubscriptions = useRef<Map<string, WsSubscribeRequest>>(
+    new Map(),
+  );
 
   const sendJsonMessage = useCallback((msg: unknown) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -26,9 +36,31 @@ export function WsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const subscriptionMessage = useCallback((request: WsSubscribeRequest) => {
+    const cursor =
+      getSubscriptionCursor(request.subscription_id) ?? request.cursor;
+    return {
+      type: "subscribe",
+      subscription_id: request.subscription_id,
+      scope: request.scope,
+      ...(cursor !== undefined ? { cursor } : {}),
+    };
+  }, []);
+
+  const sendSubscriptionRequest = useCallback(
+    (request: WsSubscribeRequest) => {
+      const socket = subscriptionWsRef.current;
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify(subscriptionMessage(request)));
+      }
+    },
+    [subscriptionMessage],
+  );
+
   useEffect(() => {
     unmounted.current = false;
     const queue = pendingSends.current;
+    const subscriptions = activeSubscriptions.current;
 
     function connect() {
       if (unmounted.current) return;
@@ -66,12 +98,51 @@ export function WsProvider({ children }: { children: ReactNode }) {
       };
     }
 
+    function connectSubscriptions() {
+      if (unmounted.current) return;
+
+      const ws = new WebSocket(wsUrl);
+      subscriptionWsRef.current = ws;
+
+      ws.onopen = () => {
+        subscriptionReconnectAttempt.current = 0;
+        for (const request of activeSubscriptions.current.values()) {
+          ws.send(JSON.stringify(subscriptionMessage(request)));
+        }
+      };
+
+      ws.onmessage = (event: MessageEvent) => {
+        processWsMessage(event.data as string);
+      };
+
+      ws.onclose = () => {
+        if (unmounted.current) return;
+        const delay = Math.min(
+          1000 * 2 ** subscriptionReconnectAttempt.current,
+          30000,
+        );
+        subscriptionReconnectAttempt.current++;
+        subscriptionReconnectTimer.current = setTimeout(
+          connectSubscriptions,
+          delay,
+        );
+      };
+
+      ws.onerror = () => {
+        ws.close();
+      };
+    }
+
     connect();
+    connectSubscriptions();
 
     return () => {
       unmounted.current = true;
       if (reconnectTimer.current) {
         clearTimeout(reconnectTimer.current);
+      }
+      if (subscriptionReconnectTimer.current) {
+        clearTimeout(subscriptionReconnectTimer.current);
       }
       const ws = wsRef.current;
       if (ws) {
@@ -81,10 +152,19 @@ export function WsProvider({ children }: { children: ReactNode }) {
         ws.onerror = null;
         ws.close();
       }
+      const subscriptionWs = subscriptionWsRef.current;
+      if (subscriptionWs) {
+        subscriptionWs.onopen = null;
+        subscriptionWs.onmessage = null;
+        subscriptionWs.onclose = null;
+        subscriptionWs.onerror = null;
+        subscriptionWs.close();
+      }
+      subscriptions.clear();
       queue.clear();
       resetWsStore();
     };
-  }, [wsUrl]);
+  }, [wsUrl, subscriptionMessage]);
 
   const send = useCallback(
     (message: Update) => {
@@ -97,7 +177,33 @@ export function WsProvider({ children }: { children: ReactNode }) {
     [sendJsonMessage],
   );
 
+  const subscriptionControl = useMemo<WsSubscriptionControl>(
+    () => ({
+      subscribe: (request) => {
+        activeSubscriptions.current.set(request.subscription_id, request);
+        sendSubscriptionRequest(request);
+      },
+      unsubscribe: (subscriptionId) => {
+        activeSubscriptions.current.delete(subscriptionId);
+        const socket = subscriptionWsRef.current;
+        if (socket?.readyState === WebSocket.OPEN) {
+          socket.send(
+            JSON.stringify({
+              type: "unsubscribe",
+              subscription_id: subscriptionId,
+            }),
+          );
+        }
+      },
+    }),
+    [sendSubscriptionRequest],
+  );
+
   return (
-    <WsSendContext.Provider value={send}>{children}</WsSendContext.Provider>
+    <WsSendContext.Provider value={send}>
+      <WsSubscriptionContext.Provider value={subscriptionControl}>
+        {children}
+      </WsSubscriptionContext.Provider>
+    </WsSendContext.Provider>
   );
 }

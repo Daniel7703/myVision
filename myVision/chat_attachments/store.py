@@ -144,9 +144,7 @@ def read_attachment_file(
     return data
 
 
-def delete_attachment_file(
-    storage_path: str, root: Path | str | None = None
-) -> bool:
+def delete_attachment_file(storage_path: str, root: Path | str | None = None) -> bool:
     """Delete one attachment file, returning True when it no longer exists."""
     path = resolve_stored_path(storage_path, root)
     try:
@@ -159,9 +157,7 @@ def delete_attachment_file(
         return False
 
 
-def delete_attachment_dir(
-    attachment_id: str, root: Path | str | None = None
-) -> bool:
+def delete_attachment_dir(attachment_id: str, root: Path | str | None = None) -> bool:
     """Delete an attachment directory, returning True when it no longer exists."""
     directory = attachment_dir(attachment_id, root)
     if not directory.exists():

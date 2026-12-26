@@ -111,6 +111,7 @@
     "uiSettings": "UI settings",
     "profiles": "Profiles",
     "framePrivacy": "Frame privacy",
+    "cameraFramePrivacy": "Frame privacy",
     "globalDetect": "Object detection",
     "globalRecording": "Recording",
     "globalSnapshots": "Snapshots",
@@ -170,6 +171,7 @@
     "enrichments": "Enrichments",
     "users": "Users",
     "roles": "Roles",
+    "channels": "Channels",
     "notifications": "Notifications",
     "triggers": "Triggers",
     "debug": "Debug",
@@ -177,7 +179,6 @@
     "maintenance": "Maintenance",
     "mediaSync": "Media sync",
     "regionGrid": "Region grid",
-    "notificationChannels": "Notification channels",
     "systemDetectionDatasets": "Detection datasets",
     "systemDetectionTraining": "Detection training"
   },
@@ -1755,15 +1756,10 @@
       "placeholder": "e.g. example@email.com",
       "desc": "A valid email is required and will be used to notify you if there are any issues with the push service."
     },
-    "cameras": {
-      "title": "Cameras",
-      "noCameras": "No cameras available",
-      "desc": "Select which cameras to enable notifications for."
-    },
-    "deviceSpecific": "Device Specific Settings",
+    "webPushSettings": "Web Push Settings",
     "registerDevice": "Register This Device",
     "unregisterDevice": "Unregister This Device",
-    "sendTestNotification": "Send a test notification",
+    "sendTest": "Send test",
     "testRequestedWithChannels": "Test notification requested. It goes to the browser push and to these channels: {{channels}}.",
     "testRequestedNoRoute": "Test notification requested. It goes to the browser push only, because no test route selects a channel.",
     "testRequestedNoChannels": "Test notification requested. It goes to the browser push only, because no notification channel is configured.",
@@ -1802,7 +1798,20 @@
       "error": {
         "registerFailed": "Failed to save notification registration."
       }
-    }
+    },
+    "channelSelection": {
+      "title": "Notification channels",
+      "desc": "Select the channels a camera sends its notifications to. Every enabled channel is used while nothing is set.",
+      "allChannels": "All channels",
+      "noneSelected": "No channels selected",
+      "listSeparator": ", ",
+      "webPush": "Web Push",
+      "selectAll": "Select all",
+      "disabledReason": "This channel is disabled, so it cannot be selected.",
+      "unavailableReason": "This channel is unavailable, so it cannot be selected.",
+      "savedUnavailable": "Kept from the saved selection."
+    },
+    "disabled": "Notifications disabled"
   },
   "frigatePlus": {
     "title": "myVision+ Settings",
@@ -2055,7 +2064,19 @@
       "exports": "Exports",
       "recordings": "Recordings",
       "events": "Tracked Object Records",
-      "face_attempts": "Recent Face Recognitions"
+      "face_attempts": "Recent Face Recognitions",
+      "edge": {
+        "title": "Edge Nodes",
+        "totals": "Edge Node Totals",
+        "noNodes": "No edge nodes were connected when this task started.",
+        "unsupported": "Not supported on edge nodes",
+        "status": {
+          "success": "Success",
+          "failed": "Failed",
+          "offline": "Offline",
+          "timeout": "Timed Out"
+        }
+      }
     },
     "regionGrid": {
       "title": "Region Grid",
@@ -2210,6 +2231,11 @@
       }
     },
     "restartRequiredField": "Restart required",
+    "fieldOverride": {
+      "overridden": "Overrides global",
+      "inherited": "Follows global",
+      "restore": "Restore global"
+    },
     "restartRequiredFooter": "Configuration changed - Restart required",
     "sections": {
       "detect": "Detection",
@@ -3298,15 +3324,84 @@
       "description": "A single globally defined channel instance."
     },
     "kinds": {
-      "title": "Channel kinds",
-      "description": "What every registered channel kind declares.",
-      "actions": "Actions",
-      "credentials": "Credential fields",
-      "components": "Required components",
-      "noComponents": "No additional component is required",
-      "attachmentLimits": "Attachment limits",
-      "maxSize": "up to {{size}} MB",
-      "formats": "formats: {{formats}}"
+      "loading": "Loading channel kinds...",
+      "loadFailed": "The channel kinds could not be loaded.",
+      "select": "Select a channel kind",
+      "unavailable": "Missing runtime components: {{components}}",
+      "unregistered": "{{name}} is not a registered channel kind",
+      "telegram": {
+        "label": "Telegram",
+        "description": "Telegram Bot API channel"
+      },
+      "discord": {
+        "label": "Discord",
+        "description": "Discord incoming webhook channel"
+      },
+      "signed_webhook": {
+        "label": "Signed webhook",
+        "description": "Generic webhook channel with an HMAC signature header"
+      }
+    },
+    "credentials": {
+      "title": "Credentials",
+      "description": "Credential fields declared by the channel kind. Saved values are never shown; leave a saved field empty to keep it.",
+      "selectKindFirst": "Select a channel kind first to see its credential fields.",
+      "unknownKind": "The channel kind {{name}} is not registered, so its credential fields are unknown.",
+      "savedPlaceholder": "Saved, leave blank to keep",
+      "sensitive": "sensitive",
+      "showValue": "Show value",
+      "hideValue": "Hide value",
+      "remove": "Remove saved value",
+      "removeUndeclared": "Remove",
+      "undeclaredTitle": "Credentials the channel kind does not declare",
+      "undeclaredDescription": "These keys are not declared by the channel kind and are rejected when the configuration is validated.",
+      "undeclaredItem": "{{name}} is not declared by this channel kind",
+      "discarded": "The saved credentials of the previous channel kind were removed.",
+      "integerInvalid": "Enter a whole number.",
+      "fields": {
+        "bot_token": {
+          "label": "Bot token",
+          "description": "Bot token issued by BotFather"
+        },
+        "chat_id": {
+          "label": "Chat ID",
+          "description": "Chat the bot posts to when a request names no target"
+        },
+        "message_thread_id": {
+          "label": "Message thread ID",
+          "description": "Forum topic the bot posts to"
+        },
+        "api_base_url": {
+          "label": "API base URL",
+          "description": "Base URL of a self-hosted Bot API server"
+        },
+        "webhook_url": {
+          "label": "Webhook URL",
+          "description": "Incoming webhook URL of the destination channel"
+        },
+        "url": {
+          "label": "URL",
+          "description": "HTTPS URL the payload is posted to"
+        },
+        "secret": {
+          "label": "Secret",
+          "description": "Shared secret used to sign the request body"
+        },
+        "signature_header": {
+          "label": "Signature header",
+          "description": "Header the signature is sent in"
+        }
+      }
+    },
+    "validation": {
+      "unknownKind": "Channel {{channel}} uses the unregistered channel kind {{kind}}.",
+      "missingCredential": "Channel {{channel}} is missing the required credential {{field}}.",
+      "undeclaredCredential": "Channel {{channel}} carries the credential {{field}} that its channel kind does not declare.",
+      "wrongType": "Channel {{channel}} has a value of the wrong type for the credential {{field}}."
+    },
+    "area": {
+      "title": "Channels",
+      "description": "Review channel availability and delivery status, and manage channel instances."
     }
   },
   "framePrivacy": {
@@ -3317,6 +3412,12 @@
     "globalScopeHint": "The global default applies to every camera that does not set its own frame privacy section. Select a camera to see and change what it applies.",
     "enabled": "Enable the transform",
     "kind": "Transform kind",
+    "kindsUnavailable": "The transform kinds could not be loaded.",
+    "statusUnavailable": "The frame privacy status could not be loaded.",
+    "savedSettingsHint": "The saved settings differ from the ones the running transform uses. Restart to apply them.",
+    "runningSettings": "Running settings",
+    "savedSettings": "Saved settings",
+    "settingsDiffer": "Changed fields: {{fields}}",
     "kinds": {
       "blur": {
         "label": "Blur",

@@ -1,0 +1,29 @@
+# Single-node all-in-one deployment.
+# Runs the control plane and local edge runtime in one process with local
+# SQLite and media storage. No external database or message broker is required.
+mqtt:
+  enabled: false
+
+deployment:
+  mode: all-in-one
+
+sites:
+  site-a:
+    name: Site A
+
+retention_policy:
+  template: 90d
+
+cameras:
+  front_gate:
+    site: site-a
+    ffmpeg:
+      inputs:
+        - path: rtsp://viewer:password@10.0.0.10:554/stream1
+          roles:
+            - detect
+            - record
+    detect:
+      width: 1280
+      height: 720
+      fps: 5

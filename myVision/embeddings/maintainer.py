@@ -6,6 +6,7 @@ import json
 import logging
 import threading
 import time
+from concurrent.futures import Future
 from dataclasses import replace
 from multiprocessing.synchronize import Event as MpEvent
 from typing import Any
@@ -94,6 +95,8 @@ from myVision.events.types import (
 )
 from myVision.genai import GenAIClientManager
 from myVision.models import Event, Recordings, ReviewSegment, Timeline, Trigger
+from myVision.scale.config_policy import is_semantic_search_enabled
+from myVision.scale.embedding_pool import EmbeddingLane, EmbeddingPoolError
 from myVision.types import TrackedObjectUpdateTypesEnum
 from myVision.util.builtin import serialize
 from myVision.util.file import get_event_thumbnail_bytes
@@ -132,6 +135,9 @@ class EmbeddingMaintainer(threading.Thread):
         self.metrics = metrics
         self._published_devices: dict[str, str] = {}
         self.embeddings = None
+        self._pending_semantic_triggers: list[
+            tuple[Future[object], SemanticTriggerProcessor, dict[str, Any]]
+        ] = []
         self.config_updater = CameraConfigUpdateSubscriber(
             self.config,
             self.config.cameras,
@@ -429,12 +435,17 @@ class EmbeddingMaintainer(threading.Thread):
         logger.info("Exiting embeddings maintenance...")
 
     def _shutdown_processors(self) -> None:
-        """Shut down realtime and post processors."""
+        """Shut down realtime, post, and embedding workers."""
         for processor in self.realtime_processors:
             processor.shutdown()
 
         for processor in self.post_processors:
             processor.shutdown()
+
+        embeddings = getattr(self, "embeddings", None)
+        shutdown = getattr(embeddings, "shutdown", None)
+        if callable(shutdown):
+            shutdown()
 
     def _check_enrichment_config_updates(self) -> None:
         """Check for enrichment config updates and delegate to processors."""
@@ -1024,21 +1035,36 @@ class EmbeddingMaintainer(threading.Thread):
                 # First handle the embedding-specific topics when semantic search is enabled
                 if self.config.semantic_search.enabled:
                     if topic == EmbeddingsRequestEnum.embed_description.value:
+                        if not self._semantic_search_enabled_for_event(data.get("id")):
+                            return None
                         return serialize(
                             self.embeddings.embed_description(
-                                data["id"], data["description"]
+                                data["id"],
+                                data["description"],
+                                lane=EmbeddingLane.INTERACTIVE,
                             ),
                             pack=False,
                         )
                     elif topic == EmbeddingsRequestEnum.embed_thumbnail.value:
+                        if not self._semantic_search_enabled_for_event(data.get("id")):
+                            return None
                         thumbnail = base64.b64decode(data["thumbnail"])
                         return serialize(
-                            self.embeddings.embed_thumbnail(data["id"], thumbnail),
+                            self.embeddings.embed_thumbnail(
+                                data["id"],
+                                thumbnail,
+                                lane=EmbeddingLane.INTERACTIVE,
+                            ),
                             pack=False,
                         )
                     elif topic == EmbeddingsRequestEnum.generate_search.value:
                         return serialize(
-                            self.embeddings.embed_description("", data, upsert=False),
+                            self.embeddings.embed_description(
+                                "",
+                                data,
+                                upsert=False,
+                                lane=EmbeddingLane.INTERACTIVE,
+                            ),
                             pack=False,
                         )
                     elif topic == EmbeddingsRequestEnum.reindex.value:
@@ -1130,6 +1156,7 @@ class EmbeddingMaintainer(threading.Thread):
 
     def _process_finalized(self) -> None:
         """Process the end of an event."""
+        self._process_pending_semantic_triggers()
         while True:
             ended = self.event_end_subscriber.check_for_update()
 
@@ -1143,6 +1170,7 @@ class EmbeddingMaintainer(threading.Thread):
                 processor.expire_object(event_id, camera)
 
             thumbnail: bytes | None = None
+            embedding_future: Future[object] | None = None
 
             if updated_db:
                 try:
@@ -1163,8 +1191,8 @@ class EmbeddingMaintainer(threading.Thread):
                 # Extract valid thumbnail
                 thumbnail = get_event_thumbnail_bytes(event)
 
-                # Embed the thumbnail
-                self._embed_thumbnail(event_id, thumbnail)
+                # Embed the thumbnail in the background worker pool
+                embedding_future = self._embed_thumbnail(event_id, thumbnail, camera)
 
             # every post processor below reads config.cameras[camera], but
             # tracked_events still has to be released or the thumbnails held
@@ -1203,10 +1231,29 @@ class EmbeddingMaintainer(threading.Thread):
                 elif isinstance(processor, AudioTranscriptionPostProcessor):
                     continue
                 elif isinstance(processor, SemanticTriggerProcessor):
-                    processor.process_data(
-                        {"event_id": event_id, "camera": camera, "type": "image"},
-                        PostProcessDataEnum.tracked_object,
-                    )
+                    if not is_semantic_search_enabled(self.config, camera):
+                        continue
+                    semantic_payload = {
+                        "event_id": event_id,
+                        "camera": camera,
+                        "type": "image",
+                    }
+                    if embedding_future is not None and not embedding_future.done():
+                        pending = getattr(self, "_pending_semantic_triggers", None)
+                        if pending is None:
+                            pending = []
+                            self._pending_semantic_triggers = pending
+                        pending.append(
+                            (
+                                embedding_future,
+                                processor,
+                                semantic_payload,
+                            )
+                        )
+                    else:
+                        processor.process_data(
+                            semantic_payload, PostProcessDataEnum.tracked_object
+                        )
                 elif isinstance(processor, ObjectDescriptionProcessor):
                     if not updated_db:
                         # Still need to cleanup tracked events even if not processing
@@ -1458,12 +1505,69 @@ class EmbeddingMaintainer(threading.Thread):
                             ),
                         )
 
-    def _embed_thumbnail(self, event_id: str, thumbnail: bytes) -> None:
-        """Embed the thumbnail for an event."""
-        if not self.config.semantic_search.enabled:
-            return
+    def _semantic_search_enabled_for_event(self, event_id: Any) -> bool:
+        """Resolve effective semantic search scope for an event id."""
+        try:
+            event = Event.get(Event.id == event_id)
+        except Exception:
+            return is_semantic_search_enabled(self.config)
+        return is_semantic_search_enabled(self.config, event.camera)
+
+    def _embed_thumbnail(
+        self,
+        event_id: str,
+        thumbnail: bytes,
+        camera: str | None = None,
+    ) -> Future[object] | None:
+        """Submit thumbnail embedding for an event."""
+        if not is_semantic_search_enabled(self.config, camera):
+            return None
 
         try:
+            submitter = getattr(self.embeddings, "submit_embed_thumbnail", None)
+            if callable(submitter):
+                result = submitter(event_id, thumbnail)
+                if isinstance(result, Future):
+                    return result
+                return None
             self.embeddings.embed_thumbnail(event_id, thumbnail)
-        except ValueError:
+        except (ValueError, EmbeddingPoolError):
             logger.warning(f"Failed to embed thumbnail for event {event_id}")
+        return None
+
+    def _process_pending_semantic_triggers(self) -> None:
+        """Process deferred semantic trigger work after embeddings finish."""
+        pending = getattr(self, "_pending_semantic_triggers", None)
+        if not pending:
+            return
+        remaining: list[
+            tuple[Future[object], SemanticTriggerProcessor, dict[str, Any]]
+        ] = []
+        for future, processor, payload in pending:
+            if not future.done():
+                remaining.append((future, processor, payload))
+                continue
+            try:
+                future.result()
+            except Exception as err:
+                logger.warning(
+                    "Deferred semantic trigger embedding failed for event %s: %s",
+                    payload.get("event_id"),
+                    err,
+                )
+                continue
+            if payload.get("camera") not in self.config.cameras:
+                continue
+            camera = payload.get("camera")
+            if not isinstance(camera, str) or not is_semantic_search_enabled(
+                self.config, camera
+            ):
+                continue
+            try:
+                processor.process_data(payload, PostProcessDataEnum.tracked_object)
+            except Exception:
+                logger.exception(
+                    "Unable to process deferred semantic trigger for event %s",
+                    payload.get("event_id"),
+                )
+        self._pending_semantic_triggers = remaining

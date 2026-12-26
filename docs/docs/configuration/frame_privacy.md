@@ -34,7 +34,7 @@ Some output paths do not pass through in-process frame processing, so no transfo
 
 The status marks these components as untransformable, and neither the status nor the settings page claims they are transformed.
 
-The following output paths are not a component of any surface and never pass the transform stage either. The status endpoint lists them in `untransformable_paths`, and the settings page shows them under Frame privacy:
+The following output paths are not a component of any surface and never pass the transform stage either. The status endpoint lists them in `untransformable_paths`, and the global Frame privacy page lists them below its configuration form:
 
 | Path | Why it cannot be transformed |
 | --- | --- |
@@ -108,14 +108,51 @@ A camera `params` section replaces the global `params` section as a whole, it is
 
 Validation is strict: an out of range value, a parameter the selected kind does not declare, an unknown field, an unknown transform kind or a wrong type is rejected when the configuration is loaded. The error names the camera, the field and the allowed range, and the whole section of that camera is rejected so a partly valid section never takes effect.
 
+## Settings pages
+
+Frame privacy has a page in each settings group, and both pages use the same section form as the other configuration pages:
+
+- **Global configuration, Frame privacy** edits the global default and marks the cameras that override one of its fields.
+- **Camera configuration, Frame privacy** edits one camera and shows its effective values, which are the camera's own settings filled in with the global default and then the built-in default.
+
+The transform kinds and the parameters of each kind come from the runtime registry, so a kind this deployment does not register is never offered.
+
+On the camera page, a field whose value differs from the global default is marked as overriding it, and the control next to the field restores it to the global default. A restored field follows the global default again as soon as the page is saved.
+
+### What a save writes
+
+- A camera save writes only the fields that differ from the global default. A field that was not changed and that the camera never set is not written, so it keeps following the global default.
+- A field whose value equals the global default is not written either, so after the save it follows the global default again instead of staying pinned to the current global value.
+- `params` and `surfaces` are replaced as a whole, so a save that changes one parameter or one surface writes the complete object the page showed.
+- A global save writes only the changed fields, with the same whole-object rule for `params` and `surfaces`.
+- Restoring every field of a camera removes the camera section.
+
+A value that fails validation is rejected as a whole: the page shows the reason and no field of the section is written.
+
+### Restart
+
+The transform is built when the system starts, so a save never takes effect immediately. Every save asks for a restart and the page shows the restart hint. There is no hot update.
+
+### Configuration profiles
+
+Frame privacy does not support configuration profiles. Switching a profile does not resolve the section again, so the running transform keeps the settings it started with.
+
+### Values reported by `/api/config`
+
+`/api/config` reports `frame_privacy` as the effective values now: for a camera it is the camera's own settings filled in with the global default and the built-in default. The key set is unchanged, only the values changed from the raw merged fields to the effective ones. An external consumer that needs the raw values should read the configuration file.
+
 ## Status
 
-Administrators can read the current state of every surface in the settings page under Frame privacy, and through the admin only `GET /frame_privacy` endpoint. Every surface reports one of:
+Administrators can read the current state of every surface through the admin only `GET /frame_privacy` endpoint. Every surface reports one of:
 
 - `applied`: the surface currently sends transformed pixels.
-- `degraded`: the transform failed, and the reason is shown.
+- `degraded`: the transform failed, and the status reports the reason.
 - `untransformable`: the path cannot pass the transform stage.
 - `pending`: no frame has been produced yet.
 - `off`: the surface is not transformed.
 
-The status also shows the effective kind, scope, parameters and frame rate cap, and whether each value came from the camera, the global default or the built-in default. Neither the endpoint nor the logs carry credentials or absolute host paths.
+The Frame privacy settings pages do not display per-camera status cards. The global page lists only the output paths that never pass the transform stage below its configuration form. The camera page does not show a status card for its camera.
+
+While a restart is pending, the status endpoint reports the saved settings next to the settings the running transform uses, so the two are never confused.
+
+The status endpoint also reports the effective kind, scope, parameters and frame rate cap, and whether each value came from the camera, the global default or the built-in default. Neither the endpoint nor the logs carry credentials or absolute host paths.

@@ -136,9 +136,7 @@ def _build_url(
 
 
 def _request_scheme(request: object) -> str:
-    scheme = _first_header(
-        getattr(request, "headers", {}).get("x-forwarded-proto")
-    )
+    scheme = _first_header(getattr(request, "headers", {}).get("x-forwarded-proto"))
     if not scheme:
         scheme = getattr(getattr(request, "url", None), "scheme", "http")
 
@@ -278,8 +276,7 @@ def resolve_pairing_url(
             source="public_url",
             interface=None,
             secure=parsed.scheme == "https",
-            usable=parsed.scheme == "https"
-            and not _host_is_loopback(parsed.hostname),
+            usable=parsed.scheme == "https" and not _host_is_loopback(parsed.hostname),
         )
         add(public_option)
 

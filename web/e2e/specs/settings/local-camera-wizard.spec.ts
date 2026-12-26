@@ -120,7 +120,7 @@ test.describe("Camera wizard local camera @medium @mobile", () => {
     });
 
     const dialog = await openWizard(frigateApp.page);
-    await dialog.getByRole("radio", { name: /^Local camera$/i }).click();
+    await dialog.getByRole("radio", { name: /^Local device$/i }).click();
     await dialog.getByRole("radio", { name: /Server device/i }).click();
     await expect(dialog.getByTestId("local-camera-device-panel")).toBeVisible();
 
@@ -138,7 +138,8 @@ test.describe("Camera wizard local camera @medium @mobile", () => {
 
     const summary = dialog.getByTestId("local-device-summary");
     await expect(summary).toBeVisible();
-    await expect(summary).toContainText("Local camera device");
+    await expect(summary).toContainText("Local camera");
+    await expect(summary).toContainText("local_demo");
     await expect(summary).toContainText("Device: /dev/video0");
     await expect(summary).toContainText("Detect resolution: 1280x720");
     await expect(summary).toContainText("Restart myVision");
@@ -161,10 +162,10 @@ test.describe("Camera wizard local camera @medium @mobile", () => {
     await installRoutes(frigateApp.page, { devices: [] });
 
     const dialog = await openWizard(frigateApp.page);
-    await dialog.getByRole("radio", { name: /^Local camera$/i }).click();
+    await dialog.getByRole("radio", { name: /^Local device$/i }).click();
 
     await expect(dialog.getByTestId("local-camera-device-panel")).toContainText(
-      "No capture devices were found on the server.",
+      "No video capture devices found.",
     );
     await expect(
       dialog.getByRole("button", { name: /^Continue$/i }),
@@ -187,7 +188,7 @@ test.describe("Camera wizard local camera @medium @mobile", () => {
     });
 
     const dialog = await openWizard(frigateApp.page);
-    await dialog.getByRole("radio", { name: /^Local camera$/i }).click();
+    await dialog.getByRole("radio", { name: /^Local device$/i }).click();
 
     const panel = dialog.getByTestId("local-camera-device-panel");
     await expect(panel).toContainText("/dev/video0: Device is busy");
@@ -211,7 +212,7 @@ test.describe("Camera wizard local camera @medium @mobile", () => {
     });
 
     const dialog = await openWizard(frigateApp.page);
-    await dialog.getByRole("radio", { name: /^Local camera$/i }).click();
+    await dialog.getByRole("radio", { name: /^Local device$/i }).click();
     await dialog.getByTestId("local-camera-device-select").click();
     await frigateApp.page
       .getByRole("option", { name: "USB Camera (1280x720) - /dev/video0" })
@@ -253,7 +254,7 @@ test.describe("Camera wizard local camera @medium @mobile", () => {
     });
 
     const dialog = await openWizard(frigateApp.page);
-    await dialog.getByRole("radio", { name: /^Local camera$/i }).click();
+    await dialog.getByRole("radio", { name: /^Local device$/i }).click();
     await dialog.getByRole("radio", { name: /This browser/i }).click();
 
     await expect(dialog.getByTestId("browser-camera-panel")).toBeVisible();
@@ -261,8 +262,12 @@ test.describe("Camera wizard local camera @medium @mobile", () => {
 
     const summary = dialog.getByTestId("local-device-summary");
     await expect(summary).toContainText("Browser camera");
-    await expect(summary).toContainText("publishes only while");
-    await expect(summary).toContainText("Keep the publishing tab visible");
+    await expect(summary).toContainText(
+      "This camera publishes from the browser tab that created it.",
+    );
+    await expect(summary).toContainText(
+      "Publishing stops when the browser tab is hidden or closed.",
+    );
 
     await dialog.getByRole("button", { name: /Save New Camera/i }).click();
 
@@ -310,10 +315,10 @@ test.describe("Camera wizard local camera @medium @mobile", () => {
       "local-camera-status-front_door",
     );
     await expect(status).toBeVisible();
-    await expect(status).toContainText("Server device");
+    await expect(status).toContainText("Device");
     await expect(status).toContainText("Online");
     await expect(status).toContainText("/dev/video0");
-    await expect(status).toContainText("Not published yet");
+    await expect(status).toContainText("Never published");
   });
 
   test("keeps the wizard open when creation fails", async ({ frigateApp }) => {
@@ -325,7 +330,7 @@ test.describe("Camera wizard local camera @medium @mobile", () => {
     });
 
     const dialog = await openWizard(frigateApp.page);
-    await dialog.getByRole("radio", { name: /^Local camera$/i }).click();
+    await dialog.getByRole("radio", { name: /^Local device$/i }).click();
     await dialog.getByTestId("local-camera-device-select").click();
     await frigateApp.page
       .getByRole("option", { name: "USB Camera (1280x720) - /dev/video0" })
@@ -352,7 +357,7 @@ test.describe("Camera wizard local camera @medium @mobile", () => {
     });
 
     const dialog = await openWizard(frigateApp.page);
-    await dialog.getByRole("radio", { name: /^Local camera$/i }).click();
+    await dialog.getByRole("radio", { name: /^Local device$/i }).click();
     await dialog.getByTestId("local-camera-device-select").click();
     await frigateApp.page
       .getByRole("option", { name: "USB Camera (1280x720) - /dev/video0" })

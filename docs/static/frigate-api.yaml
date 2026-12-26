@@ -693,6 +693,73 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+  /cameras:
+    get:
+      tags:
+        - Camera
+      summary: List cameras
+      description: |-
+        **Access:** Admin role required.
+
+        Returns a paginated, field-trimmed list of configured cameras with site and node filters.
+      operationId: list_cameras_cameras_get
+      parameters:
+        - name: site
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Site
+        - name: node
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Node
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            maximum: 1000
+            minimum: 1
+            default: 100
+            title: Limit
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Cursor
+        - name: fields
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Fields
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /cameras/{camera_name}:
     delete:
       tags:
@@ -2660,6 +2727,9 @@ paths:
           required: false
           schema:
             type: integer
+            ge: 1
+            le: 5000
+            default: 100
             title: Limit
         - name: severity
           in: query
@@ -2684,6 +2754,18 @@ paths:
           schema:
             type: string
             title: Sort
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            title: Cursor
+        - name: fields
+          in: query
+          required: false
+          schema:
+            type: string
+            title: Fields
       responses:
         '200':
           description: Successful Response
@@ -3345,12 +3427,43 @@ paths:
         - App
       summary: Stats
       operationId: stats_stats_get
+      parameters:
+        - name: site_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Site Id
+        - name: node_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Node Id
+        - name: camera_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Camera Id
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
       security:
         - frigateUserAuth: []
       x-required-role: any
@@ -3366,8 +3479,33 @@ paths:
           in: query
           required: false
           schema:
-            type: string
+            anyOf:
+              - type: string
+              - type: 'null'
             title: Keys
+        - name: fields
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Fields
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 200
+            title: Limit
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Cursor
       responses:
         '200':
           description: Successful Response
@@ -3392,8 +3530,28 @@ paths:
       description: |-
         **Access:** Admin role required.
 
-        Expose Prometheus metrics endpoint and update metrics with latest stats
+        Expose cached Prometheus metrics with bounded event label cardinality.
       operationId: metrics_metrics_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /metrics/cache:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Metrics Cache Status
+      description: |-
+        **Access:** Admin role required.
+
+        Return aggregation cache counters and metric cardinality bounds.
+      operationId: metrics_cache_status_metrics_cache_get
       responses:
         '200':
           description: Successful Response
@@ -3547,6 +3705,45 @@ paths:
         - App
       summary: Config
       operationId: config_config_get
+      parameters:
+        - name: site
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Site
+        - name: camera
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Camera
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+      description: '**Access:** Any authenticated user.'
+  /config/version:
+    get:
+      tags:
+        - App
+      summary: Config Version
+      operationId: config_version_config_version_get
       responses:
         '200':
           description: Successful Response
@@ -3554,9 +3751,1987 @@ paths:
             application/json:
               schema: {}
       security:
-        - frigateUserAuth: []
-      x-required-role: any
-      description: '**Access:** Any authenticated user.'
+        - frigateAdminAuth: []
+      x-required-role: admin
+      description: '**Access:** Admin role required.'
+  /config/changes:
+    get:
+      tags:
+        - App
+      summary: Config Changes
+      operationId: config_changes_config_changes_get
+      parameters:
+        - name: since
+          in: query
+          required: true
+          schema:
+            type: integer
+            title: Since
+        - name: site
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Site
+        - name: camera
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Camera
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+      description: '**Access:** Admin role required.'
+  /nodes/{node_id}/desired-state:
+    get:
+      tags:
+        - App
+      summary: Node Desired State
+      operationId: node_desired_state_nodes__node_id__desired_state_get
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+      description: '**Access:** Admin role required.'
+  /nodes/{node_id}/desired-state/status:
+    get:
+      tags:
+        - App
+      summary: Node Desired State Status
+      operationId: 
+        node_desired_state_status_nodes__node_id__desired_state_status_get
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+      description: '**Access:** Admin role required.'
+  /nodes/{node_id}/desired-state/ack:
+    post:
+      tags:
+        - App
+      summary: Acknowledge Node Desired State
+      operationId: 
+        acknowledge_node_desired_state_nodes__node_id__desired_state_ack_post
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+      description: '**Access:** Admin role required.'
+  /nodes/{node_id}/desired-state/report:
+    post:
+      tags:
+        - App
+      summary: Report Node Desired State
+      operationId: 
+        report_node_desired_state_nodes__node_id__desired_state_report_post
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+      description: '**Access:** Admin role required.'
+  /nodes/register:
+    post:
+      tags:
+        - App
+      summary: Register Edge Node
+      description: |-
+        **Access:** Admin role required.
+
+        Register an edge node or refresh its registration with a stable identity.
+      operationId: register_edge_node_nodes_register_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /nodes/{node_id}/heartbeat:
+    post:
+      tags:
+        - App
+      summary: Heartbeat Edge Node
+      description: |-
+        **Access:** Admin role required.
+
+        Record a node health heartbeat and return its computed status.
+      operationId: heartbeat_edge_node_nodes__node_id__heartbeat_post
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - type: object
+                  additionalProperties: true
+                - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /nodes/{node_id}/capabilities:
+    put:
+      tags:
+        - App
+      summary: Update Edge Node Capabilities
+      description: |-
+        **Access:** Admin role required.
+
+        Replace a registered node's advertised capabilities.
+      operationId: 
+        update_edge_node_capabilities_nodes__node_id__capabilities_put
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    patch:
+      tags:
+        - App
+      summary: Update Edge Node Capabilities
+      description: |-
+        **Access:** Admin role required.
+
+        Replace a registered node's advertised capabilities.
+      operationId: 
+        update_edge_node_capabilities_nodes__node_id__capabilities_patch
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /nodes:
+    get:
+      tags:
+        - App
+      summary: List Edge Nodes
+      description: |-
+        **Access:** Admin role required.
+
+        List registered node health and capability status.
+      operationId: list_edge_nodes_nodes_get
+      parameters:
+        - name: site
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Site
+        - name: limit
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: integer
+              - type: 'null'
+            title: Limit
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Cursor
+        - name: fields
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Fields
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /nodes/{node_id}:
+    get:
+      tags:
+        - App
+      summary: Get Edge Node
+      description: |-
+        **Access:** Admin role required.
+
+        Return a registered node's identity, capabilities, and health status.
+      operationId: get_edge_node_nodes__node_id__get
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    delete:
+      tags:
+        - App
+        - Scale
+      summary: Unregister Edge Node
+      description: |-
+        **Access:** Admin role required.
+
+        Unregister a runtime edge node when it is idle and not draining.
+      operationId: unregister_edge_node_nodes__node_id__delete
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /placements:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: List Camera Placements
+      description: |-
+        **Access:** Admin role required.
+
+        List configured camera placement state and active or historical leases.
+      operationId: list_camera_placements_placements_get
+      parameters:
+        - name: camera_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Camera Id
+        - name: site_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Site Id
+        - name: node_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Node Id
+        - name: state
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: State
+        - name: limit
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: integer
+              - type: 'null'
+            title: Limit
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Cursor
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    post:
+      tags:
+        - App
+        - Scale
+      summary: Create Camera Placement
+      description: |-
+        **Access:** Admin role required.
+
+        Assign an unleased camera to an eligible edge node.
+      operationId: create_camera_placement_placements_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /placements/{camera_id}:
+    delete:
+      tags:
+        - App
+        - Scale
+      summary: Delete Camera Placement
+      description: |-
+        **Access:** Admin role required.
+
+        Release a camera lease without triggering automatic reassignment.
+      operationId: delete_camera_placement_placements__camera_id__delete
+      parameters:
+        - name: camera_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Camera Id
+        - name: expected_epoch
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: integer
+              - type: 'null'
+            title: Expected Epoch
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /nodes/{node_id}/cordon:
+    post:
+      tags:
+        - App
+        - Scale
+      summary: Cordon Edge Node
+      description: |-
+        **Access:** Admin role required.
+
+        Stop scheduling new cameras onto an edge node.
+      operationId: cordon_edge_node_nodes__node_id__cordon_post
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - type: object
+                  additionalProperties: true
+                - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /nodes/{node_id}/uncordon:
+    post:
+      tags:
+        - App
+        - Scale
+      summary: Uncordon Edge Node
+      description: |-
+        **Access:** Admin role required.
+
+        Allow scheduling new cameras onto a cordoned edge node again.
+      operationId: uncordon_edge_node_nodes__node_id__uncordon_post
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /nodes/{node_id}/drain:
+    post:
+      tags:
+        - App
+        - Scale
+      summary: Drain Edge Node
+      description: |-
+        **Access:** Admin role required.
+
+        Mark a node draining and migrate its camera ownership.
+      operationId: drain_edge_node_nodes__node_id__drain_post
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - type: object
+                  additionalProperties: true
+                - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Get Edge Node Drain
+      description: |-
+        **Access:** Admin role required.
+
+        Return current drain progress for an edge node.
+      operationId: get_edge_node_drain_nodes__node_id__drain_get
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /nodes/{node_id}/drain/cancel:
+    post:
+      tags:
+        - App
+        - Scale
+      summary: Cancel Edge Node Drain
+      description: |-
+        **Access:** Admin role required.
+
+        Clear the draining flag without changing current camera ownership.
+      operationId: cancel_edge_node_drain_nodes__node_id__drain_cancel_post
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /sites:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: List Sites
+      description: |-
+        **Access:** Admin role required.
+
+        List configured sites with node and camera membership.
+      operationId: list_sites_sites_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /sites/{site_id}:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Get Site
+      description: |-
+        **Access:** Admin role required.
+
+        Return one configured site with node and camera membership.
+      operationId: get_site_sites__site_id__get
+      parameters:
+        - name: site_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Site Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    put:
+      tags:
+        - App
+        - Scale
+      summary: Put Site Config
+      description: |-
+        **Access:** Admin role required.
+
+        Create or replace a persistent site configuration entry.
+      operationId: put_site_config_sites__site_id__put
+      parameters:
+        - name: site_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Site Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    delete:
+      tags:
+        - App
+        - Scale
+      summary: Remove Site Config
+      description: |-
+        **Access:** Admin role required.
+
+        Delete a persistent site configuration entry.
+      operationId: remove_site_config_sites__site_id__delete
+      parameters:
+        - name: site_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Site Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /edge-nodes:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: List Edge Node Configs
+      description: |-
+        **Access:** Admin role required.
+
+        List persistent edge node configuration entries.
+      operationId: list_edge_node_configs_edge_nodes_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /edge-nodes/{node_id}:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Get Edge Node Config
+      description: |-
+        **Access:** Admin role required.
+
+        Return one persistent edge node configuration entry.
+      operationId: get_edge_node_config_edge_nodes__node_id__get
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    put:
+      tags:
+        - App
+        - Scale
+      summary: Put Edge Node Config
+      description: |-
+        **Access:** Admin role required.
+
+        Create or replace a persistent edge node configuration entry.
+      operationId: put_edge_node_config_edge_nodes__node_id__put
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    delete:
+      tags:
+        - App
+        - Scale
+      summary: Remove Edge Node Config
+      description: |-
+        **Access:** Admin role required.
+
+        Delete a persistent edge node configuration entry.
+      operationId: remove_edge_node_config_edge_nodes__node_id__delete
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /deployment/mode:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Get Deployment Mode
+      description: |-
+        **Access:** Admin role required.
+
+        Return configured, running, and effective deployment mode.
+      operationId: get_deployment_mode_deployment_mode_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    put:
+      tags:
+        - App
+        - Scale
+      summary: Put Deployment Mode
+      description: |-
+        **Access:** Admin role required.
+
+        Persist the deployment mode selected in the management UI.
+      operationId: put_deployment_mode_deployment_mode_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /edge-deployments:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: List Edge Deployments
+      description: |-
+        **Access:** Admin role required.
+
+        List deployment status for configured and previously deployed edge nodes.
+      operationId: list_edge_deployments_edge_deployments_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /edge-deployments/{node_id}:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Get Edge Deployment
+      description: |-
+        **Access:** Admin role required.
+
+        Return deployment status for one edge node.
+      operationId: get_edge_deployment_edge_deployments__node_id__get
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /edge-nodes/{node_id}/deploy:
+    post:
+      tags:
+        - App
+        - Scale
+      summary: Deploy Edge Node
+      description: |-
+        **Access:** Admin role required.
+
+        Deploy one configured edge node over SSH from the control plane.
+      operationId: deploy_edge_node_edge_nodes__node_id__deploy_post
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /cameras/{camera_id}/site:
+    put:
+      tags:
+        - App
+        - Scale
+      summary: Put Camera Site Config
+      description: |-
+        **Access:** Admin role required.
+
+        Assign or clear a camera site in the persistent configuration.
+      operationId: put_camera_site_config_cameras__camera_id__site_put
+      parameters:
+        - name: camera_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Camera Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /scheduler/admission:
+    post:
+      tags:
+        - App
+        - Scale
+      summary: Check Scheduler Admission
+      description: |-
+        **Access:** Admin role required.
+
+        Evaluate node capacity, headroom, and degraded state for new work.
+      operationId: check_scheduler_admission_scheduler_admission_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /scheduler/status:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Get Scheduler Status
+      description: |-
+        **Access:** Admin role required.
+
+        Return scheduler candidates, capacity, and eligibility state.
+      operationId: get_scheduler_status_scheduler_status_get
+      parameters:
+        - name: site
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Site
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /capacity/metrics:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Get Capacity Metrics
+      description: |-
+        **Access:** Admin role required.
+
+        Return aggregated event, storage, retention, vector, and runtime metrics.
+      operationId: get_capacity_metrics_capacity_metrics_get
+      parameters:
+        - name: site_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Site Id
+        - name: node_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Node Id
+        - name: camera_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Camera Id
+        - name: window_seconds
+          in: query
+          required: false
+          schema:
+            type: number
+            default: 3600.0
+            title: Window Seconds
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /capacity/summary:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Get Capacity Summary
+      description: |-
+        **Access:** Admin role required.
+
+        Return the scoped capacity and retention view with active alerts.
+      operationId: get_capacity_summary_capacity_summary_get
+      parameters:
+        - name: site_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Site Id
+        - name: node_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Node Id
+        - name: camera_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Camera Id
+        - name: window_seconds
+          in: query
+          required: false
+          schema:
+            type: number
+            default: 3600.0
+            title: Window Seconds
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /capacity/alerts:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Get Capacity Alerts
+      description: |-
+        **Access:** Admin role required.
+
+        Return queryable capacity and retention alerts for the requested scope.
+      operationId: get_capacity_alerts_capacity_alerts_get
+      parameters:
+        - name: site_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Site Id
+        - name: node_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Node Id
+        - name: camera_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Camera Id
+        - name: window_seconds
+          in: query
+          required: false
+          schema:
+            type: number
+            default: 3600.0
+            title: Window Seconds
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /capacity:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Get Capacity Status
+      description: |-
+        **Access:** Admin role required.
+
+        Return per-node and per-site capacity usage against budgets.
+      operationId: get_capacity_status_capacity_get
+      parameters:
+        - name: site
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Site
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /ingest/batch:
+    post:
+      tags:
+        - App
+      summary: Ingest Edge Batch
+      operationId: ingest_edge_batch_ingest_batch_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+      description: '**Access:** Admin role required.'
+  /retention/policies:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Get Retention Policies
+      description: |-
+        **Access:** Admin role required.
+
+        Return effective per-camera retention policies by asset category.
+      operationId: get_retention_policies_retention_policies_get
+      parameters:
+        - name: site_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Site Id
+        - name: camera_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Camera Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /media/index:
+    post:
+      tags:
+        - App
+      summary: Index Media Location
+      description: |-
+        **Access:** Admin role required.
+
+        Persist center metadata for media stored on an edge node.
+      operationId: index_media_location_media_index_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    get:
+      tags:
+        - App
+      summary: List Media Locations
+      description: |-
+        **Access:** Admin role required.
+
+        List indexed media metadata without contacting edge nodes.
+      operationId: list_media_locations_media_index_get
+      parameters:
+        - name: event_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Event Id
+        - name: node_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Node Id
+        - name: camera_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Camera Id
+        - name: kind
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Kind
+        - name: available
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: boolean
+              - type: 'null'
+            title: Available
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /media/availability:
+    post:
+      tags:
+        - App
+      summary: Update Media Availability
+      description: |-
+        **Access:** Admin role required.
+
+        Update availability status for one indexed media item.
+      operationId: update_media_availability_media_availability_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /media/nodes/{node_id}/availability:
+    post:
+      tags:
+        - App
+      summary: Update Media Node Availability
+      description: |-
+        **Access:** Admin role required.
+
+        Update reachability state for an edge media node.
+      operationId: 
+        update_media_node_availability_media_nodes__node_id__availability_post
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Node Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /media/playback/{media_id}:
+    get:
+      tags:
+        - App
+      summary: Query Media Playback
+      description: |-
+        **Access:** Admin role required.
+
+        Return a short-lived playback grant for authorized media.
+      operationId: query_media_playback_media_playback__media_id__get
+      parameters:
+        - name: media_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Media Id
+        - name: ttl_seconds
+          in: query
+          required: false
+          schema:
+            type: number
+            default: 300.0
+            title: Ttl Seconds
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /migrations/interruptions:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: List Camera Interruptions
+      description: |-
+        **Access:** Admin role required.
+
+        List recorded camera interruptions and reassignment advisories.
+      operationId: list_camera_interruptions_migrations_interruptions_get
+      parameters:
+        - name: camera_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Camera Id
+        - name: unresolved_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+            title: Unresolved Only
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /migrations/reassign:
+    post:
+      tags:
+        - App
+        - Scale
+      summary: Reassign Cameras
+      description: |-
+        **Access:** Admin role required.
+
+        Reallocate interrupted cameras whose lease grace period has elapsed.
+      operationId: reassign_cameras_migrations_reassign_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - type: object
+                  additionalProperties: true
+                - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /migrations:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: List Camera Migrations
+      description: |-
+        **Access:** Admin role required.
+
+        List camera migration attempts with optional filters.
+      operationId: list_camera_migrations_migrations_get
+      parameters:
+        - name: camera_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Camera Id
+        - name: from_node_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: From Node Id
+        - name: to_node_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: To Node Id
+        - name: outcome
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Outcome
+        - name: limit
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: integer
+              - type: 'null'
+            title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    post:
+      tags:
+        - App
+        - Scale
+      summary: Migrate Camera Operation
+      description: |-
+        **Access:** Admin role required.
+
+        Manually migrate one camera to a capacity-eligible target node.
+      operationId: migrate_camera_operation_migrations_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /migrations/{camera_id}:
+    get:
+      tags:
+        - App
+        - Scale
+      summary: Get Camera Migrations
+      description: |-
+        **Access:** Admin role required.
+
+        Return migration history for one camera.
+      operationId: get_camera_migrations_migrations__camera_id__get
+      parameters:
+        - name: camera_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Camera Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /profiles:
     get:
       tags:
@@ -6652,6 +8827,22 @@ paths:
               - type: 'null'
             default: UTC
             title: Timezone
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Cursor
+        - name: fields
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Fields
       responses:
         '200':
           description: Successful Response
@@ -6811,6 +9002,14 @@ paths:
               - type: 'null'
             default: 0
             title: Offset
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Cursor
         - name: cameras
           in: query
           required: false
@@ -7010,6 +9209,42 @@ paths:
               - type: integer
               - type: 'null'
             title: Has Snapshot
+        - name: cameras
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            default: all
+            title: Cameras
+        - name: limit
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: integer
+                maximum: 5000
+                minimum: 1
+              - type: 'null'
+            default: 500
+            title: Limit
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Cursor
+        - name: fields
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Fields
       responses:
         '200':
           description: Successful Response
@@ -7714,6 +9949,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /semantic/index/status:
+    get:
+      tags:
+        - Events
+      summary: Get semantic index status
+      description: |-
+        **Access:** Admin role required.
+
+        Returns semantic search index coverage and backfill status.
+      operationId: semantic_index_status_semantic_index_status_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
       security:
         - frigateAdminAuth: []
       x-required-role: admin
@@ -10114,6 +12368,31 @@ paths:
               - type: number
               - type: 'null'
             title: Before
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            maximum: 5000
+            minimum: 1
+            default: 500
+            title: Limit
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Cursor
+        - name: fields
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            title: Fields
       responses:
         '200':
           description: Successful Response

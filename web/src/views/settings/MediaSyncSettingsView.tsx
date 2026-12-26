@@ -3,16 +3,24 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import ActivityIndicator from "@/components/indicators/activity-indicator";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import axios from "axios";
+import useSWR from "swr";
 import { toast } from "sonner";
 import { useJobStatus } from "@/api/ws";
 import { Switch } from "@/components/ui/switch";
 import { LuCheck, LuExternalLink, LuX } from "react-icons/lu";
 import { cn } from "@/lib/utils";
 import { formatUnixTimestampToDateTime } from "@/utils/dateUtil";
-import { MediaSyncResults, MediaSyncStats } from "@/types/ws";
+import {
+  Job,
+  MediaSyncEdgeNodeStatus,
+  MediaSyncEdgeTotals,
+  MediaSyncResults,
+  MediaSyncStats,
+} from "@/types/ws";
+import { FrigateConfig } from "@/types/frigateConfig";
 import { useDocDomain } from "@/hooks/use-doc-domain";
 import { Link } from "react-router-dom";
 import { getUnitSizeFromBytes } from "@/utils/storageUtil";
@@ -30,6 +38,13 @@ import {
 const TERMINAL_JOB_STATUSES = ["success", "failed", "cancelled"];
 
 const PENDING_JOB_ID = "__pending_media_sync__";
+
+const EDGE_STATUS_CLASSES: Record<MediaSyncEdgeNodeStatus, string> = {
+  success: "text-green-500",
+  failed: "text-destructive",
+  offline: "text-yellow-500",
+  timeout: "text-orange-500",
+};
 
 export default function MediaSyncSettingsView() {
   const { t } = useTranslation("views/settings");
@@ -56,8 +71,105 @@ export default function MediaSyncSettingsView() {
     { id: "face_attempts", label: t("maintenance.sync.face_attempts") },
   ];
 
+  const { data: config } = useSWR<FrigateConfig>("config");
+  const isControlPlane = config?.deployment?.mode === "control-plane";
+
   // Subscribe to media sync status via WebSocket
-  const { payload: currentJob } = useJobStatus<MediaSyncResults>("media_sync");
+  const { payload: wsJob } = useJobStatus<MediaSyncResults>("media_sync");
+
+  // Control-plane mode has no WebSocket dispatcher, so poll the REST job
+  // endpoints to surface running state and completed results.
+  const [restJob, setRestJob] = useState<Job<MediaSyncResults> | null>(null);
+  const restFetchGeneration = useRef(0);
+
+  useEffect(() => {
+    if (!isControlPlane) {
+      return;
+    }
+
+    let cancelled = false;
+    const generation = restFetchGeneration.current;
+
+    const fetchCurrentJob = async () => {
+      try {
+        const response = await axios.get<{
+          job: Job<MediaSyncResults> | null;
+        }>("/media/sync/current");
+        if (!cancelled && restFetchGeneration.current === generation) {
+          setRestJob(response.data?.job ?? null);
+        }
+      } catch {
+        // The status panel simply stays hidden if the current job is unavailable.
+      }
+    };
+
+    void fetchCurrentJob();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isControlPlane]);
+
+  useEffect(() => {
+    if (!isControlPlane || !restJob?.id) {
+      return;
+    }
+
+    if (TERMINAL_JOB_STATUSES.includes(restJob.status)) {
+      return;
+    }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let failures = 0;
+    const jobId = restJob.id;
+
+    const pollJob = async () => {
+      try {
+        const response = await axios.get<{
+          job: Job<MediaSyncResults> | null;
+        }>(`/media/sync/status/${encodeURIComponent(jobId)}`);
+        if (cancelled) {
+          return;
+        }
+        failures = 0;
+        const job = response.data?.job;
+        if (job) {
+          setRestJob(job);
+          if (TERMINAL_JOB_STATUSES.includes(job.status)) {
+            return;
+          }
+        }
+      } catch {
+        if (cancelled) {
+          return;
+        }
+        failures += 1;
+        if (failures >= 10) {
+          return;
+        }
+      }
+
+      if (!cancelled) {
+        timer = setTimeout(() => {
+          void pollJob();
+        }, 1500);
+      }
+    };
+
+    timer = setTimeout(() => {
+      void pollJob();
+    }, 1000);
+
+    return () => {
+      cancelled = true;
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
+  }, [isControlPlane, restJob]);
+
+  const currentJob = wsJob ?? restJob;
   const mediaSyncResults = currentJob?.results;
 
   const isJobRunning = Boolean(
@@ -124,6 +236,22 @@ export default function MediaSyncSettingsView() {
 
         if (response.status === 202) {
           setHiddenJobId(previousJobId);
+          if (isControlPlane) {
+            const returnedJob = (
+              response.data as
+                { job?: Partial<Job<MediaSyncResults>> } | undefined
+            )?.job;
+            if (returnedJob?.id) {
+              restFetchGeneration.current += 1;
+              setRestJob({
+                id: returnedJob.id,
+                job_type: returnedJob.job_type ?? "media_sync",
+                status: returnedJob.status ?? "queued",
+                reset,
+                dry_run: reset ? false : dryRun,
+              });
+            }
+          }
           toast.success(
             t(
               reset
@@ -154,7 +282,7 @@ export default function MediaSyncSettingsView() {
         setIsSubmitting(false);
       }
     },
-    [selectedMediaTypes, dryRun, force, verbose, currentJob, t],
+    [selectedMediaTypes, dryRun, force, verbose, currentJob, isControlPlane, t],
   );
 
   const handleStartSync = useCallback(() => {
@@ -172,6 +300,19 @@ export default function MediaSyncSettingsView() {
   }, [submitSync]);
 
   const isResetResult = Boolean(currentJob?.reset ?? mediaSyncResults?.reset);
+  const edgeNodes = mediaSyncResults?.edge_nodes ?? [];
+  const hasEdgeResults = Array.isArray(mediaSyncResults?.edge_nodes);
+  const edgeOrphanTotal = edgeNodes
+    .filter((node) => node.status === "success")
+    .reduce(
+      (total, node) =>
+        total +
+        Object.values(node.results ?? {}).reduce(
+          (sum, stats) => sum + (stats.orphans_deleted ?? 0),
+          0,
+        ),
+      0,
+    );
   const selectedTypeLabels = MEDIA_TYPES.filter(
     (type) =>
       selectedMediaTypes.includes("all") ||
@@ -269,6 +410,75 @@ export default function MediaSyncSettingsView() {
         </div>
       </>
     );
+  };
+
+  const renderEdgeSummaryRows = (
+    totals: MediaSyncEdgeTotals,
+    reset: boolean,
+    orphanTotal: number,
+  ) => {
+    return (
+      <>
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">
+            {reset
+              ? t("maintenance.sync.resultsFields.filesDeleted")
+              : t("maintenance.sync.resultsFields.orphansDeleted")}
+          </span>
+          <span
+            className={cn(
+              "text-muted-foreground",
+              (reset ? totals.files_deleted : orphanTotal) > 0 &&
+                "text-success",
+            )}
+          >
+            {reset ? totals.files_deleted : orphanTotal}
+          </span>
+        </div>
+        {reset && (
+          <div className="flex justify-between">
+            <span className="text-muted-foreground">
+              {t("maintenance.sync.resultsFields.recordsDeleted")}
+            </span>
+            <span
+              className={cn(
+                "text-muted-foreground",
+                totals.records_deleted > 0 && "text-success",
+              )}
+            >
+              {totals.records_deleted}
+            </span>
+          </div>
+        )}
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">
+            {t("maintenance.sync.resultsFields.skipped")}
+          </span>
+          <span className="text-muted-foreground">{totals.skipped}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">
+            {currentJob?.dry_run
+              ? t("maintenance.sync.resultsFields.spaceToReclaim")
+              : t("maintenance.sync.resultsFields.spaceReclaimed")}
+          </span>
+          <span>{getUnitSizeFromBytes(totals.bytes_reclaimed)}</span>
+        </div>
+      </>
+    );
+  };
+
+  const edgeStatusLabel = (status: MediaSyncEdgeNodeStatus) => {
+    switch (status) {
+      case "success":
+        return t("maintenance.sync.edge.status.success");
+      case "failed":
+        return t("maintenance.sync.edge.status.failed");
+      case "offline":
+        return t("maintenance.sync.edge.status.offline");
+      case "timeout":
+        return t("maintenance.sync.edge.status.timeout");
+    }
   };
 
   return (
@@ -516,7 +726,10 @@ export default function MediaSyncSettingsView() {
                         <p className="text-sm font-medium text-muted-foreground">
                           {t("maintenance.sync.results")}
                         </p>
-                        <div className="rounded-md border border-secondary">
+                        <div
+                          className="rounded-md border border-secondary"
+                          data-testid="media-sync-control-plane-results"
+                        >
                           {/* Individual media type results */}
                           <div className="divide-y divide-secondary">
                             {Object.entries(mediaSyncResults)
@@ -524,6 +737,9 @@ export default function MediaSyncSettingsView() {
                                 ([key, stats]) =>
                                   key !== "totals" &&
                                   key !== "reset" &&
+                                  key !== "edge_nodes" &&
+                                  key !== "edge_totals" &&
+                                  stats !== null &&
                                   typeof stats === "object",
                               )
                               .map(([mediaType, stats]) => {
@@ -576,6 +792,131 @@ export default function MediaSyncSettingsView() {
                             </div>
                           )}
                         </div>
+                        {hasEdgeResults && (
+                          <div
+                            className="space-y-2"
+                            data-testid="media-sync-edge-nodes"
+                          >
+                            <p className="text-sm font-medium text-muted-foreground">
+                              {t("maintenance.sync.edge.title")}
+                            </p>
+                            {edgeNodes.length === 0 ? (
+                              <p className="text-xs text-muted-foreground">
+                                {t("maintenance.sync.edge.noNodes")}
+                              </p>
+                            ) : (
+                              <>
+                                <div className="space-y-2">
+                                  {edgeNodes.map((node) => (
+                                    <div
+                                      key={`${node.node_id}-${node.command_id}`}
+                                      data-testid={`media-sync-edge-node-${node.node_id}`}
+                                      className="rounded-md border border-secondary"
+                                    >
+                                      <div className="flex items-center justify-between gap-2 border-b border-secondary bg-background_alt p-3">
+                                        <span className="break-all font-medium">
+                                          {node.node_id}
+                                        </span>
+                                        <span
+                                          className={cn(
+                                            "flex shrink-0 items-center gap-1 text-sm",
+                                            EDGE_STATUS_CLASSES[node.status],
+                                          )}
+                                        >
+                                          {node.status === "success" ? (
+                                            <LuCheck className="size-4" />
+                                          ) : (
+                                            <LuX className="size-4" />
+                                          )}
+                                          {edgeStatusLabel(node.status)}
+                                        </span>
+                                      </div>
+                                      {node.results &&
+                                        Object.entries(node.results).length >
+                                          0 && (
+                                          <div className="divide-y divide-secondary">
+                                            {Object.entries(node.results).map(
+                                              ([mediaType, stats]) => (
+                                                <div
+                                                  key={mediaType}
+                                                  className="p-3"
+                                                >
+                                                  <p className="mb-1 font-medium capitalize">
+                                                    {t(
+                                                      `maintenance.sync.${mediaType}`,
+                                                    )}
+                                                  </p>
+                                                  <div className="ml-2 space-y-0.5">
+                                                    {stats.supported ===
+                                                    false ? (
+                                                      <p className="text-xs text-muted-foreground">
+                                                        {t(
+                                                          "maintenance.sync.edge.unsupported",
+                                                        )}
+                                                      </p>
+                                                    ) : (
+                                                      <>
+                                                        {renderResultRows(
+                                                          stats,
+                                                          isResetResult,
+                                                        )}
+                                                        {stats.aborted && (
+                                                          <div className="flex items-center gap-2 text-destructive">
+                                                            <LuX className="size-4" />
+                                                            {t(
+                                                              "maintenance.sync.resultsFields.aborted",
+                                                            )}
+                                                          </div>
+                                                        )}
+                                                        {stats.error && (
+                                                          <div className="text-destructive">
+                                                            {t(
+                                                              "maintenance.sync.resultsFields.error",
+                                                            )}
+                                                            {": "}
+                                                            {stats.error}
+                                                          </div>
+                                                        )}
+                                                      </>
+                                                    )}
+                                                  </div>
+                                                </div>
+                                              ),
+                                            )}
+                                          </div>
+                                        )}
+                                      {node.error && (
+                                        <div className="border-t border-secondary p-3 text-destructive">
+                                          <p className="text-muted-foreground">
+                                            {t("maintenance.sync.errorLabel")}
+                                          </p>
+                                          <p>{node.error}</p>
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                                {mediaSyncResults.edge_totals && (
+                                  <div
+                                    className="rounded-md border border-secondary bg-background_alt p-3"
+                                    data-testid="media-sync-edge-totals"
+                                  >
+                                    <p className="mb-1 font-medium">
+                                      {t("maintenance.sync.edge.totals")}
+                                    </p>
+                                    <div className="ml-2 space-y-0.5">
+                                      {renderEdgeSummaryRows(
+                                        mediaSyncResults.edge_totals,
+                                        isResetResult,
+                                        edgeOrphanTotal,
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                     {currentJob?.error_message && (

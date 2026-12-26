@@ -2,14 +2,13 @@
 
 import unittest
 
+from chat_harness import contract as c
+from chat_harness import driver
 from openjiuwen.core.foundation.llm.schema.message import (
     AssistantMessage,
     SystemMessage,
     UserMessage,
 )
-
-from chat_harness import contract as c
-from chat_harness import driver
 
 
 def _request(messages: list[c.RunMessage]) -> c.CreateRunRequest:
@@ -92,12 +91,8 @@ class TestDriverMessages(unittest.TestCase):
         ]
 
         user = driver._to_message(c.RunMessage(role="user", content=content))
-        assistant = driver._to_message(
-            c.RunMessage(role="assistant", content="answer")
-        )
-        system = driver._to_message(
-            c.RunMessage(role="system", content="instructions")
-        )
+        assistant = driver._to_message(c.RunMessage(role="assistant", content="answer"))
+        system = driver._to_message(c.RunMessage(role="system", content="instructions"))
         tool = driver._to_message(c.RunMessage(role="tool", content="done"))
 
         self.assertIsInstance(user, UserMessage)

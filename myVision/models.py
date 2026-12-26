@@ -1,4 +1,5 @@
 from peewee import (
+    BigIntegerField,
     BlobField,
     BooleanField,
     CharField,
@@ -402,4 +403,107 @@ class ChatArtifact(Model):
         indexes = (
             (("conversation_id", "created_at"), False),
             (("expires_at",), False),
+        )
+
+
+class Site(Model):
+    """Logical site grouping cameras and edge nodes for policy and placement."""
+
+    site_id = CharField(null=False, primary_key=True, max_length=64)
+    name = CharField(null=True, max_length=200)
+    semantic_search_enabled = BooleanField(null=True)
+    retention_days = IntegerField(null=True)
+    created_at = DateTimeField()
+    updated_at = DateTimeField()
+
+
+class EdgeNode(Model):
+    """Registered edge node and its advertised capabilities and health."""
+
+    node_id = CharField(null=False, primary_key=True, max_length=64)
+    site_id = CharField(null=True, max_length=64, index=True)
+    version = CharField(max_length=64, default="0.0.0")
+    capabilities = JSONField(default=list)
+    healthy = BooleanField(default=True)
+    cordoned = BooleanField(default=False)
+    draining = BooleanField(default=False)
+    registered_at = DateTimeField()
+    last_heartbeat_at = DateTimeField(null=True)
+    updated_at = DateTimeField()
+
+
+class CameraPlacement(Model):
+    """Camera site ownership and current edge-node assignment with fencing epoch."""
+
+    camera_id = CharField(null=False, primary_key=True, max_length=64)
+    site_id = CharField(max_length=64, index=True)
+    node_id = CharField(null=True, max_length=64, index=True)
+    epoch = IntegerField(default=0)
+    lease_expires_at = DateTimeField(null=True)
+    created_at = DateTimeField()
+    updated_at = DateTimeField()
+
+
+class NodeLease(Model):
+    """Lease held by an edge node for control-plane ownership and fencing."""
+
+    node_id = CharField(null=False, primary_key=True, max_length=64)
+    lease_token = CharField(max_length=64)
+    epoch = IntegerField(default=0)
+    expires_at = DateTimeField()
+    last_heartbeat_at = DateTimeField()
+    released = BooleanField(default=False)
+    updated_at = DateTimeField()
+
+
+class CapacityBudget(Model):
+    """Persisted capacity budget for a global, site, node, or camera scope."""
+
+    scope_type = CharField(max_length=16)
+    scope_id = CharField(max_length=64)
+    max_cameras = IntegerField(null=True)
+    max_event_rate = FloatField(null=True)
+    max_embedding_rate = FloatField(null=True)
+    max_storage_bytes = BigIntegerField(null=True)
+    max_accelerator_slots = IntegerField(null=True)
+    reserved_ratio = FloatField(default=0.3)
+    updated_at = DateTimeField()
+
+    class Meta:
+        primary_key = CompositeKey("scope_type", "scope_id")
+
+
+class EventVector(Model):
+    """Persisted event embedding scoped by modality, model version, and partition."""
+
+    event_id = CharField(max_length=64)
+    site_id = CharField(max_length=64)
+    camera_id = CharField(max_length=64)
+    modality = CharField(max_length=32)
+    model_id = CharField(max_length=128)
+    model_version = CharField(max_length=128)
+    dimensions = IntegerField()
+    preprocessing_version = CharField(max_length=64)
+    embedding = BlobField()
+    event_time = FloatField()
+    label = CharField(max_length=128, default="")
+    attributes = JSONField(default=dict)
+    time_partition = CharField(max_length=32)
+
+    class Meta:
+        primary_key = CompositeKey(
+            "event_id",
+            "modality",
+            "model_id",
+            "model_version",
+            "dimensions",
+            "preprocessing_version",
+        )
+        indexes = (
+            (("time_partition",), False),
+            (("site_id", "camera_id", "event_time"), False),
+            (
+                ("model_id", "model_version", "dimensions", "preprocessing_version"),
+                False,
+            ),
         )

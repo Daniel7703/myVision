@@ -39,6 +39,8 @@ def recording_overlap(after: float, before: float) -> Any:
 def _rows_query(camera: str, after: float, before: float, stream_type: str) -> Any:
     return (
         Recordings.select(
+            Recordings.id,
+            Recordings.camera,
             Recordings.path,
             Recordings.start_time,
             Recordings.end_time,

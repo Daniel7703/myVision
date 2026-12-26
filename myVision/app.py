@@ -5,12 +5,14 @@ import os
 import secrets
 import shutil
 import sys
+import threading
 import time
 from collections.abc import Callable
 from multiprocessing import Queue
 from multiprocessing.managers import DictProxy, SyncManager
 from multiprocessing.synchronize import Event as MpEvent
 from pathlib import Path
+from typing import cast
 
 import psutil
 import uvicorn
@@ -69,15 +71,20 @@ from myVision.jobs.export import reap_stale_exports
 from myVision.jobs.motion_search import stop_all_motion_search_jobs
 from myVision.log import _stop_logging
 from myVision.models import (
+    CameraPlacement,
+    CapacityBudget,
     ChatArtifact,
     ChatAttachment,
     ChatConversation,
     ChatMessage,
     ChatPendingApproval,
     ChatTraceBlock,
+    EdgeNode,
     Event,
+    EventVector,
     Export,
     FlowCount,
+    NodeLease,
     Notice,
     NoticeStats,
     Previews,
@@ -85,6 +92,7 @@ from myVision.models import (
     RecordingsToDelete,
     Regions,
     ReviewSegment,
+    Site,
     Timeline,
     TrackedTarget,
     TrackedTargetHit,
@@ -110,6 +118,12 @@ from myVision.record.cleanup import RecordingCleanup
 from myVision.record.export import migrate_exports
 from myVision.record.record import RecordProcess
 from myVision.review.review import ReviewProcess
+from myVision.scale.bus import SqliteEventBus
+from myVision.scale.config_policy import semantic_search_candidate_limit
+from myVision.scale.semantic_scoring import (
+    fusion_weights_from_config,
+    semantic_search_model_version,
+)
 from myVision.stats.emitter import StatsEmitter
 from myVision.stats.util import stats_init
 from myVision.storage import StorageMaintainer
@@ -134,7 +148,7 @@ logger = logging.getLogger(__name__)
 UVICORN_GRACEFUL_SHUTDOWN_SECONDS = 10
 
 
-LEGACY_DB_FILENAME = "frigate" + ".db"
+LEGACY_DB_FILENAME = "frigate.db"
 
 
 def database_backup_path(db_path: str) -> str:
@@ -201,6 +215,7 @@ class FrigateApp:
         self.processes: dict[str, int] = {}
         self.embeddings: EmbeddingsContext | None = None
         self.config_holder = ConfigHolder(config)
+        self.event_bus: SqliteEventBus | None = None
 
     @property
     def config(self) -> FrigateConfig:
@@ -385,7 +400,9 @@ class FrigateApp:
         try:
             maintenance = ChatAttachmentMaintenance(
                 attachments_config.cleanup_interval_minutes * 60,
-                stop_event=self.stop_event,
+                # The maintenance loop only calls is_set, wait, and set on the
+                # event, which the multiprocessing event provides as well.
+                stop_event=cast(threading.Event, self.stop_event),
             )
             maintenance.start()
             self.chat_attachment_maintenance = maintenance
@@ -443,15 +460,20 @@ class FrigateApp:
             load_vec_extension=True,
         )
         models = [
+            CameraPlacement,
+            CapacityBudget,
             ChatArtifact,
             ChatAttachment,
             ChatConversation,
             ChatMessage,
             ChatPendingApproval,
             ChatTraceBlock,
+            EdgeNode,
             Event,
+            EventVector,
             Export,
             FlowCount,
+            NodeLease,
             Notice,
             NoticeStats,
             Previews,
@@ -459,6 +481,7 @@ class FrigateApp:
             RecordingsToDelete,
             Regions,
             ReviewSegment,
+            Site,
             Timeline,
             TrackedTarget,
             TrackedTargetHit,
@@ -484,7 +507,12 @@ class FrigateApp:
 
     def init_embeddings_client(self) -> None:
         # Create a client for other processes to use
-        self.embeddings = EmbeddingsContext(self.db)
+        self.embeddings = EmbeddingsContext(
+            self.db,
+            candidate_limit=semantic_search_candidate_limit(self.config),
+            semantic_model=semantic_search_model_version(self.config),
+            fusion_weights=fusion_weights_from_config(self.config),
+        )
 
     def init_inter_process_communicator(self) -> None:
         self.inter_process_communicator = InterProcessCommunicator()
@@ -514,7 +542,8 @@ class FrigateApp:
             comms.append(WebPushClient(self.config, self.stop_event))
 
         comms.append(WatchlistClient(self.config, self.stop_event))
-        comms.append(WebSocketClient(self.config))
+        self.event_bus = SqliteEventBus(self.config.database.path)
+        comms.append(WebSocketClient(self.config, event_bus=self.event_bus))
         comms.append(self.inter_process_communicator)
         # the channel manager only reads the existing notification topics and
         # stays inert while no channel is configured
@@ -959,6 +988,7 @@ class FrigateApp:
                 config_holder=self.config_holder,
                 notice_registry=self.notice_registry,
                 model_lifecycle=self.model_lifecycle,
+                event_bus=self.event_bus,
             )
 
             # The chat harness reaches the chat tools through this endpoint,
@@ -1040,6 +1070,9 @@ class FrigateApp:
         self.review_segment_process.join()
 
         self.dispatcher.stop()
+        if self.event_bus is not None:
+            self.event_bus.close()
+            self.event_bus = None
         self.ptz_autotracker_thread.join()
 
         self.event_cleanup.join()

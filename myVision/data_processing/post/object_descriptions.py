@@ -26,6 +26,7 @@ from myVision.frame_privacy.adapters import (
 )
 from myVision.genai.manager import GenAIClientManager
 from myVision.models import Event
+from myVision.scale.config_policy import is_semantic_search_enabled
 from myVision.types import TrackedObjectUpdateTypesEnum
 from myVision.util.builtin import EventsPerSecond, InferenceSpeed
 from myVision.util.file import get_event_thumbnail_bytes, load_event_snapshot_image
@@ -528,7 +529,7 @@ class ObjectDescriptionProcessor(PostProcessorApi):
         )
 
         # Embed the description
-        if self.config.semantic_search.enabled:
+        if is_semantic_search_enabled(self.config, event.camera):
             self.embeddings.embed_description(str(event.id), description)
 
             # Check semantic trigger for this description

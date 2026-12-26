@@ -1,4 +1,4 @@
-import { useFrigateReviews } from "@/api/ws";
+import { useCameraStatusSubscription, useFrigateReviews } from "@/api/ws";
 import Logo from "@/components/Logo";
 import { CameraGroupSelector } from "@/components/filter/CameraGroupSelector";
 import { LiveGridIcon, LiveListIcon } from "@/components/icons/LiveIcons";
@@ -52,7 +52,12 @@ import useCameraLiveMode from "@/hooks/use-camera-live-mode";
 import { useResizeObserver } from "@/hooks/resize-observer";
 import LiveContextMenu from "@/components/menu/LiveContextMenu";
 import { useStreamingSettings } from "@/context/streaming-settings-provider";
+import { REVIEW_LIST_FIELDS } from "@/utils/apiFields";
 import { useTranslation } from "react-i18next";
+import {
+  DEFAULT_CAMERA_PAGE_SIZE,
+  paginateCameras,
+} from "@/utils/cameraPagination";
 import { EmptyCard } from "@/components/card/EmptyCard";
 import { BsFillCameraVideoOffFill } from "react-icons/bs";
 import { AuthContext } from "@/context/auth-context";
@@ -75,6 +80,25 @@ export default function LiveDashboardView({
   toggleFullscreen,
 }: LiveDashboardViewProps) {
   const { t } = useTranslation(["views/live"]);
+
+  const [cameraPage, setCameraPage] = useState(1);
+  const cameraPageResult = useMemo(
+    () => paginateCameras(cameras, cameraPage, DEFAULT_CAMERA_PAGE_SIZE),
+    [cameras, cameraPage],
+  );
+  useEffect(() => {
+    if (cameraPageResult.page !== cameraPage) {
+      setCameraPage(cameraPageResult.page);
+    }
+  }, [cameraPage, cameraPageResult.page]);
+  const subscribedCameraNames = useMemo(() => {
+    const useGroupCameras =
+      Boolean(cameraGroup) && cameraGroup !== "default" && !isMobileOnly;
+    return (useGroupCameras ? cameras : cameraPageResult.items).map(
+      (camera) => camera.name,
+    );
+  }, [cameraGroup, cameraPageResult.items, cameras]);
+  useCameraStatusSubscription(subscribedCameraNames);
 
   const { data: config } = useSWR<FrigateConfig>("config");
 
@@ -128,6 +152,7 @@ export default function LiveDashboardView({
       severity: "alert",
       reviewed: 0,
       cameras: alertCameras,
+      fields: REVIEW_LIST_FIELDS,
     },
   ]);
 
@@ -530,7 +555,7 @@ export default function LiveDashboardView({
                     />
                   </div>
                 )}
-                {cameras.map((camera) => {
+                {cameraPageResult.items.map((camera) => {
                   let grow;
                   const aspectRatio =
                     camera.detect.width / camera.detect.height;
@@ -635,6 +660,44 @@ export default function LiveDashboardView({
                   );
                 })}
               </div>
+              {cameraPageResult.pageCount > 1 && (
+                <div
+                  className="mt-3 flex flex-wrap items-center justify-center gap-2 px-2"
+                  data-testid="camera-pagination"
+                >
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={!cameraPageResult.hasPrevious}
+                    onClick={() =>
+                      setCameraPage((page) => Math.max(1, page - 1))
+                    }
+                  >
+                    {t("pagination.previous")}
+                  </Button>
+                  <span className="text-sm text-muted-foreground">
+                    {t("pagination.page", {
+                      current: cameraPageResult.page,
+                      total: cameraPageResult.pageCount,
+                    })}
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    {t("pagination.showing", {
+                      start: cameraPageResult.startIndex + 1,
+                      end: cameraPageResult.endIndex,
+                      total: cameraPageResult.total,
+                    })}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={!cameraPageResult.hasNext}
+                    onClick={() => setCameraPage((page) => page + 1)}
+                  >
+                    {t("pagination.next")}
+                  </Button>
+                </div>
+              )}
               {isDesktop && (
                 <div
                   className={cn(

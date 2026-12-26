@@ -242,6 +242,9 @@ export interface OverrideStatus {
   cameraValue: unknown;
 }
 
+/** Field path within a section, as a dot path or as RJSF path segments */
+export type FieldOverridePath = string | Array<string | number>;
+
 export interface UseConfigOverrideOptions {
   /** Full Frigate config */
   config: FrigateConfig | undefined;
@@ -302,12 +305,12 @@ export function useConfigOverride({
         isOverridden: false,
         globalValue: undefined,
         cameraValue: undefined,
-        getFieldOverride: () => ({
+        getFieldOverride: (_fieldPath: FieldOverridePath) => ({
           isOverridden: false,
           globalValue: undefined,
           cameraValue: undefined,
         }),
-        resetToGlobal: () => undefined,
+        resetToGlobal: (_fieldPath?: FieldOverridePath) => undefined,
       };
     }
 
@@ -320,12 +323,12 @@ export function useConfigOverride({
         isOverridden: false,
         globalValue,
         cameraValue: globalValue,
-        getFieldOverride: (fieldPath: string): OverrideStatus => ({
+        getFieldOverride: (fieldPath: FieldOverridePath): OverrideStatus => ({
           isOverridden: false,
           globalValue: get(globalValue, fieldPath),
           cameraValue: get(globalValue, fieldPath),
         }),
-        resetToGlobal: () => globalValue,
+        resetToGlobal: (_fieldPath?: FieldOverridePath) => globalValue,
       };
     }
 
@@ -336,12 +339,12 @@ export function useConfigOverride({
         isOverridden: false,
         globalValue,
         cameraValue: undefined,
-        getFieldOverride: () => ({
+        getFieldOverride: (_fieldPath: FieldOverridePath) => ({
           isOverridden: false,
           globalValue: undefined,
           cameraValue: undefined,
         }),
-        resetToGlobal: () => globalValue,
+        resetToGlobal: (_fieldPath?: FieldOverridePath) => globalValue,
       };
     }
 
@@ -409,14 +412,14 @@ export function useConfigOverride({
     /**
      * Get override status for a specific field within the section
      */
-    const getFieldOverride = (fieldPath: string): OverrideStatus => {
+    const getFieldOverride = (fieldPath: FieldOverridePath): OverrideStatus => {
       const globalFieldValue = get(normalizedGlobalValue, fieldPath);
       const cameraFieldValue = get(normalizedCameraValue, fieldPath);
 
       if (
         isAutoDerivedMissingFromGlobal(
           sectionPath,
-          fieldPath,
+          Array.isArray(fieldPath) ? fieldPath.join(".") : fieldPath,
           normalizedGlobalValue,
         )
       ) {
@@ -440,7 +443,12 @@ export function useConfigOverride({
     /**
      * Returns the global value to reset camera override
      */
-    const resetToGlobal = (fieldPath?: string) => {
+    const resetToGlobal = (fieldPath?: FieldOverridePath) => {
+      if (Array.isArray(fieldPath)) {
+        return fieldPath.length > 0
+          ? get(normalizedGlobalValue, fieldPath)
+          : normalizedGlobalValue;
+      }
       if (fieldPath) {
         return get(normalizedGlobalValue, fieldPath);
       }
@@ -498,6 +506,7 @@ export const OVERRIDABLE_SECTIONS: ReadonlyArray<{
     key: "lpr",
     compareFields: ["enabled", "min_area", "enhancement"],
   },
+  { key: "frame_privacy" },
 ];
 
 /**

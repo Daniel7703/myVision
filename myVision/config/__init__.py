@@ -12,6 +12,7 @@ from .mqtt import *  # noqa: F403
 from .network import *  # noqa: F403
 from .phone_camera import *  # noqa: F403
 from .proxy import *  # noqa: F403
+from .scale import *  # noqa: F403
 from .telemetry import *  # noqa: F403
 from .tls import *  # noqa: F403
 from .ui import *  # noqa: F403

@@ -215,7 +215,6 @@ The Web UI is built using [Vite](https://vitejs.dev/), [Preact](https://preactjs
 Light guidelines and advice:
 
 - Avoid adding more dependencies. The web UI intends to be lightweight and fast to load.
-- Do not make large sweeping changes. [Open a discussion on GitHub](https://github.com/blakeblackshear/frigate/discussions/new) for any large or architectural ideas.
 - Ensure `lint` passes. This command will ensure basic conformance to styles, applying as many automatic fixes as possible, including Prettier formatting.
 
 ```console

@@ -123,9 +123,7 @@ def create_app(
         )
 
     @app.post("/v1/model/probe")
-    async def probe_model(
-        request: Request, payload: ModelProbeRequest
-    ) -> JSONResponse:
+    async def probe_model(request: Request, payload: ModelProbeRequest) -> JSONResponse:
         """Validate a model without creating a run."""
         active = getattr(request.app.state, "driver", None)
         probe = getattr(active, "probe_model", None)

@@ -182,6 +182,10 @@
       "label": "Notification email",
       "description": "Email address used for push notifications or required by certain notification providers."
     },
+    "channels": {
+      "label": "Notification channels",
+      "description": "Channels that may receive notifications for this camera. Leave unset to allow every enabled channel. The reserved name web_push selects browser push. A channel that is not selected never receives a notification of this camera, even when a route selects it."
+    },
     "cooldown": {
       "label": "Cooldown period",
       "description": "Cooldown (seconds) between notifications to avoid spamming recipients."
@@ -196,7 +200,7 @@
     }
   },
   "notification_channels": {
-    "label": "Notification channels",
+    "label": "Channel instances",
     "description": "Channel instances that notifications can be routed to, such as Telegram, Discord or a signed webhook, and the default routing rules by event type.",
     "channels": {
       "label": "Channels",
@@ -212,6 +216,18 @@
       "credentials": {
         "label": "Credentials",
         "description": "Credential fields declared by the channel kind. Every field is validated against the declared name and type. Saved values are redacted when the configuration is read."
+      },
+      "inbound": {
+        "label": "Inbound commands",
+        "description": "Settings that let allowlisted senders drive the chat agent through this channel. Enabling inbound requires a kind that declares inbound support, a non-empty sender allowlist and every required credential of the kind.",
+        "enabled": {
+          "label": "Enable inbound commands",
+          "description": "Whether a sender on the allowlist may drive the chat agent through this channel. Only a channel kind that declares inbound support can enable this."
+        },
+        "allowed_senders": {
+          "label": "Allowed senders",
+          "description": "Platform sender ids that may send commands to this channel. Every other sender is ignored. A numeric id may be written unquoted."
+        }
       },
       "max_attempts": {
         "label": "Maximum attempts",
@@ -336,7 +352,23 @@
     },
     "surfaces": {
       "label": "Output surfaces",
-      "description": "Output surfaces the transform applies to. A mapping lists exactly the surfaces in scope, and a surface it leaves out is left exactly as it is today. When no mapping is set, every output surface is in scope."
+      "description": "Output surfaces the transform applies to. A mapping lists exactly the surfaces in scope, and a surface it leaves out is left exactly as it is today. When no mapping is set, every output surface is in scope.",
+      "preview": {
+        "label": "Live preview",
+        "description": "The live preview and the single frame endpoints (latest.jpg, the image stream and the grid snapshot)."
+      },
+      "export": {
+        "label": "Export",
+        "description": "Export clips and the export thumbnail."
+      },
+      "share": {
+        "label": "Share",
+        "description": "The clips this system shares, which are the export clips."
+      },
+      "vision_model_input": {
+        "label": "Images sent to vision models",
+        "description": "The images handed to a vision model (review descriptions, object descriptions, live monitoring and chat)."
+      }
     },
     "extend_to_recording": {
       "label": "Extend to recordings",
@@ -352,7 +384,23 @@
     },
     "regions": {
       "label": "Regions",
-      "description": "Where the transform is applied: the whole frame, or the regions the current frame's detections give."
+      "description": "Where the transform is applied: the whole frame, or the regions the current frame's detections give.",
+      "mode": {
+        "label": "Region mode",
+        "description": "Whether the transform covers the whole frame, or only the regions the current frame's detections give."
+      },
+      "categories": {
+        "label": "Region labels",
+        "description": "Detection labels whose boxes become regions. Only used when the region mode is detections."
+      },
+      "padding": {
+        "label": "Region padding (pixels)",
+        "description": "Number of pixels every region grows by on each side."
+      },
+      "no_region_fallback": {
+        "label": "Fallback when the frame has no region",
+        "description": "What a frame is transformed as when the current frame has no region."
+      }
     }
   },
   "networking": {
@@ -1765,6 +1813,22 @@
       "label": "Device",
       "description": "This is an override, to target a specific device. See https://onnxruntime.ai/docs/execution-providers/ for more information"
     },
+    "candidate_limit": {
+      "label": "Candidate expansion limit",
+      "description": "Maximum number of vector candidates retrieved per semantic search before filtering and pagination."
+    },
+    "fusion_version": {
+      "label": "Fusion weights version",
+      "description": "Version label stored with semantic search visual and description fusion weights."
+    },
+    "visual_weight": {
+      "label": "Visual fusion weight",
+      "description": "Weight for thumbnail similarity when fusing visual and description results."
+    },
+    "description_weight": {
+      "label": "Description fusion weight",
+      "description": "Weight for description similarity when fusing visual and description results; must sum to 1 with visual_weight."
+    },
     "triggers": {
       "label": "Triggers",
       "description": "Actions and matching criteria for camera-specific semantic search triggers.",
@@ -1918,6 +1982,318 @@
     "order": {
       "label": "Sort order",
       "description": "Numeric order used to sort camera groups in the UI; larger numbers appear later."
+    }
+  },
+  "deployment": {
+    "label": "Deployment",
+    "description": "Deployment mode and edge node connection settings. Defaults to single-node all-in-one mode.",
+    "mode": {
+      "label": "Deployment mode",
+      "description": "Run mode for this process group: single-node all-in-one, control plane, or edge agent."
+    },
+    "node_id": {
+      "label": "Local edge node identifier",
+      "description": "Stable edge node identifier used when this process runs as an edge agent."
+    },
+    "control_plane_url": {
+      "label": "Control plane URL",
+      "description": "Control plane endpoint used by an edge agent to establish its outbound connection."
+    },
+    "media_access": {
+      "label": "Media access",
+      "description": "Media access delivery mode and adapter settings selected from the deployment network conditions.",
+      "mode": {
+        "label": "Media access mode",
+        "description": "Media delivery mode selected from network conditions: direct-signed or tunnel-gateway."
+      },
+      "signing_key": {
+        "label": "Media signing key",
+        "description": "Shared HMAC key used to sign direct edge media URLs or gateway tokens."
+      },
+      "public_base_url": {
+        "label": "Public media base URL",
+        "description": "Public edge media origin used for direct signed media URLs when different from the local edge URI."
+      },
+      "gateway_url": {
+        "label": "Media gateway URL",
+        "description": "Controlled tunnel or gateway endpoint used for tunnel-gateway media access."
+      },
+      "gateway_token": {
+        "label": "Media gateway token",
+        "description": "Shared secret used to sign controlled media gateway requests."
+      },
+      "grant_ttl_seconds": {
+        "label": "Media grant TTL",
+        "description": "Short-lived media playback grant lifetime in seconds."
+      }
+    }
+  },
+  "sites": {
+    "label": "Sites",
+    "description": "Site topology and policy groups, keyed by site identifier. A site can own multiple cameras and edge nodes.",
+    "name": {
+      "label": "Site display name",
+      "description": "Optional human-readable site name."
+    },
+    "semantic_search": {
+      "label": "Semantic search",
+      "description": "Site-level semantic search override; unset values inherit from the global setting.",
+      "enabled": {
+        "label": "Enable semantic search for site",
+        "description": "Optional site-level override. Unset inherits the global semantic search setting."
+      }
+    },
+    "retention_policy": {
+      "label": "Retention policy",
+      "description": "Optional site-level retention override; unset values inherit from the global policy.",
+      "template": {
+        "label": "Retention template",
+        "description": "Retention preset for event media and derived data: 30d, 90d, 180d, or custom."
+      },
+      "retention_days": {
+        "label": "Explicit retention days",
+        "description": "Optional explicit retention period in days. Required when the template is custom and overrides the template value otherwise."
+      },
+      "asset_overrides": {
+        "label": "Asset category retention overrides",
+        "description": "Optional per-asset-category retention overrides in days that take precedence over the template or explicit retention days.",
+        "recordings": {
+          "label": "Recording retention days",
+          "description": "Optional retention period override in days for continuous recordings."
+        },
+        "event_clips": {
+          "label": "Event clip retention days",
+          "description": "Optional retention period override in days for event clips."
+        },
+        "event_metadata": {
+          "label": "Event metadata retention days",
+          "description": "Optional retention period override in days for event metadata."
+        },
+        "thumbnails": {
+          "label": "Thumbnail retention days",
+          "description": "Optional retention period override in days for event thumbnails and snapshots."
+        },
+        "semantic_vectors": {
+          "label": "Semantic vector retention days",
+          "description": "Optional retention period override in days for semantic search vectors."
+        }
+      }
+    },
+    "capacity_budget": {
+      "label": "Capacity budget",
+      "description": "Optional site-level capacity budget override; unset values inherit from the global budget.",
+      "max_cameras": {
+        "label": "Maximum cameras",
+        "description": "Maximum number of cameras assigned to this scope."
+      },
+      "max_event_rate": {
+        "label": "Maximum event rate",
+        "description": "Maximum sustained event rate per second for this scope."
+      },
+      "max_embedding_rate": {
+        "label": "Maximum embedding rate",
+        "description": "Maximum sustained embedding throughput per second for this scope."
+      },
+      "max_storage_bytes": {
+        "label": "Maximum storage bytes",
+        "description": "Maximum storage budget in bytes for recordings, snapshots, and local metadata."
+      },
+      "max_accelerator_slots": {
+        "label": "Maximum accelerator slots",
+        "description": "Maximum concurrent GPU or NPU task slots for detection and embedding."
+      },
+      "reserved_ratio": {
+        "label": "Reserved capacity ratio",
+        "description": "Fraction of each capacity dimension kept free as headroom for failover and bursts."
+      }
+    },
+    "capacity_alert_thresholds": {
+      "label": "Capacity alert thresholds",
+      "description": "Optional site-level capacity alert threshold overrides; unset values inherit from the global thresholds.",
+      "event_rate": {
+        "label": "Event rate alert threshold",
+        "description": "Sustained event rate per second that triggers a capacity alert when exceeded."
+      },
+      "capacity_ratio": {
+        "label": "Capacity ratio alert threshold",
+        "description": "Maximum usage to capacity ratio from 0 to 1 that triggers an alert when exceeded."
+      },
+      "embedding_latency_ms": {
+        "label": "Embedding latency alert threshold",
+        "description": "Embedding queue latency in milliseconds that triggers an alert when exceeded."
+      },
+      "retention_warning_days": {
+        "label": "Retention warning days",
+        "description": "Estimated retention days below which a retention alert is raised."
+      }
+    }
+  },
+  "edge_nodes": {
+    "label": "Edge nodes",
+    "description": "Edge node definitions, keyed by stable node identifier.",
+    "site": {
+      "label": "Site",
+      "description": "Site that owns this edge node. A site may contain multiple edge nodes."
+    },
+    "capabilities": {
+      "label": "Capabilities",
+      "description": "Hardware and software capabilities advertised by this edge node, such as gpu or npu."
+    },
+    "capacity_budget": {
+      "label": "Capacity budget",
+      "description": "Optional capacity budget override for this edge node.",
+      "max_cameras": {
+        "label": "Maximum cameras",
+        "description": "Maximum number of cameras assigned to this scope."
+      },
+      "max_event_rate": {
+        "label": "Maximum event rate",
+        "description": "Maximum sustained event rate per second for this scope."
+      },
+      "max_embedding_rate": {
+        "label": "Maximum embedding rate",
+        "description": "Maximum sustained embedding throughput per second for this scope."
+      },
+      "max_storage_bytes": {
+        "label": "Maximum storage bytes",
+        "description": "Maximum storage budget in bytes for recordings, snapshots, and local metadata."
+      },
+      "max_accelerator_slots": {
+        "label": "Maximum accelerator slots",
+        "description": "Maximum concurrent GPU or NPU task slots for detection and embedding."
+      },
+      "reserved_ratio": {
+        "label": "Reserved capacity ratio",
+        "description": "Fraction of each capacity dimension kept free as headroom for failover and bursts."
+      }
+    },
+    "deployment": {
+      "label": "Edge node deployment",
+      "description": "Optional SSH deployment target used by the control plane to deploy this edge node.",
+      "host": {
+        "label": "Deployment host",
+        "description": "SSH hostname or IP address of the edge node to deploy."
+      },
+      "ssh_port": {
+        "label": "SSH port",
+        "description": "SSH port used to reach the edge node deployment host."
+      },
+      "username": {
+        "label": "SSH username",
+        "description": "SSH username used to deploy the edge node."
+      },
+      "identity_file": {
+        "label": "SSH identity file",
+        "description": "Optional private key path on the control plane for SSH authentication when no password is set."
+      },
+      "password": {
+        "label": "SSH password",
+        "description": "Optional SSH password used for deployment. When set, password authentication is used instead of key files."
+      },
+      "remote_dir": {
+        "label": "Remote deployment directory",
+        "description": "Optional absolute directory on the edge node for generated config and media. Defaults to /opt/frigate-edge/<node_id>."
+      },
+      "image": {
+        "label": "Edge agent image",
+        "description": "Base container image used when deploying the edge agent. The control plane overlays its current runtime code and web assets onto this image on the target host before starting the edge agent."
+      },
+      "control_plane_url": {
+        "label": "Control plane URL override",
+        "description": "Optional control plane WebSocket URL advertised to the deployed edge agent. Derived from the request URL when unset, replacing loopback hosts with the control plane address used to reach the edge node."
+      },
+      "media_port": {
+        "label": "Edge media port",
+        "description": "Host port exposed by the deployed edge agent media listener."
+      },
+      "public_base_url": {
+        "label": "Edge public media URL",
+        "description": "Optional client-facing edge media origin for direct signed media URLs. Defaults to http://<host>:<media_port>."
+      }
+    }
+  },
+  "retention_policy": {
+    "label": "Retention policy",
+    "description": "Default retention policy template applied to event assets unless overridden by a site or camera.",
+    "template": {
+      "label": "Retention template",
+      "description": "Retention preset for event media and derived data: 30d, 90d, 180d, or custom."
+    },
+    "retention_days": {
+      "label": "Explicit retention days",
+      "description": "Optional explicit retention period in days. Required when the template is custom and overrides the template value otherwise."
+    },
+    "asset_overrides": {
+      "label": "Asset category retention overrides",
+      "description": "Optional per-asset-category retention overrides in days that take precedence over the template or explicit retention days.",
+      "recordings": {
+        "label": "Recording retention days",
+        "description": "Optional retention period override in days for continuous recordings."
+      },
+      "event_clips": {
+        "label": "Event clip retention days",
+        "description": "Optional retention period override in days for event clips."
+      },
+      "event_metadata": {
+        "label": "Event metadata retention days",
+        "description": "Optional retention period override in days for event metadata."
+      },
+      "thumbnails": {
+        "label": "Thumbnail retention days",
+        "description": "Optional retention period override in days for event thumbnails and snapshots."
+      },
+      "semantic_vectors": {
+        "label": "Semantic vector retention days",
+        "description": "Optional retention period override in days for semantic search vectors."
+      }
+    }
+  },
+  "capacity_budget": {
+    "label": "Capacity budget",
+    "description": "Default capacity budget applied unless overridden by a site, edge node, or camera.",
+    "max_cameras": {
+      "label": "Maximum cameras",
+      "description": "Maximum number of cameras assigned to this scope."
+    },
+    "max_event_rate": {
+      "label": "Maximum event rate",
+      "description": "Maximum sustained event rate per second for this scope."
+    },
+    "max_embedding_rate": {
+      "label": "Maximum embedding rate",
+      "description": "Maximum sustained embedding throughput per second for this scope."
+    },
+    "max_storage_bytes": {
+      "label": "Maximum storage bytes",
+      "description": "Maximum storage budget in bytes for recordings, snapshots, and local metadata."
+    },
+    "max_accelerator_slots": {
+      "label": "Maximum accelerator slots",
+      "description": "Maximum concurrent GPU or NPU task slots for detection and embedding."
+    },
+    "reserved_ratio": {
+      "label": "Reserved capacity ratio",
+      "description": "Fraction of each capacity dimension kept free as headroom for failover and bursts."
+    }
+  },
+  "capacity_alert_thresholds": {
+    "label": "Capacity alert thresholds",
+    "description": "Default thresholds for queryable capacity and retention alerts; site thresholds override unset fields.",
+    "event_rate": {
+      "label": "Event rate alert threshold",
+      "description": "Sustained event rate per second that triggers a capacity alert when exceeded."
+    },
+    "capacity_ratio": {
+      "label": "Capacity ratio alert threshold",
+      "description": "Maximum usage to capacity ratio from 0 to 1 that triggers an alert when exceeded."
+    },
+    "embedding_latency_ms": {
+      "label": "Embedding latency alert threshold",
+      "description": "Embedding queue latency in milliseconds that triggers an alert when exceeded."
+    },
+    "retention_warning_days": {
+      "label": "Retention warning days",
+      "description": "Estimated retention days below which a retention alert is raised."
     }
   },
   "profiles": {

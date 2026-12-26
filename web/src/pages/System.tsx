@@ -13,6 +13,7 @@ import {
   LuHardDrive,
   LuHeartPulse,
   LuSearchCode,
+  LuServer,
 } from "react-icons/lu";
 import { FaVideo } from "react-icons/fa";
 import Logo from "@/components/Logo";
@@ -23,6 +24,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { FrigateConfig } from "@/types/frigateConfig";
 import EnrichmentMetrics from "@/views/system/EnrichmentMetrics";
 import HealthMetrics from "@/views/system/HealthMetrics";
+import ScaleManagementMetrics from "@/views/system/ScaleManagementMetrics";
 import NoticeFilterButton from "@/components/health/NoticeFilterButton";
 import { DEFAULT_NOTICE_FILTER, NoticeFilter } from "@/types/health";
 import { useTranslation } from "react-i18next";
@@ -35,6 +37,7 @@ const allMetrics = [
   "enrichments",
   "storage",
   "cameras",
+  "scale",
 ] as const;
 type SystemMetric = (typeof allMetrics)[number];
 
@@ -44,6 +47,7 @@ const metricIcons: Record<SystemMetric, ReactNode> = {
   enrichments: <LuSearchCode className="size-4" />,
   storage: <LuHardDrive className="size-4" />,
   cameras: <FaVideo className="size-4" />,
+  scale: <LuServer className="size-4" />,
 };
 
 function System() {
@@ -227,6 +231,11 @@ function System() {
             setLastUpdated={setLastUpdated}
             isActive={page == "cameras"}
           />
+        </div>
+      )}
+      {visitedTabs.has("scale") && (
+        <div className={page == "scale" ? "contents" : "hidden"}>
+          <ScaleManagementMetrics isActive={page == "scale"} />
         </div>
       )}
     </div>

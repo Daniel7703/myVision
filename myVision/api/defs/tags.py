@@ -24,6 +24,7 @@ class Tags(Enum):
     preview = "Preview"
     recordings = "Recordings"
     review = "Review"
+    scale = "Scale"
     tracked_targets = "Tracked Targets"
     detection_evaluation = "Detection Evaluation"
     detection_datasets = "Detection Datasets"

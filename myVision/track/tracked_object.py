@@ -4,6 +4,7 @@ import logging
 import math
 import os
 from collections import defaultdict
+from collections.abc import Sequence
 from statistics import median
 from typing import Any, cast
 
@@ -71,7 +72,7 @@ def get_box_anchor(
 def is_box_in_zone(
     contour: np.ndarray,
     box: tuple[float, float, float, float] | list[float],
-    anchors: list[str],
+    anchors: Sequence[str],
     require_all_anchors: bool,
 ) -> bool:
     """Return whether the box anchors satisfy the zone membership condition."""

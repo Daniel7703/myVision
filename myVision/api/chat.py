@@ -229,6 +229,12 @@ from myVision.models import (
     ExportCase,
 )
 from myVision.record.export import PlaybackSourceEnum
+from myVision.scale.config_policy import (
+    is_semantic_search_enabled,
+    semantic_search_candidate_limit,
+    semantic_search_enabled_cameras,
+)
+from myVision.scale.semantic_scoring import fusion_weights_from_config
 from myVision.util.config import apply_section_update
 from myVision.util.file import get_event_thumbnail_bytes, load_event_snapshot_image
 from myVision.util.object_names import get_categorized_object_names
@@ -718,7 +724,11 @@ async def _execute_search_objects(
     else:
         semantic_query = None
 
-    if semantic_query and getattr(config.semantic_search, "enabled", False):
+    if (
+        semantic_query
+        and is_semantic_search_enabled(config)
+        and semantic_search_enabled_cameras(config, allowed_cameras)
+    ):
         return await _execute_search_objects_semantic(
             request, arguments, allowed_cameras, semantic_query
         )
@@ -820,13 +830,15 @@ async def _execute_search_objects_semantic(
     before = parse_iso_to_timestamp(arguments.get("before"))
 
     camera_arg = arguments.get("camera")
+    enabled_allowed_cameras = semantic_search_enabled_cameras(config, allowed_cameras)
     if camera_arg and camera_arg != "all":
         if camera_arg not in allowed_cameras:
             return JSONResponse(content=[])
         cameras = [camera_arg]
     else:
-        cameras = list(allowed_cameras) if allowed_cameras else []
+        cameras = list(enabled_allowed_cameras)
 
+    cameras = semantic_search_enabled_cameras(config, cameras)
     if not cameras:
         return JSONResponse(content=[])
 
@@ -842,11 +854,18 @@ async def _execute_search_objects_semantic(
 
     limit = int(arguments.get("limit", 25))
     limit = max(1, min(limit, 100))
+    candidate_limit = semantic_search_candidate_limit(config)
+    fusion_weights = fusion_weights_from_config(config)
+    requested_modalities = ["thumbnail", "description"]
 
     visual_distances: dict[str, float] = {}
     description_distances: dict[str, float] = {}
     try:
-        rows = await asyncio.to_thread(context.search_thumbnail, semantic_query)
+        rows = await asyncio.to_thread(
+            context.search_thumbnail,
+            semantic_query,
+            candidate_limit=candidate_limit,
+        )
         visual_distances = {row[0]: row[1] for row in rows}
     except Exception:
         logger.exception(
@@ -854,7 +873,11 @@ async def _execute_search_objects_semantic(
         )
 
     try:
-        rows = await asyncio.to_thread(context.search_description, semantic_query)
+        rows = await asyncio.to_thread(
+            context.search_description,
+            semantic_query,
+            candidate_limit=candidate_limit,
+        )
         description_distances = {row[0]: row[1] for row in rows}
     except Exception:
         logger.exception(
@@ -885,7 +908,7 @@ async def _execute_search_objects_semantic(
 
     eligible = {e.id: e for e in Event.select().where(reduce(operator.and_, clauses))}
 
-    scored: list[tuple[str, float]] = []
+    scored: list[tuple[str, float, list[str], list[str]]] = []
     for eid in eligible:
         v_score = (
             distance_to_score(visual_distances[eid], context.thumb_stats)
@@ -897,15 +920,35 @@ async def _execute_search_objects_semantic(
             if eid in description_distances
             else None
         )
-        fused = fuse_scores(v_score, d_score)
+        fused = fuse_scores(v_score, d_score, weights=fusion_weights)
         if fused is None:
             continue
-        scored.append((eid, fused))
+        sources = [
+            modality
+            for modality, available in (
+                ("thumbnail", eid in visual_distances),
+                ("description", eid in description_distances),
+            )
+            if available
+        ]
+        missing = [
+            modality for modality in requested_modalities if modality not in sources
+        ]
+        scored.append((eid, fused, sources, missing))
 
-    scored.sort(key=lambda pair: pair[1], reverse=True)
+    scored.sort(key=lambda item: item[1], reverse=True)
     scored = scored[:limit]
 
-    results = [hydrate_event(eligible[eid], score=score) for eid, score in scored]
+    results = [
+        hydrate_event(
+            eligible[eid],
+            score=score,
+            sources=sources,
+            missing_modalities=missing,
+            fusion_version=fusion_weights.version,
+        )
+        for eid, score, sources, missing in scored
+    ]
     return JSONResponse(content=results)
 
 
@@ -921,7 +964,7 @@ async def _execute_find_similar_objects(
     """
     # 1. Semantic search enabled?
     config = request.app.frigate_config
-    if not getattr(config.semantic_search, "enabled", False):
+    if not is_semantic_search_enabled(config):
         return {
             "error": "semantic_search_disabled",
             "message": (
@@ -951,15 +994,32 @@ async def _execute_find_similar_objects(
         }
 
     # 3. Parse params.
+    if not is_semantic_search_enabled(config, anchor.camera):
+        return {
+            "error": "semantic_search_disabled",
+            "message": (
+                "Semantic search is disabled for the anchor event's camera scope."
+            ),
+        }
+
+    enabled_allowed_cameras = semantic_search_enabled_cameras(config, allowed_cameras)
     after = parse_iso_to_timestamp(arguments.get("after"))
     before = parse_iso_to_timestamp(arguments.get("before"))
 
     cameras = arguments.get("cameras")
     if cameras:
-        # Respect RBAC: intersect with the user's allowed cameras.
-        cameras = [c for c in cameras if c in allowed_cameras]
+        # Respect RBAC and effective semantic search scope.
+        cameras = [c for c in cameras if c in enabled_allowed_cameras]
     else:
-        cameras = list(allowed_cameras) if allowed_cameras else None
+        cameras = list(enabled_allowed_cameras) if allowed_cameras else None
+
+    if cameras == []:
+        return {
+            "anchor": hydrate_event(anchor),
+            "results": [],
+            "similarity_mode": arguments.get("similarity_mode", "fused"),
+            "candidate_truncated": False,
+        }
 
     labels = arguments.get("labels") or [anchor.label]
     sub_labels = arguments.get("sub_labels")
@@ -977,6 +1037,13 @@ async def _execute_find_similar_objects(
     min_score = arguments.get("min_score")
     limit = int(arguments.get("limit", 10))
     limit = max(1, min(limit, 50))
+    candidate_limit = semantic_search_candidate_limit(config)
+    fusion_weights = fusion_weights_from_config(config)
+    requested_modalities = {
+        "visual": ["thumbnail"],
+        "semantic": ["description"],
+        "fused": ["thumbnail", "description"],
+    }[similarity_mode]
 
     # 4. Run similarity searches. We deliberately do NOT pass event_ids into
     # the vec queries — the IN filter on sqlite-vec is broken in the installed
@@ -988,7 +1055,11 @@ async def _execute_find_similar_objects(
 
     try:
         if similarity_mode in ("visual", "fused"):
-            rows = await asyncio.to_thread(context.search_thumbnail, anchor)
+            rows = await asyncio.to_thread(
+                context.search_thumbnail,
+                anchor,
+                candidate_limit=candidate_limit,
+            )
             visual_distances = {row[0]: row[1] for row in rows}
 
         if similarity_mode in ("semantic", "fused"):
@@ -997,7 +1068,11 @@ async def _execute_find_similar_objects(
                 or anchor.sub_label
                 or anchor.label
             )
-            rows = await asyncio.to_thread(context.search_description, query_text)
+            rows = await asyncio.to_thread(
+                context.search_description,
+                query_text,
+                candidate_limit=candidate_limit,
+            )
             description_distances = {row[0]: row[1] for row in rows}
     except Exception:
         logger.exception("Similarity search failed")
@@ -1008,10 +1083,9 @@ async def _execute_find_similar_objects(
 
     vec_ids = set(visual_distances) | set(description_distances)
     vec_ids.discard(anchor.id)
-    # vec layer returns up to k=100 per modality; flag when we hit that ceiling
-    # so the LLM can mention there may be more matches beyond what we saw.
     candidate_truncated = (
-        len(visual_distances) >= 100 or len(description_distances) >= 100
+        len(visual_distances) >= candidate_limit
+        or len(description_distances) >= candidate_limit
     )
 
     if not vec_ids:
@@ -1042,7 +1116,7 @@ async def _execute_find_similar_objects(
     eligible = {e.id: e for e in Event.select().where(reduce(operator.and_, clauses))}
 
     # 6. Fuse and rank.
-    scored: list[tuple[str, float]] = []
+    scored: list[tuple[str, float, list[str], list[str]]] = []
     for eid in eligible:
         v_score = (
             distance_to_score(visual_distances[eid], context.thumb_stats)
@@ -1054,23 +1128,44 @@ async def _execute_find_similar_objects(
             if eid in description_distances
             else None
         )
-        fused = fuse_scores(v_score, d_score)
+        fused = fuse_scores(v_score, d_score, weights=fusion_weights)
         if fused is None:
             continue
         if min_score is not None and fused < min_score:
             continue
-        scored.append((eid, fused))
+        sources = [
+            modality
+            for modality, available in (
+                ("thumbnail", eid in visual_distances),
+                ("description", eid in description_distances),
+            )
+            if available
+        ]
+        missing = [
+            modality for modality in requested_modalities if modality not in sources
+        ]
+        scored.append((eid, fused, sources, missing))
 
-    scored.sort(key=lambda pair: pair[1], reverse=True)
+    scored.sort(key=lambda item: item[1], reverse=True)
     scored = scored[:limit]
 
-    results = [hydrate_event(eligible[eid], score=score) for eid, score in scored]
+    results = [
+        hydrate_event(
+            eligible[eid],
+            score=score,
+            sources=sources,
+            missing_modalities=missing,
+            fusion_version=fusion_weights.version,
+        )
+        for eid, score, sources, missing in scored
+    ]
 
     return {
         "anchor": hydrate_event(anchor),
         "results": results,
         "similarity_mode": similarity_mode,
         "candidate_truncated": candidate_truncated,
+        "fusion_version": fusion_weights.version,
     }
 
 
@@ -3449,7 +3544,10 @@ async def chat_completion(
     state.conversation_id = conversation_id
 
     config = request.app.frigate_config
-    semantic_search_enabled = bool(getattr(config.semantic_search, "enabled", False))
+    enabled_allowed_cameras = semantic_search_enabled_cameras(config, allowed_cameras)
+    semantic_search_enabled = bool(
+        is_semantic_search_enabled(config) and enabled_allowed_cameras
+    )
     attribute_classifications = get_attribute_classifications(config)
     tools = get_tool_definitions(
         semantic_search_enabled=semantic_search_enabled,

@@ -127,6 +127,30 @@ async function installSelectionMocks(
 ) {
   const page = frigateApp.page;
 
+  await page.addInitScript((startTime) => {
+    if (!window.location.pathname.startsWith("/review")) {
+      return;
+    }
+
+    const state = (window.history.state ?? {}) as {
+      usr?: Record<string, unknown>;
+    };
+    window.history.replaceState(
+      {
+        ...state,
+        usr: {
+          ...(state.usr ?? {}),
+          recording: {
+            camera: "front_door",
+            startTime,
+            selectTarget: true,
+          },
+        },
+      },
+      "",
+    );
+  }, REVIEW_START);
+
   await page.addInitScript(() => {
     const proto = HTMLVideoElement.prototype;
 
@@ -248,29 +272,7 @@ async function installSelectionMocks(
 }
 
 async function armSelection(page: Page) {
-  await expect
-    .poll(
-      () =>
-        page.evaluate(() => {
-          const state = window.history.state as {
-            usr?: {
-              recording?: { selectTarget?: boolean };
-            };
-          } | null;
-
-          if (!state?.usr?.recording) {
-            return false;
-          }
-
-          state.usr.recording.selectTarget = true;
-          window.history.replaceState(state, "", window.location.href);
-          window.dispatchEvent(new PopStateEvent("popstate", { state }));
-          return true;
-        }),
-      { timeout: 20_000 },
-    )
-    .toBe(true);
-
+  // The recording opens with selectTarget from the initial history state.
   await expect(page.getByTestId("target-selection-layer")).toBeVisible({
     timeout: 20_000,
   });
@@ -284,8 +286,6 @@ async function openSelection(
   frigateApp: FrigateApp,
   options: SelectionOptions = {},
 ) {
-  await installSelectionMocks(frigateApp, options);
-
   const page = frigateApp.page;
   const candidateRequest = page.waitForRequest((request) =>
     request.url().includes("/target_candidates"),
@@ -296,6 +296,8 @@ async function openSelection(
           request.url().includes("/snapshot.jpg"),
         )
       : null;
+
+  await installSelectionMocks(frigateApp, options);
 
   await armSelection(page);
 

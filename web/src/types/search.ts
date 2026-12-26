@@ -44,6 +44,10 @@ export type SearchResult = {
   zones: string[];
   search_source: SearchSource;
   search_distance: number;
+  search_score?: number;
+  search_sources?: SearchSource[];
+  search_missing_modalities?: string[];
+  search_fusion_version?: string;
   top_score: number; // for old events
   data: {
     top_score: number;
@@ -108,6 +112,7 @@ export type SearchQueryParams = {
   offset?: number;
   in_progress?: number;
   include_thumbnails?: number;
+  fields?: string;
   query?: string;
   page?: number;
   time_range?: string;

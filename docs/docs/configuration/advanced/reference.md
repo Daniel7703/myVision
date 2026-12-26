@@ -13,6 +13,8 @@ It is not recommended to copy this full configuration file. Only specify values 
 
 Sections marked `# NOTE: Can be overridden at the camera level` can be set globally and then adjusted per camera. See [Global and Camera-Level Configuration](../config_overrides.md) for how that works.
 
+For scale and multi-site deployments, including `deployment`, `sites`, `edge_nodes`, retention policies, capacity budgets, and the three-level semantic search switches, see [Scale Deployment Configuration](../scale.md) for the complete field reference, inheritance rules, migration commands, and deployment examples.
+
 ```yaml
 mqtt:
   # Optional: Enable mqtt server (default: shown below)
@@ -60,6 +62,128 @@ mqtt:
 database:
   # The path to store the SQLite DB (default: shown below)
   path: /config/myVision.db
+
+# Optional: Deployment topology and runtime entrypoint configuration
+# NOTE: Existing single-node configurations use all-in-one mode and need no new fields.
+# See https://docs.frigate.video/configuration/scale for complete scale field documentation.
+deployment:
+  # Optional: Deployment mode (default: shown below)
+  # Options are "all-in-one", "control-plane", and "edge-agent"
+  mode: "all-in-one"
+  # Optional: Edge node identifier when running as an edge agent (default: null)
+  node_id: null
+  # Optional: Control-plane endpoint used by an edge agent (default: null)
+  # Accepts ws, wss, http, or https. HTTP and HTTPS are normalized to ws and wss.
+  control_plane_url: null
+  # Optional: Media access mode and adapter settings for cluster playback
+  media_access:
+    # Optional: Media delivery mode (default: shown below)
+    # Options are "direct-signed" and "tunnel-gateway"
+    mode: "direct-signed"
+    # Optional: Shared HMAC key for direct media URLs or gateway tokens (default: null)
+    signing_key: null
+    # Optional: Client-facing edge media origin for direct signed URLs (default: null)
+    public_base_url: null
+    # Optional: Controlled media gateway URL, required for tunnel-gateway (default: null)
+    gateway_url: null
+    # Optional: Shared secret for gateway grants, falls back to signing_key (default: null)
+    gateway_token: null
+    # Optional: Maximum playback grant lifetime in seconds (default: shown below)
+    grant_ttl_seconds: 300
+
+# Optional: Named sites for multi-site deployments
+# NOTE: Site policies inherit from global settings and may override retention, capacity, and semantic search.
+sites:
+  # Required: Site identifier
+  site-a:
+    # Optional: Friendly site display name (default: null)
+    name: "Site A"
+    # Optional: Site semantic search switch, unset inherits the global switch (default: null)
+    semantic_search:
+      enabled: null
+    # Optional: Site retention policy override, unset inherits the global policy (default: null)
+    retention_policy:
+      template: "90d"
+      retention_days: null
+      asset_overrides:
+        recordings: null
+        event_clips: null
+        event_metadata: null
+        thumbnails: null
+        semantic_vectors: null
+    # Optional: Site capacity budget override, unset inherits the global budget (default: null)
+    capacity_budget:
+      max_cameras: null
+      max_event_rate: null
+      max_embedding_rate: null
+      max_storage_bytes: null
+      max_accelerator_slots: null
+      reserved_ratio: 0.3
+    # Optional: Site capacity alert thresholds, unset fields inherit global values (default: null)
+    capacity_alert_thresholds:
+      event_rate: null
+      capacity_ratio: null
+      embedding_latency_ms: null
+      retention_warning_days: null
+
+# Optional: Edge node definitions for cluster deployments
+edge_nodes:
+  # Required: Edge node identifier
+  edge-1:
+    # Optional: Site the edge node belongs to, must reference a defined site (default: null)
+    site: "site-a"
+    # Optional: Advertised node capabilities such as gpu or npu (default: empty list)
+    capabilities:
+      - gpu
+    # Optional: Edge node capacity budget override (default: null)
+    capacity_budget:
+      max_cameras: 70
+      max_event_rate: null
+      max_embedding_rate: null
+      max_storage_bytes: null
+      max_accelerator_slots: 4
+      reserved_ratio: 0.3
+
+# Optional: Default retention policy for recordings, clips, metadata, thumbnails, and vectors
+retention_policy:
+  # Optional: Retention template (default: shown below)
+  # Options are "30d", "90d", "180d", and "custom". A custom template requires retention_days.
+  template: "90d"
+  # Optional: Explicit retention days, required for custom and overrides the template (default: null)
+  retention_days: null
+  # Optional: Per-asset-category retention overrides in days (default: null)
+  asset_overrides:
+    recordings: null
+    event_clips: null
+    event_metadata: null
+    thumbnails: null
+    semantic_vectors: null
+
+# Optional: Default capacity budget and headroom for scheduling and admission
+capacity_budget:
+  # Optional: Maximum cameras for this scope, unlimited when unset (default: null)
+  max_cameras: null
+  # Optional: Maximum sustained events per second for this scope (default: null)
+  max_event_rate: null
+  # Optional: Maximum sustained embeddings per second for this scope (default: null)
+  max_embedding_rate: null
+  # Optional: Maximum storage in bytes for this scope (default: null)
+  max_storage_bytes: null
+  # Optional: Maximum concurrent GPU or NPU task slots for this scope (default: null)
+  max_accelerator_slots: null
+  # Optional: Fraction of each capacity dimension reserved as headroom (default: shown below)
+  reserved_ratio: 0.3
+
+# Optional: Global capacity and retention alert thresholds
+capacity_alert_thresholds:
+  # Optional: Sustained events per second threshold (default: null)
+  event_rate: null
+  # Optional: Usage-to-capacity ratio threshold between 0 and 1 (default: null)
+  capacity_ratio: null
+  # Optional: Embedding latency threshold in milliseconds (default: null)
+  embedding_latency_ms: null
+  # Optional: Estimated retention days warning threshold (default: null)
+  retention_warning_days: null
 
 # Optional: TLS configuration
 tls:
@@ -728,8 +852,10 @@ snapshots:
   quality: 60
 
 # Optional: Configuration for semantic search capability
+# NOTE: enabled can be overridden at the site or camera level. The global enabled value is the master switch.
 semantic_search:
-  # Optional: Enable semantic search (default: shown below)
+  # Optional: Enable semantic search globally (default: shown below)
+  # When false, all site and camera switches resolve to false.
   enabled: False
   # Optional: Re-index embeddings database from historical tracked objects (default: shown below)
   reindex: False
@@ -741,6 +867,15 @@ semantic_search:
   # Optional: Target a specific device to run the model (default: shown below)
   # NOTE: See https://onnxruntime.ai/docs/execution-providers/ for more information
   device: None
+  # Optional: Maximum vector candidates retrieved before filtering and pagination (default: shown below)
+  candidate_limit: 500
+  # Optional: Version label stored with shared visual and description fusion weights (default: shown below)
+  fusion_version: "v1"
+  # Optional: Weight for thumbnail similarity in fused semantic results (default: shown below)
+  visual_weight: 0.65
+  # Optional: Weight for description similarity in fused semantic results (default: shown below)
+  # NOTE: visual_weight and description_weight must sum to 1
+  description_weight: 0.35
 
 # Optional: Configuration for face recognition capability
 # NOTE: enabled, min_area can be overridden at the camera level
@@ -1005,6 +1140,30 @@ cameras:
     # Optional: camera type used for some Frigate features (default: shown below)
     # Options are "generic" and "lpr"
     type: "generic"
+    # Optional: Site that owns this camera, must reference a defined site (default: null)
+    # Leave unset for compatibility with existing single-node configurations.
+    site: null
+    # Optional: Camera-level semantic search switch, unset inherits site or global (default: null)
+    semantic_search:
+      enabled: null
+    # Optional: Camera-level retention policy override, unset inherits site or global (default: null)
+    retention_policy:
+      template: "90d"
+      retention_days: null
+      asset_overrides:
+        recordings: null
+        event_clips: null
+        event_metadata: null
+        thumbnails: null
+        semantic_vectors: null
+    # Optional: Camera-level capacity budget override, unset inherits site or global (default: null)
+    capacity_budget:
+      max_cameras: null
+      max_event_rate: null
+      max_embedding_rate: null
+      max_storage_bytes: null
+      max_accelerator_slots: null
+      reserved_ratio: 0.3
     # Required: ffmpeg settings for the camera
     ffmpeg:
       # Required: A list of input streams for the camera. See documentation for more information.

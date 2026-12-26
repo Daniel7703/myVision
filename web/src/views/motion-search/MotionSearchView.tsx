@@ -50,6 +50,7 @@ import { useTimelineZoom } from "@/hooks/use-timeline-zoom";
 import { useTimelineUtils } from "@/hooks/use-timeline-utils";
 import { useCameraPreviews } from "@/hooks/use-camera-previews";
 import { getChunkedTimeDay } from "@/utils/timelineUtil";
+import { RECORDING_LIST_FIELDS } from "@/utils/apiFields";
 
 import {
   MotionData,
@@ -537,7 +538,10 @@ export default function MotionSearchView({
 
   const { data: playbackRecordings } = useSWR<Recording[]>(
     selectedCamera && !isSearchDialogOpen
-      ? [`${selectedCamera}/recordings`, recordingParams]
+      ? [
+          `${selectedCamera}/recordings`,
+          { ...recordingParams, fields: RECORDING_LIST_FIELDS },
+        ]
       : null,
     { revalidateOnFocus: false },
   );

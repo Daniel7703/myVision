@@ -94,6 +94,8 @@ export class ApiMocker {
       overrides?.exports ?? (loadMockJson("exports.json") as unknown[]);
     const cases = overrides?.cases ?? (loadMockJson("cases.json") as unknown[]);
     const reviewSummary = loadMockJson("review-summary.json");
+    const channelKinds = loadMockJson("notification-channel-kinds.json");
+    const channelStatus = loadMockJson("notification-channel-status.json");
 
     // Config endpoint
     await this.page.route("**/api/config", (route) => {
@@ -208,6 +210,16 @@ export class ApiMocker {
     // Config set (mutation)
     await this.page.route("**/api/config/set", (route) =>
       route.fulfill({ json: { success: true, require_restart: false } }),
+    );
+
+    // Notification channels. The generated config declares no channel
+    // instance, so the status is empty, while the kind declarations come from
+    // the backend registry through generate-mock-data.py.
+    await this.page.route("**/api/notification_channels/kinds", (route) =>
+      route.fulfill({ json: channelKinds }),
+    );
+    await this.page.route("**/api/notification_channels/status", (route) =>
+      route.fulfill({ json: channelStatus }),
     );
 
     // Detection hardware discovery
@@ -380,7 +392,7 @@ export class MediaMocker {
 
   async install() {
     // Camera snapshots
-    await this.page.route("**/api/*/latest.jpg**", (route) =>
+    await this.page.route("**/api/*/latest.{jpg,webp}**", (route) =>
       route.fulfill({
         contentType: "image/png",
         body: PLACEHOLDER_PNG,

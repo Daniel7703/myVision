@@ -56,6 +56,9 @@ export type SingleSectionPageOptions = {
   sectionConfig?: SectionConfig;
   requiresRestart?: boolean;
   showOverrideIndicator?: boolean;
+  /** When false, the section renders no save bar and the page-level save
+   *  entry owns the changes. Defaults to true. */
+  showSaveButton?: boolean;
 };
 
 export type SingleSectionPageProps = SettingsPageProps &
@@ -67,6 +70,7 @@ export function SingleSectionPage({
   sectionConfig,
   requiresRestart,
   showOverrideIndicator = true,
+  showSaveButton = true,
   selectedCamera,
   setUnsavedChanges,
   onSectionStatusChange,
@@ -244,6 +248,7 @@ export function SingleSectionPage({
         showOverrideIndicator={showOverrideIndicator}
         onSave={() => setUnsavedChanges?.(false)}
         showTitle={false}
+        showSaveButton={showSaveButton}
         sectionConfig={resolvedSectionConfig}
         pendingDataBySection={pendingDataBySection}
         onPendingDataChange={onPendingDataChange}

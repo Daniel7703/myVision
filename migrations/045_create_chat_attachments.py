@@ -27,8 +27,7 @@ def migrate(migrator, database, fake=False, **kwargs):
         '"expires_at" DATETIME)'
     )
     migrator.sql(
-        'CREATE INDEX IF NOT EXISTS "chatattachment_user" '
-        'ON "chatattachment" ("user")'
+        'CREATE INDEX IF NOT EXISTS "chatattachment_user" ON "chatattachment" ("user")'
     )
     migrator.sql(
         'CREATE INDEX IF NOT EXISTS "chatattachment_conversation_created" '

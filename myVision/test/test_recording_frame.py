@@ -140,7 +140,9 @@ class TestRecordingFrame(unittest.TestCase):
         self._insert("main", 1000, 1010, "main")
 
         with (
-            patch("myVision.api.media.RECORDING_FRAME_CACHE_MAX_BYTES", len(self.image)),
+            patch(
+                "myVision.api.media.RECORDING_FRAME_CACHE_MAX_BYTES", len(self.image)
+            ),
             patch(
                 "myVision.api.media.get_image_from_recording", return_value=self.image
             ) as extract,

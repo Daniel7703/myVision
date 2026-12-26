@@ -34,6 +34,7 @@ export const settingsViewGroups = [
   {
     label: "cameras",
     views: [
+      "cameraFramePrivacy",
       "cameraDetect",
       "cameraObjects",
       "cameraFlowCounting",
@@ -95,12 +96,12 @@ export const settingsViewGroups = [
     views: ["users", "roles"],
   },
   {
-    label: "notifications",
-    views: ["notifications"],
+    label: "channels",
+    views: ["channels"],
   },
   {
-    label: "notificationChannels",
-    views: ["notificationChannels"],
+    label: "notifications",
+    views: ["notifications"],
   },
   {
     label: "frigateplus",

@@ -37,6 +37,7 @@ import {
 import get from "lodash/get";
 import { AddPropertyButton, AdvancedCollapsible } from "../components";
 import { AdditionalPropertyRowContext } from "./additionalPropertyRowContext";
+import { ChannelInstanceHeaderContext } from "./ChannelInstanceHeaderContext";
 
 /** Shape of the props that RJSF injects into each property element. */
 interface RjsfElementProps {
@@ -367,6 +368,21 @@ export function ObjectFieldTemplate(props: ObjectFieldTemplateProps) {
     ? getLocaleDocUrl(fieldDocsPath)
     : undefined;
 
+  const channelKindProp = channelInstanceName
+    ? visibleProps.find((prop) => prop.name === "kind")
+    : undefined;
+  const channelKindContent = channelKindProp ? (
+    <ChannelInstanceHeaderContext.Provider value={true}>
+      {channelKindProp.content}
+    </ChannelInstanceHeaderContext.Provider>
+  ) : null;
+  const bodyRegularProps = channelKindProp
+    ? regularProps.filter((prop) => prop !== channelKindProp)
+    : regularProps;
+  const bodyAdvancedProps = channelKindProp
+    ? advancedProps.filter((prop) => prop !== channelKindProp)
+    : advancedProps;
+
   const renderGroupedFields = (items: (typeof properties)[number][]) => {
     if (!items.length) {
       return null;
@@ -510,17 +526,20 @@ export function ObjectFieldTemplate(props: ObjectFieldTemplateProps) {
   }
 
   // Label/description/docs header shared by the collapsible and static layouts.
-  const cardHeaderContent = (
-    <div className="min-w-0 pr-3">
-      <CardTitle
-        className={cn(
-          "flex items-center text-sm",
-          hasModifiedDescendants && "text-unsaved",
-        )}
-      >
-        {inferredLabel}
-        {objectRequiresRestart && <RestartRequiredIndicator className="ml-2" />}
-      </CardTitle>
+  const cardHeaderTitle = (
+    <CardTitle
+      className={cn(
+        "flex items-center text-sm",
+        hasModifiedDescendants && "text-unsaved",
+      )}
+    >
+      {inferredLabel}
+      {objectRequiresRestart && <RestartRequiredIndicator className="ml-2" />}
+    </CardTitle>
+  );
+
+  const cardHeaderMeta = (
+    <>
       {inferredDescription && (
         <p className="mt-1 text-xs text-muted-foreground">
           {inferredDescription}
@@ -540,7 +559,18 @@ export function ObjectFieldTemplate(props: ObjectFieldTemplateProps) {
           </Link>
         </div>
       )}
-    </div>
+    </>
+  );
+
+  const cardHeaderText = (
+    <>
+      {cardHeaderTitle}
+      {cardHeaderMeta}
+    </>
+  );
+
+  const cardHeaderContent = (
+    <div className="min-w-0 pr-3">{cardHeaderText}</div>
   );
 
   // Body shared by the collapsible and static layouts.
@@ -548,7 +578,7 @@ export function ObjectFieldTemplate(props: ObjectFieldTemplateProps) {
     children
   ) : (
     <>
-      {renderGroupedFields(regularProps)}
+      {renderGroupedFields(bodyRegularProps)}
       <AddPropertyButton
         onAddProperty={onAddProperty}
         schema={schema}
@@ -559,11 +589,11 @@ export function ObjectFieldTemplate(props: ObjectFieldTemplateProps) {
       />
 
       <AdvancedCollapsible
-        count={advancedProps.length}
+        count={bodyAdvancedProps.length}
         open={showAdvanced}
         onOpenChange={setShowAdvanced}
       >
-        {renderGroupedFields(advancedProps)}
+        {renderGroupedFields(bodyAdvancedProps)}
       </AdvancedCollapsible>
     </>
   );
@@ -572,8 +602,60 @@ export function ObjectFieldTemplate(props: ObjectFieldTemplateProps) {
   if (disableCollapsible) {
     return (
       <Card className="w-full">
-        <CardHeader className="p-4">{cardHeaderContent}</CardHeader>
+        <CardHeader className="p-4">
+          {channelKindContent ? (
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">{cardHeaderTitle}</div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {channelKindContent}
+                </div>
+              </div>
+              {cardHeaderMeta}
+            </div>
+          ) : (
+            cardHeaderContent
+          )}
+        </CardHeader>
         <CardContent className="space-y-6 p-4 pt-0">{cardBody}</CardContent>
+      </Card>
+    );
+  }
+
+  // Channel instance cards show the kind select in the header, aligned with the
+  // instance name, instead of as a field row inside the card body.
+  if (channelKindContent) {
+    return (
+      <Card className="w-full">
+        <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+          <CardHeader className="p-4">
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <CollapsibleTrigger asChild>
+                  <div className="flex min-w-0 flex-1 cursor-pointer items-center">
+                    {cardHeaderTitle}
+                  </div>
+                </CollapsibleTrigger>
+                <div className="flex shrink-0 items-center gap-2">
+                  {channelKindContent}
+                  <CollapsibleTrigger asChild>
+                    <div className="flex h-8 w-8 cursor-pointer items-center justify-center">
+                      {isOpen ? (
+                        <LuChevronDown className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <LuChevronRight className="h-4 w-4 shrink-0" />
+                      )}
+                    </div>
+                  </CollapsibleTrigger>
+                </div>
+              </div>
+              {cardHeaderMeta}
+            </div>
+          </CardHeader>
+          <CollapsibleContent>
+            <CardContent className="space-y-6 p-4 pt-0">{cardBody}</CardContent>
+          </CollapsibleContent>
+        </Collapsible>
       </Card>
     );
   }

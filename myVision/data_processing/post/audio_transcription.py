@@ -21,6 +21,7 @@ from myVision.const import (
 from myVision.data_processing.types import PostProcessDataEnum
 from myVision.embeddings.embeddings import Embeddings
 from myVision.genai.manager import GenAIClientManager
+from myVision.scale.config_policy import is_semantic_search_enabled
 from myVision.types import TrackedObjectUpdateTypesEnum
 from myVision.util.audio import (
     clean_transcript,
@@ -153,8 +154,8 @@ class AudioTranscriptionPostProcessor(PostProcessorApi):
                 },
             )
 
-            # Embed the description if semantic search is enabled
-            if self.config.semantic_search.enabled:
+            # Embed the description if semantic search is enabled for this camera
+            if is_semantic_search_enabled(self.config, camera_name):
                 self.embeddings.embed_description(event_id, transcription)
 
         except DoesNotExist:

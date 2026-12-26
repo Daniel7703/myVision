@@ -187,7 +187,7 @@ test.describe("browser camera publisher @medium @mobile", () => {
 
     await expect(
       dialog.getByText(
-        "Camera permission was denied. Allow camera access for this site and try again.",
+        "Camera permission was denied. Allow camera access in the browser and try again.",
       ),
     ).toBeVisible();
   });
@@ -200,7 +200,7 @@ test.describe("browser camera publisher @medium @mobile", () => {
 
     await expect(
       dialog.getByText(
-        "This browser cannot publish H.264 video. Use a browser with H.264 WebRTC support.",
+        "This browser cannot provide an H.264 stream. Use a browser with H.264 support.",
       ),
     ).toBeVisible();
   });
@@ -213,7 +213,7 @@ test.describe("browser camera publisher @medium @mobile", () => {
 
     await expect(
       dialog.getByText(
-        "Publishing stops working while this tab is hidden. Keep it in the foreground.",
+        "Keep this tab in the foreground while publishing. The stream stops when the tab is hidden.",
       ),
     ).toBeVisible();
   });

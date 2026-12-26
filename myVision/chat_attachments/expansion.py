@@ -3,16 +3,14 @@
 import base64
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from myVision.chat_attachments.media import (
     DEFAULT_VIDEO_FRAMES_PER_MINUTE,
     MAX_VIDEO_FRAMES,
 )
-from myVision.chat_attachments.registry import (
-    AttachmentStorageError,
-    attachment_content_path,
-)
+from myVision.chat_attachments.registry import attachment_content_path
+from myVision.chat_attachments.store import AttachmentStorageError
 from myVision.models import ChatAttachment
 
 ATTACHMENT_PART_TYPE = "attachment"
@@ -47,10 +45,8 @@ def model_supports_vision(client: Any, model: str | None = None) -> bool:
 
     if isinstance(capabilities, dict) and selected_model:
         entry = capabilities.get(selected_model)
-        if isinstance(entry, dict) and isinstance(
-            entry.get("supports_vision"), bool
-        ):
-            return entry["supports_vision"]
+        if isinstance(entry, dict) and isinstance(entry.get("supports_vision"), bool):
+            return cast(bool, entry["supports_vision"])
 
     if model and configured_model and model != configured_model:
         return True
@@ -140,8 +136,7 @@ def expand_attachments_for_model(
         parts: list[Any] = []
         for part in content:
             if not (
-                isinstance(part, dict)
-                and part.get("type") == ATTACHMENT_PART_TYPE
+                isinstance(part, dict) and part.get("type") == ATTACHMENT_PART_TYPE
             ):
                 parts.append(part)
                 continue
@@ -160,9 +155,7 @@ def expand_attachments_for_model(
                 url = _image_data_url(attachment, root=root)
                 parts.append({"type": "image_url", "image_url": {"url": url}})
             elif attachment.kind == "video":
-                parts.append(
-                    {"type": "text", "text": _video_metadata_text(attachment)}
-                )
+                parts.append({"type": "text", "text": _video_metadata_text(attachment)})
             else:
                 raise AttachmentExpansionError("Unsupported attachment kind.")
 

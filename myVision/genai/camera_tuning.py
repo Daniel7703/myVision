@@ -14,7 +14,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -129,7 +129,7 @@ def _is_number(value: Any) -> bool:
 def _validate_area(value: Any, path: str) -> int | float:
     if _is_int(value):
         if 0 <= value <= _AREA_MAX_PIXELS:
-            return value
+            return cast(int, value)
         raise CameraTuningError(
             f"{path} must be between 0 and {_AREA_MAX_PIXELS} pixels"
         )
@@ -284,7 +284,7 @@ def read_camera_tunables(
 
     sections: dict[str, dict[str, Any]] = {}
 
-    def add(path: str, spec: TunableField | ObjectTunableField, bucket: dict):
+    def add(path: str, spec: TunableField | ObjectTunableField, bucket: dict) -> None:
         value = _get_value(camera_config, path)
         entry: dict[str, Any] = {"value": value}
         if spec.minimum is not None:
@@ -313,9 +313,9 @@ def read_camera_tunables(
         if isinstance(filters, dict):
             for label in sorted(filters):
                 label_bucket: dict[str, Any] = {}
-                for spec in _OBJECT_FIELDS:
-                    path = spec.path_template.format(label=label)
-                    add(path, spec, label_bucket)
+                for object_spec in _OBJECT_FIELDS:
+                    path = object_spec.path_template.format(label=label)
+                    add(path, object_spec, label_bucket)
                 objects_bucket[label] = label_bucket
         sections["objects"] = objects_bucket
 

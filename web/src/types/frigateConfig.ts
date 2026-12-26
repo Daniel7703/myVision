@@ -574,6 +574,10 @@ export interface FrigateConfig {
     path: string;
   };
 
+  deployment?: {
+    mode?: string;
+  };
+
   detect: {
     annotation_offset: number;
     enabled: boolean;
@@ -733,11 +737,15 @@ export interface FrigateConfig {
   };
 
   semantic_search: {
+    candidate_limit: number;
     enabled: boolean;
     device?: string | null;
     reindex: boolean;
     model: SearchModel;
     model_size: SearchModelSize;
+    fusion_version: string;
+    visual_weight: number;
+    description_weight: number;
   };
 
   snapshots: {

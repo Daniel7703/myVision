@@ -4,6 +4,7 @@ import threading
 import time
 from abc import ABC, abstractmethod
 from collections import deque
+from collections.abc import Mapping
 from multiprocessing import Event, Queue, Value
 from multiprocessing.synchronize import Event as MpEvent
 from typing import Any
@@ -47,12 +48,14 @@ class BaseLocalDetector(ObjectDetector):
     def __init__(
         self,
         detector_config: BaseDetectorConfig | None = None,
-        labels: str | None = None,
+        labels: str | Mapping[int, str] | None = None,
         stop_event: MpEvent | None = None,
     ) -> None:
         self.fps = EventsPerSecond()
         if labels is None:
             self.labels: dict[int, str] = {}
+        elif isinstance(labels, Mapping):
+            self.labels = {int(key): str(value) for key, value in labels.items()}
         else:
             self.labels = load_labels(labels)
 

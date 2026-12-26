@@ -9,6 +9,14 @@ import NavPath from "@site/src/components/NavPath";
 
 Frigate can be configured through the **Settings UI** or by editing the YAML configuration file directly. The Settings UI is the recommended approach. It provides validation and a guided experience for all configuration options.
 
+## Scale and multi-site deployments
+
+Large camera counts and multi-site deployments can use the optional scale topology fields without changing existing single-node configurations. `deployment.mode` selects `all-in-one`, `control-plane`, or `edge-agent`, and `sites`, `edge_nodes`, retention policies, capacity budgets, and semantic search switches can be configured globally, per site, and per camera.
+
+- See [Scale Deployment Configuration](./scale.md) for the complete field reference, defaults, inheritance rules, and API examples.
+- See the [Scale Deployment Guide](../guides/scale_deployment.md) for deployment steps, Compose assets, network requirements, capacity planning, and migration commands.
+- See the [Scale Operations Runbook](../development/scale-operations-runbook.md) for feature switches, rollback, backup recovery, and legacy data compatibility.
+
 ## Using the Settings UI
 
 The Settings UI groups every configuration option into sections that are listed in the left-hand menu. Each section presents a guided form with validation, so you don't need to remember the structure of the YAML or look up option names by hand.

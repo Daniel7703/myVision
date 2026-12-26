@@ -454,7 +454,9 @@ class TestHttpDetectionDatasets(BaseTestHttp):
                 data=_png_bytes(), stream_type="sub", frame_time=10.0
             )
 
-            with patch("myVision.api.media.get_recording_frame", return_value=sub_frame):
+            with patch(
+                "myVision.api.media.get_recording_frame", return_value=sub_frame
+            ):
                 refused = client.post(
                     f"/detection-datasets/{dataset_id}/images/paused-frame",
                     json={"camera": "front_door", "frame_time": 10.0},

@@ -1612,7 +1612,6 @@ class TestHarnessAdapter(HarnessTestCase):
         # can be reached again.
         self.assertEqual(self._approval().status, "pending")
 
-
     def test_multimodal_user_content_is_preserved(self) -> None:
         content = [
             {"type": "text", "text": "what is this?"},

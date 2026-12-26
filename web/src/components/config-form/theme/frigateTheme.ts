@@ -62,6 +62,9 @@ import { KnownPlatesField } from "./fields/KnownPlatesField";
 import { LiveStreamsField } from "./fields/LiveStreamsField";
 import { LiveTranscodeField } from "./fields/LiveTranscodeField";
 import { FlowLinesField } from "./fields/FlowLinesField";
+import { FramePrivacyKindField } from "./fields/FramePrivacyKindField";
+import { NotificationChannelCredentialsField } from "./fields/NotificationChannelCredentialsField";
+import { NotificationChannelKindField } from "./fields/NotificationChannelKindField";
 
 export interface FrigateTheme {
   widgets: RegistryWidgetsType;
@@ -131,5 +134,8 @@ export const frigateTheme: FrigateTheme = {
     LiveStreamsField: LiveStreamsField,
     LiveTranscodeField: LiveTranscodeField,
     FlowLinesField: FlowLinesField,
+    FramePrivacyKindField: FramePrivacyKindField,
+    NotificationChannelKindField: NotificationChannelKindField,
+    NotificationChannelCredentialsField: NotificationChannelCredentialsField,
   },
 };

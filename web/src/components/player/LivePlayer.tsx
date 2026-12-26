@@ -137,11 +137,19 @@ export default function LivePlayer({
     offline,
   } = useCameraActivity(cameraConfig);
 
+  const [stillUnavailable, setStillUnavailable] = useState(false);
+
   const cameraActive = useMemo(
     () =>
       !showStillWithoutActivity ||
-      (windowVisible && (activeMotion || activeTracking)),
-    [activeMotion, activeTracking, showStillWithoutActivity, windowVisible],
+      (windowVisible && (stillUnavailable || activeMotion || activeTracking)),
+    [
+      activeMotion,
+      activeTracking,
+      showStillWithoutActivity,
+      stillUnavailable,
+      windowVisible,
+    ],
   );
 
   // camera live state
@@ -276,6 +284,18 @@ export default function LivePlayer({
       setLiveReady(false);
     }
   }, [showStillWithoutActivity, autoLive]);
+
+  const handleStillLoad = useCallback(() => {
+    setStillUnavailable(false);
+  }, []);
+
+  const handleStillError = useCallback(() => {
+    setStillUnavailable(true);
+  }, []);
+
+  useEffect(() => {
+    setStillUnavailable(false);
+  }, [cameraConfig.name, showStillWithoutActivity]);
 
   const playerIsPlaying = useCallback(() => {
     setLiveReady(true);
@@ -521,6 +541,8 @@ export default function LivePlayer({
           showFps={false}
           reloadInterval={stillReloadInterval}
           periodicCache
+          onImageLoad={handleStillLoad}
+          onImageError={handleStillError}
         />
       </div>
 

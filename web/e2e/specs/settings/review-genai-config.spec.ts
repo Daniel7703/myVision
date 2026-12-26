@@ -61,7 +61,32 @@ async function openGenaiSection(page: Page) {
 
   const heading = page.getByText(/GenAI config|生成式 AI 配置/).first();
   await heading.click();
-  await expect(page.locator("#root_genai_preferred_language")).toBeVisible();
+  const preferred = page.locator("#root_genai_preferred_language");
+  await expect(preferred).toBeVisible();
+  // Wait for the nested card to finish expanding so later clicks do not race
+  // the height animation and end up with the select popper offscreen.
+  await preferred.evaluate(async (el) => {
+    const card = el.closest('[data-state="open"]');
+    if (!card) return;
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const running = card
+        .getAnimations({ subtree: true })
+        .filter((animation) => animation.playState === "running");
+      if (running.length === 0) {
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        const stillRunning = card
+          .getAnimations({ subtree: true })
+          .some((animation) => animation.playState === "running");
+        if (!stillRunning) return;
+        continue;
+      }
+      // A re-render can cancel an animation before it finishes. Wait for the
+      // next layout frame and re-check instead of rejecting on AbortError.
+      await Promise.allSettled(running.map((animation) => animation.finished));
+    }
+  });
 }
 
 test.describe("review GenAI config labels @medium", () => {

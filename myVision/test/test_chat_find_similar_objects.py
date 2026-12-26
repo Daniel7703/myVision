@@ -220,6 +220,49 @@ class TestExecuteFindSimilarObjects(unittest.TestCase):
         self.assertIn("score", result["results"][0])
         self.assertEqual(result["similarity_mode"], "fused")
 
+    def test_fused_uses_configured_weights_and_reports_missing_modalities(self):
+        embeddings = MagicMock()
+        embeddings.search_thumbnail.return_value = [
+            ("cand_a", 0.30),
+            ("cand_b", 0.40),
+        ]
+        embeddings.search_description.return_value = [
+            ("cand_b", 0.10),
+        ]
+        embeddings.thumb_stats = ZScoreNormalization()
+        embeddings.thumb_stats._update([0.1, 0.2, 0.3, 0.4, 0.5])
+        embeddings.desc_stats = ZScoreNormalization()
+        embeddings.desc_stats._update([0.1, 0.2, 0.3, 0.4, 0.5])
+
+        req = self._make_request(embeddings=embeddings)
+        req.app.frigate_config.semantic_search = SimpleNamespace(
+            enabled=True,
+            fusion_version="custom-v2",
+            visual_weight=0.2,
+            description_weight=0.8,
+        )
+        result = _run(
+            _execute_find_similar_objects(
+                req,
+                {"event_id": "anchor"},
+                allowed_cameras=["driveway"],
+            )
+        )
+        self.assertEqual(result["fusion_version"], "custom-v2")
+        by_id = {row["id"]: row for row in result["results"]}
+        self.assertEqual(by_id["cand_a"]["sources"], ["thumbnail"])
+        self.assertEqual(by_id["cand_a"]["missing_modalities"], ["description"])
+        self.assertEqual(by_id["cand_b"]["sources"], ["thumbnail", "description"])
+        self.assertEqual(by_id["cand_b"]["missing_modalities"], [])
+        # cand_a has visual only, which is no longer favored by the configured
+        # weights, while cand_b combines both modalities with description heavy
+        # weights and ranks first.
+        self.assertEqual(result["results"][0]["id"], "cand_b")
+        self.assertAlmostEqual(
+            by_id["cand_a"]["score"],
+            distance_to_score(0.30, embeddings.thumb_stats),
+        )
+
     def test_visual_mode_only_calls_thumbnail(self):
         embeddings = MagicMock()
         embeddings.search_thumbnail.return_value = [("cand_a", 0.1)]

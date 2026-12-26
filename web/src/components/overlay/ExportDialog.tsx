@@ -67,6 +67,7 @@ import { Textarea } from "../ui/textarea";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useDateLocale } from "@/hooks/use-date-locale";
 import { formatUnixTimestampToDateTime } from "@/utils/dateUtil";
+import { EVENT_LIST_FIELDS } from "@/utils/apiFields";
 import { isReplayCamera } from "@/utils/cameraUtil";
 import { isValidIconName } from "@/utils/iconUtil";
 
@@ -591,6 +592,7 @@ export function ExportContent({
             after: Math.round(debouncedRange.after),
             before: Math.round(debouncedRange.before),
             limit: 500,
+            fields: EVENT_LIST_FIELDS,
           },
         ]
       : null,

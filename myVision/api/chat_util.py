@@ -15,15 +15,20 @@ from typing import Any
 
 from myVision.embeddings.util import ZScoreNormalization
 from myVision.models import Event
+from myVision.scale.semantic_scoring import (
+    DEFAULT_DESCRIPTION_WEIGHT,
+    DEFAULT_VISUAL_WEIGHT,
+    FusionWeights,
+)
 
 logger = logging.getLogger(__name__)
 
 
-# Similarity fusion weights for find_similar_objects.
+# Default similarity fusion weights for find_similar_objects. Runtime callers
+# should pass configured FusionWeights so values are not hardcoded per call.
 # Visual dominates because the feature's primary use case is "same specific object."
-# If these change, update the test in test_chat_find_similar_objects.py.
-VISUAL_WEIGHT = 0.65
-DESCRIPTION_WEIGHT = 0.35
+VISUAL_WEIGHT = DEFAULT_VISUAL_WEIGHT
+DESCRIPTION_WEIGHT = DEFAULT_DESCRIPTION_WEIGHT
 
 
 def chunk_content(content: str, chunk_size: int = 80) -> Generator[str, None, None]:
@@ -90,6 +95,7 @@ def distance_to_score(distance: float, stats: ZScoreNormalization) -> float:
 def fuse_scores(
     visual_score: float | None,
     description_score: float | None,
+    weights: FusionWeights | None = None,
 ) -> float | None:
     """Weighted fusion of visual and description similarity scores.
 
@@ -103,7 +109,11 @@ def fuse_scores(
         return description_score
     if description_score is None:
         return visual_score
-    return VISUAL_WEIGHT * visual_score + DESCRIPTION_WEIGHT * description_score
+    active_weights = weights if weights is not None else FusionWeights()
+    return (
+        active_weights.visual_weight * visual_score
+        + active_weights.description_weight * description_score
+    )
 
 
 def parse_iso_to_timestamp(value: str | None) -> float | None:
@@ -123,7 +133,14 @@ def parse_iso_to_timestamp(value: str | None) -> float | None:
         return None
 
 
-def hydrate_event(event: Event, score: float | None = None) -> dict[str, Any]:
+def hydrate_event(
+    event: Event,
+    score: float | None = None,
+    *,
+    sources: list[str] | None = None,
+    missing_modalities: list[str] | None = None,
+    fusion_version: str | None = None,
+) -> dict[str, Any]:
     """Convert an Event row into the dict shape returned by find_similar_objects."""
     data: dict[str, Any] = {
         "id": event.id,
@@ -136,4 +153,10 @@ def hydrate_event(event: Event, score: float | None = None) -> dict[str, Any]:
     }
     if score is not None:
         data["score"] = score
+    if sources is not None:
+        data["sources"] = sources
+    if missing_modalities is not None:
+        data["missing_modalities"] = missing_modalities
+    if fusion_version is not None:
+        data["fusion_version"] = fusion_version
     return data

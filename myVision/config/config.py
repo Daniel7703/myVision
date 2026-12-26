@@ -109,6 +109,14 @@ from .notification_channels import (
 from .phone_camera import PhoneCameraConfig
 from .profile import ProfileDefinitionConfig
 from .proxy import ProxyConfig
+from .scale import (
+    CapacityAlertThresholdsConfig,
+    CapacityBudgetConfig,
+    DeploymentConfig,
+    EdgeNodeConfig,
+    RetentionPolicyConfig,
+    SiteConfig,
+)
 from .telemetry import TelemetryConfig
 from .tls import TlsConfig
 from .ui import UIConfig
@@ -655,7 +663,7 @@ class FrigateConfig(FrigateBaseModel):
     )
     notification_channels: NotificationChannelsConfig = Field(
         default_factory=NotificationChannelsConfig,
-        title="Notification channels",
+        title="Channel instances",
         description="Channel instances that notifications can be routed to, such as Telegram, Discord or a signed webhook, and the default routing rules by event type.",
     )
     frame_privacy: FramePrivacyConfig = Field(
@@ -819,6 +827,37 @@ class FrigateConfig(FrigateBaseModel):
         default_factory=dict,
         title="Camera groups",
         description="Configuration for named camera groups used to organize cameras in the UI.",
+    )
+
+    deployment: DeploymentConfig = Field(
+        default_factory=DeploymentConfig,
+        title="Deployment",
+        description="Deployment mode and edge node connection settings. Defaults to single-node all-in-one mode.",
+    )
+    sites: dict[str, SiteConfig] = Field(
+        default_factory=dict,
+        title="Sites",
+        description="Site topology and policy groups, keyed by site identifier. A site can own multiple cameras and edge nodes.",
+    )
+    edge_nodes: dict[str, EdgeNodeConfig] = Field(
+        default_factory=dict,
+        title="Edge nodes",
+        description="Edge node definitions, keyed by stable node identifier.",
+    )
+    retention_policy: RetentionPolicyConfig = Field(
+        default_factory=RetentionPolicyConfig,
+        title="Retention policy",
+        description="Default retention policy template applied to event assets unless overridden by a site or camera.",
+    )
+    capacity_budget: CapacityBudgetConfig = Field(
+        default_factory=CapacityBudgetConfig,
+        title="Capacity budget",
+        description="Default capacity budget applied unless overridden by a site, edge node, or camera.",
+    )
+    capacity_alert_thresholds: CapacityAlertThresholdsConfig = Field(
+        default_factory=CapacityAlertThresholdsConfig,
+        title="Capacity alert thresholds",
+        description="Default thresholds for queryable capacity and retention alerts; site thresholds override unset fields.",
     )
 
     profiles: dict[str, ProfileDefinitionConfig] = Field(
@@ -1218,6 +1257,13 @@ class FrigateConfig(FrigateBaseModel):
         # set notifications state
         self.notifications.enabled_in_config = self.notifications.enabled
 
+        for node_id, edge_node in self.edge_nodes.items():
+            if edge_node.site is not None and edge_node.site not in self.sites:
+                raise ValueError(
+                    f"Edge node '{node_id}' references site '{edge_node.site}' "
+                    "which is not defined in the sites section"
+                )
+
         default_role = (self.proxy.default_role or "").lower()
         if default_role != "none" and default_role not in {
             r.lower() for r in self.auth.roles
@@ -1381,6 +1427,34 @@ class FrigateConfig(FrigateBaseModel):
             camera_config: CameraConfig = CameraConfig.model_validate(
                 {"name": name, **merged_config}
             )
+
+            if camera_config.site is not None and camera_config.site not in self.sites:
+                raise ValueError(
+                    f"Camera '{name}' references site '{camera_config.site}' "
+                    "which is not defined in the sites section"
+                )
+
+            placement = camera_config.placement
+            if placement is not None:
+                node_fields = (
+                    ("required_node_id", placement.required_node_id),
+                    ("preferred_node_id", placement.preferred_node_id),
+                )
+                for field_name, referenced_node_id in node_fields:
+                    if referenced_node_id is None:
+                        continue
+                    edge_node = self.edge_nodes.get(referenced_node_id)
+                    if edge_node is None:
+                        raise ValueError(
+                            f"Camera '{name}' placement.{field_name} references unknown "
+                            f"edge node '{referenced_node_id}'"
+                        )
+                    if edge_node.site != camera_config.site:
+                        raise ValueError(
+                            f"Camera '{name}' placement.{field_name} references edge "
+                            f"node '{referenced_node_id}' in site '{edge_node.site}', "
+                            f"expected '{camera_config.site}'"
+                        )
 
             try:
                 camera_config._frame_privacy_settings = resolve_frame_privacy(
@@ -1737,12 +1811,17 @@ class FrigateConfig(FrigateBaseModel):
                     f"Role '{role}' references non-existent cameras: {invalid_cameras}. "
                 )
 
-        # validate notification channels and routes against the kind registry
+        # validate notification channels, routes and camera selections against
+        # the kind registry
         try:
             validate_notification_channels(
                 self.notification_channels,
                 {
                     name: camera.notification_routes
+                    for name, camera in self.cameras.items()
+                },
+                {
+                    name: camera.notifications.channels
                     for name, camera in self.cameras.items()
                 },
             )
@@ -1783,7 +1862,7 @@ class FrigateConfig(FrigateBaseModel):
             if new_config and f.tell() == 0:
                 f.write(DEFAULT_CONFIG)
                 logger.info(
-                    "Created default config file, see the getting started docs for configuration: https://docs.myVision.video/guides/getting_started"
+                    "Created default config file, see the getting started docs for configuration: https://docs.frigate.video/guides/getting_started"
                 )
 
             f.seek(0)

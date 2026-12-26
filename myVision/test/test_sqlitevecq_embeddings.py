@@ -12,6 +12,7 @@ import os
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from peewee import OperationalError
 
@@ -23,11 +24,21 @@ VEC_EXTENSION_PATH = "/usr/local/lib/vec0.so"
 class TestDeleteEmbeddings(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp_dir = tempfile.TemporaryDirectory()
-        self.db = SqliteVecQueueDatabase(os.path.join(self.tmp_dir.name, "test.db"))
-        self.db.start()
+        self.db = SqliteVecQueueDatabase(
+            os.path.join(self.tmp_dir.name, "test.db"),
+            load_vec_extension=True,
+            # the writer thread opens its connection as soon as it starts, so
+            # it must not start before the loader below is patched in
+            autostart=False,
+        )
         # the extension is not available to tests, so stand in for a database
-        # that has it loaded and use a plain table for the deletes
-        self.db.load_vec_extension = True
+        # that has it loaded: the loader becomes a no-op, which keeps the flag
+        # set for the connections the writer thread opens later, and a plain
+        # table is used for the deletes
+        loader = patch.object(self.db, "_load_vec_extension", lambda conn: None)
+        loader.start()
+        self.addCleanup(loader.stop)
+        self.db.start()
 
     def tearDown(self) -> None:
         self.db.stop()

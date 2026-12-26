@@ -3,10 +3,13 @@
 import datetime
 import io
 import logging
+import math
 import os
 import threading
 import time
-from typing import Any
+from collections.abc import Sequence
+from concurrent.futures import Future
+from typing import Any, cast
 
 import numpy as np
 from peewee import DatabaseError, DoesNotExist, IntegrityError
@@ -25,6 +28,11 @@ from myVision.const import (
 from myVision.data_processing.types import DataProcessorMetrics
 from myVision.db.sqlitevecq import SqliteVecQueueDatabase
 from myVision.models import Event, Trigger
+from myVision.scale.embedding_pool import (
+    EmbeddingLane,
+    EmbeddingTask,
+    EmbeddingWorkerPool,
+)
 from myVision.types import ModelStatusTypesEnum
 from myVision.util.builtin import EventsPerSecond, InferenceSpeed, serialize
 from myVision.util.file import get_event_thumbnail_bytes
@@ -155,6 +163,86 @@ class Embeddings:
                 or ("GPU" if config.semantic_search.model_size == "large" else "CPU"),
             )
 
+        self._init_embedding_pool()
+
+    def _init_embedding_pool(self) -> None:
+        """Create the embedding worker pool after model callables are ready."""
+        rate = getattr(
+            getattr(self.config, "capacity_budget", None), "max_embedding_rate", None
+        )
+        max_background_rate = None
+        if (
+            isinstance(rate, (int, float))
+            and not isinstance(rate, bool)
+            and math.isfinite(rate)
+            and rate > 0
+        ):
+            max_background_rate = float(rate)
+
+        self.embedding_pool = EmbeddingWorkerPool(
+            self._run_embedding_batch,
+            background_workers=2,
+            interactive_workers=1,
+            max_pending_tasks=256,
+            batch_window=0.005,
+            interactive_batch_window=0.0,
+            max_batch_size=32,
+            max_background_rate=max_background_rate,
+            name="embedding",
+        )
+
+    def _run_embedding_batch(self, tasks: Sequence[EmbeddingTask]) -> list[object]:
+        """Run one homogeneous batch of embedding inference tasks."""
+        if not tasks:
+            return []
+        operation = tasks[0].operation
+        if any(task.operation != operation for task in tasks):
+            raise ValueError("embedding batch must use one operation")
+        if operation == "thumbnail":
+            results = self.vision_embedding([task.payload for task in tasks])
+            if len(results) != len(tasks):
+                raise ValueError("vision embedding returned an unexpected result count")
+            return list(results)
+        if operation in ("description", "search"):
+            return [self.text_embedding([task.payload])[0] for task in tasks]
+        raise ValueError(f"unknown embedding operation {operation!r}")
+
+    def _submit_embedding(
+        self,
+        operation: str,
+        payload: object,
+        *,
+        lane: EmbeddingLane = EmbeddingLane.BACKGROUND,
+        timeout: float | None = None,
+        enqueue_timeout: float | None = None,
+    ) -> Future[object]:
+        task = EmbeddingTask(
+            operation=operation,
+            payload=payload,
+            lane=lane,
+            timeout=timeout,
+        )
+        pool = getattr(self, "embedding_pool", None)
+        if pool is None:
+            future: Future[object] = Future()
+            try:
+                result = self._run_embedding_batch([task])[0]
+            except Exception as err:
+                future.set_exception(err)
+            else:
+                future.set_result(result)
+            return future
+        return pool.submit(task, timeout=enqueue_timeout)
+
+    def shutdown(self, *, wait: bool = True) -> None:
+        """Shut down embedding inference workers."""
+        pool = getattr(self, "embedding_pool", None)
+        if pool is not None:
+            pool.shutdown(wait=wait)
+
+    def close(self) -> None:
+        self.shutdown(wait=True)
+
     def update_stats(self) -> None:
         self.metrics.image_embeddings_eps.value = self.image_eps.eps()
         self.metrics.text_embeddings_eps.value = self.text_eps.eps()
@@ -195,7 +283,13 @@ class Embeddings:
         return models
 
     def embed_thumbnail(
-        self, event_id: str, thumbnail: bytes, upsert: bool = True
+        self,
+        event_id: str,
+        thumbnail: bytes,
+        upsert: bool = True,
+        *,
+        lane: EmbeddingLane = EmbeddingLane.BACKGROUND,
+        timeout: float | None = None,
     ) -> np.ndarray:
         """Embed thumbnail and optionally insert into DB.
 
@@ -204,8 +298,12 @@ class Embeddings:
         @param: upsert If embedding should be upserted into vec DB
         """
         start = datetime.datetime.now().timestamp()
-        # Convert thumbnail bytes to PIL Image
-        embedding = self.vision_embedding([thumbnail])[0]
+        embedding = cast(
+            np.ndarray,
+            self._submit_embedding(
+                "thumbnail", thumbnail, lane=lane, timeout=timeout
+            ).result(),
+        )
 
         if upsert:
             self.db.upsert_embeddings(
@@ -218,6 +316,56 @@ class Embeddings:
         self.image_eps.update()
 
         return embedding
+
+    def submit_embed_thumbnail(
+        self,
+        event_id: str,
+        thumbnail: bytes,
+        upsert: bool = True,
+        *,
+        timeout: float | None = None,
+        enqueue_timeout: float | None = 0.0,
+    ) -> Future[object]:
+        """Submit background thumbnail embedding and return completion future."""
+        start = datetime.datetime.now().timestamp()
+        inner = self._submit_embedding(
+            "thumbnail",
+            thumbnail,
+            lane=EmbeddingLane.BACKGROUND,
+            timeout=timeout,
+            enqueue_timeout=enqueue_timeout,
+        )
+        completion: Future[object] = Future()
+
+        def _complete(done: Future[object]) -> None:
+            if done.cancelled():
+                if not completion.done():
+                    completion.cancel()
+                return
+            try:
+                embedding = done.result()
+                if upsert:
+                    self.db.upsert_embeddings(
+                        "vec_thumbnails",
+                        "thumbnail_embedding",
+                        {event_id: serialize(embedding)},
+                    )
+                self.image_inference_speed.update(
+                    datetime.datetime.now().timestamp() - start
+                )
+                self.image_eps.update()
+            except Exception as err:
+                logger.warning(
+                    "Failed to embed thumbnail for event %s: %s", event_id, err
+                )
+                if not completion.done():
+                    completion.set_exception(err)
+                return
+            if not completion.done():
+                completion.set_result(embedding)
+
+        inner.add_done_callback(_complete)
+        return completion
 
     def batch_embed_thumbnail(
         self, event_thumbs: dict[str, bytes], upsert: bool = True
@@ -247,7 +395,8 @@ class Embeddings:
             )
             return []
 
-        embeddings = self.vision_embedding(valid_thumbs)
+        futures = [self._submit_embedding("thumbnail", thumb) for thumb in valid_thumbs]
+        embeddings = [cast(np.ndarray, future.result()) for future in futures]
 
         if upsert:
             items = {}
@@ -263,10 +412,21 @@ class Embeddings:
         return embeddings
 
     def embed_description(
-        self, event_id: str, description: str, upsert: bool = True
+        self,
+        event_id: str,
+        description: str,
+        upsert: bool = True,
+        *,
+        lane: EmbeddingLane = EmbeddingLane.BACKGROUND,
+        timeout: float | None = None,
     ) -> np.ndarray:
         start = datetime.datetime.now().timestamp()
-        embedding = self.text_embedding([description])[0]
+        embedding = cast(
+            np.ndarray,
+            self._submit_embedding(
+                "description", description, lane=lane, timeout=timeout
+            ).result(),
+        )
 
         if upsert:
             self.db.upsert_embeddings(
@@ -285,10 +445,11 @@ class Embeddings:
     ) -> np.ndarray:
         start = datetime.datetime.now().timestamp()
         # upsert embeddings one by one to avoid token limit
-        embeddings = []
-
-        for desc in event_descriptions.values():
-            embeddings.append(self.text_embedding([desc])[0])
+        futures = [
+            self._submit_embedding("description", desc)
+            for desc in event_descriptions.values()
+        ]
+        embeddings = [cast(np.ndarray, future.result()) for future in futures]
 
         if upsert:
             ids = list(event_descriptions.keys())

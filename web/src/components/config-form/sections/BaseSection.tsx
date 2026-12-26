@@ -30,6 +30,7 @@ import {
   ActivityContextCatalogEntry,
 } from "./section-special-cases";
 import { getSectionValidation } from "../section-validations";
+import { deepNormalizeValue } from "../theme/utils";
 import { useConfigOverride } from "@/hooks/use-config-override";
 import { CameraOverridesBadge } from "./CameraOverridesBadge";
 import { GlobalOverridesBadge } from "./GlobalOverridesBadge";
@@ -65,6 +66,7 @@ import { applySchemaDefaults } from "@/lib/config-schema";
 import { cn, isJsonObject } from "@/lib/utils";
 import {
   ConfigSectionData,
+  FieldOverrideContext,
   HiddenFieldEntry,
   JsonObject,
   JsonValue,
@@ -85,6 +87,7 @@ import {
   sanitizeSectionData as sharedSanitizeSectionData,
   requiresRestartForOverrides as sharedRequiresRestartForOverrides,
 } from "@/utils/configUtil";
+import { buildFramePrivacyWritePlan } from "@/utils/framePrivacy";
 import SaveAllPreviewPopover, {
   type SaveAllPreviewItem,
 } from "@/components/overlay/detail/SaveAllPreviewPopover";
@@ -138,6 +141,17 @@ export interface SectionConfig {
   runtimeFields?: string[];
   /** Hide the Reset to Global / Reset to Default button */
   hideReset?: boolean;
+  /**
+   * Mark fields the camera overrides and allow restoring single fields to the
+   * global default (camera level only)
+   */
+  showFieldOverrides?: boolean;
+
+  /**
+   * Do not send an update topic with the save request. Sections without a
+   * runtime hot update opt out so the running configuration is not replaced.
+   */
+  sendUpdateTopic?: boolean;
 }
 
 export interface BaseSectionProps {
@@ -197,6 +211,9 @@ export interface BaseSectionProps {
   /** When true, render the form fields only; suppress the internal save/undo bar.
    *  The parent owns the save action and reads pending data via `onPendingDataChange`. */
   embedded?: boolean;
+  /** When false, suppress the internal save/undo bar so the parent page can
+   *  own the only save entry. Defaults to true. */
+  showSaveButton?: boolean;
 }
 
 export interface CreateSectionOptions {
@@ -245,6 +262,7 @@ export function ConfigSection({
   isSavingAll = false,
   onSavingChange,
   embedded = false,
+  showSaveButton = true,
 }: ConfigSectionProps) {
   // For replay level, treat as camera-level config access
   const effectiveLevel = level === "replay" ? "camera" : level;
@@ -318,7 +336,7 @@ export function ConfigSection({
   const lastPendingDataKeyRef = useRef<string | null>(null);
 
   // Profile definitions don't hot-reload — only PUT /api/profile/set applies them
-  const updateTopic = profileName
+  const resolvedUpdateTopic = profileName
     ? undefined
     : effectiveLevel === "camera" && cameraName
       ? cameraUpdateTopicMap[sectionPath]
@@ -328,6 +346,10 @@ export function ConfigSection({
           cameraUpdateTopicMap[sectionPath]
         ? `config/cameras/*/${cameraUpdateTopicMap[sectionPath]}`
         : `config/${sectionPath}`;
+
+  // Sections without a runtime hot update opt out of the update topic
+  const updateTopic =
+    sectionConfig.sendUpdateTopic === false ? undefined : resolvedUpdateTopic;
   // Default: show title for camera level (since it might be collapsible), hide for global
   const shouldShowTitle = showTitle ?? effectiveLevel === "camera";
 
@@ -365,7 +387,13 @@ export function ConfigSection({
   );
 
   // Get override status (camera vs global)
-  const { isOverridden, globalValue, cameraValue } = useConfigOverride({
+  const {
+    isOverridden,
+    globalValue,
+    cameraValue,
+    getFieldOverride,
+    resetToGlobal,
+  } = useConfigOverride({
     config,
     cameraName: effectiveLevel === "camera" ? cameraName : undefined,
     sectionPath,
@@ -491,12 +519,20 @@ export function ConfigSection({
     return snapshot;
   }, [formData, pendingData, pendingDataKey]);
 
+  const compareBaseData = useMemo(
+    () => sanitizeSectionData(rawFormData as ConfigSectionData),
+    [rawFormData, sanitizeSectionData],
+  );
+
   const schemaDefaults = useMemo(() => {
     if (!modifiedSchema) {
       return {};
     }
-    return applySchemaDefaults(modifiedSchema, {});
-  }, [modifiedSchema]);
+    // Shape the defaults like the stored section so dictionary entries
+    // (for example genai providers) get the defaults RJSF materializes for
+    // each existing entry.
+    return applySchemaDefaults(modifiedSchema, objectShape(compareBaseData));
+  }, [modifiedSchema, compareBaseData]);
 
   // Get effective defaults, handling special cases where schema defaults
   // don't match semantic intent
@@ -509,11 +545,6 @@ export function ConfigSection({
         schemaDefaults,
       ),
     [level, schemaDefaults, sectionPath, modifiedSchema],
-  );
-
-  const compareBaseData = useMemo(
-    () => sanitizeSectionData(rawFormData as ConfigSectionData),
-    [rawFormData, sanitizeSectionData],
   );
 
   // A section at its schema defaults may be absent from the YAML, and
@@ -733,12 +764,14 @@ export function ConfigSection({
 
   // The catalog can arrive after the user picks a scene. Fill the prompt then,
   // but only while the field is still empty or still holds the value this
-  // effect wrote, so a user edit is never overwritten.
+  // effect wrote, so a user edit is never overwritten. Wait for a pending
+  // edit so loading a saved config with a blank prompt stays clean.
   useEffect(() => {
-    if (sectionPath !== "review" || !activityContextCatalog) return;
+    if (sectionPath !== "review" || !activityContextCatalog || !pendingData) {
+      return;
+    }
 
-    const data = (pendingData ?? formData) as JsonObject | undefined;
-    if (!data) return;
+    const data = pendingData as JsonObject;
 
     const scene = get(data, "genai.activity_context");
     if (typeof scene !== "string" || scene.length === 0) return;
@@ -813,6 +846,60 @@ export function ConfigSection({
 
   const currentFormData = pendingData || formData;
   const effectiveBaselineFormData = baselineSnapshot;
+
+  // Sections that opt in mark fields the camera overrides and let a single
+  // field be restored to the global default. The status follows the value
+  // currently in the form, so a restored field reads as following the global
+  // default before it is saved.
+  const fieldOverride = useMemo<FieldOverrideContext | undefined>(() => {
+    if (
+      !sectionConfig.showFieldOverrides ||
+      effectiveLevel !== "camera" ||
+      profileName ||
+      !currentFormData
+    ) {
+      return undefined;
+    }
+
+    return {
+      getStatus: (fieldPath) => {
+        const globalFieldValue = getFieldOverride(fieldPath).globalValue as
+          JsonValue | undefined;
+        const cameraFieldValue = get(currentFormData, fieldPath) as
+          JsonValue | undefined;
+
+        return {
+          isOverridden: !isEqual(
+            deepNormalizeValue(cameraFieldValue),
+            deepNormalizeValue(globalFieldValue),
+          ),
+          globalValue: globalFieldValue,
+          cameraValue: cameraFieldValue,
+        };
+      },
+      restore: (fieldPath) => {
+        const globalFieldValue = resetToGlobal(fieldPath) as
+          JsonValue | undefined;
+        const next = cloneDeep(currentFormData) as JsonObject;
+
+        if (globalFieldValue === undefined) {
+          unset(next, fieldPath);
+        } else {
+          set(next, fieldPath, cloneDeep(globalFieldValue));
+        }
+
+        handleChange(next);
+      },
+    };
+  }, [
+    sectionConfig.showFieldOverrides,
+    effectiveLevel,
+    profileName,
+    currentFormData,
+    getFieldOverride,
+    resetToGlobal,
+    handleChange,
+  ]);
 
   // Activity context choices also follow unsaved template edits, so a name
   // typed into activity_context_templates is selectable before saving. Built-in
@@ -922,42 +1009,80 @@ export function ConfigSection({
         effectiveLevel === "camera" && cameraName
           ? `cameras.${cameraName}.${effectiveSectionPath}`
           : effectiveSectionPath;
-      const rawData = sanitizeSectionData(rawFormData);
-      const replacePaths = changedOrderedMapPaths(
-        pendingData,
-        rawData,
-        orderedMaps ?? [],
-      ).map((path) => `${basePath}.${path}`);
-      const overrides = buildSectionOverrides(
-        pendingData,
-        rawData,
-        effectiveSchemaDefaults,
-      );
-      const sanitizedOverrides = sanitizeOverridesForSection(
-        sectionPath,
-        effectiveLevel,
-        overrides,
-      );
 
-      if (
-        !sanitizedOverrides ||
-        typeof sanitizedOverrides !== "object" ||
-        Object.keys(sanitizedOverrides).length === 0
-      ) {
+      // frame_privacy is saved as a diff against the global effective value
+      const framePrivacyPlan =
+        sectionPath === "frame_privacy" && !profileName && !skipSave && config
+          ? buildFramePrivacyWritePlan(
+              pendingData,
+              get(config, "frame_privacy"),
+            )
+          : undefined;
+
+      if (framePrivacyPlan?.kind === "delete" && effectiveLevel !== "camera") {
+        // The global section already holds the effective values
         setPendingData(null);
         return;
       }
 
-      // Profile definition edits never require restart
-      const needsRestart =
-        skipSave || profileName
-          ? false
-          : requiresRestartForOverrides(sanitizedOverrides);
+      const rawData = sanitizeSectionData(rawFormData);
+      let replacePaths = changedOrderedMapPaths(
+        pendingData,
+        rawData,
+        orderedMaps ?? [],
+      ).map((path) => `${basePath}.${path}`);
+      let needsRestart: boolean;
+      let configData: Record<string, unknown>;
 
-      const configData = buildConfigDataForPath(basePath, sanitizedOverrides);
+      if (framePrivacyPlan) {
+        // The transform pipeline is built at startup, so every save restarts
+        needsRestart = true;
+
+        if (framePrivacyPlan.kind === "delete") {
+          // Nothing differs from the global defaults: drop the camera section
+          configData = buildConfigDataForPath(basePath, "");
+          replacePaths = [];
+        } else {
+          configData = buildConfigDataForPath(
+            basePath,
+            framePrivacyPlan.fields,
+          );
+          // The camera section is rebuilt from the submitted fields only
+          replacePaths = effectiveLevel === "camera" ? [basePath] : [];
+        }
+      } else {
+        const overrides = buildSectionOverrides(
+          pendingData,
+          rawData,
+          effectiveSchemaDefaults,
+        );
+        const sanitizedOverrides = sanitizeOverridesForSection(
+          sectionPath,
+          effectiveLevel,
+          overrides,
+        );
+
+        if (
+          !sanitizedOverrides ||
+          typeof sanitizedOverrides !== "object" ||
+          Object.keys(sanitizedOverrides).length === 0
+        ) {
+          setPendingData(null);
+          return;
+        }
+
+        // Profile definition edits never require restart
+        needsRestart =
+          skipSave || profileName
+            ? false
+            : requiresRestartForOverrides(sanitizedOverrides);
+
+        configData = buildConfigDataForPath(basePath, sanitizedOverrides);
+      }
+
       const response = await axios.put("config/set", {
         requires_restart: needsRestart ? 1 : 0,
-        update_topic: updateTopic,
+        ...(updateTopic ? { update_topic: updateTopic } : {}),
         config_data: configData,
         ...(replacePaths.length > 0 ? { replace_paths: replacePaths } : {}),
         ...(skipSave ? { skip_save: true } : {}),
@@ -1066,6 +1191,7 @@ export function ConfigSection({
     sanitizeSectionData,
     effectiveSchemaDefaults,
     updateTopic,
+    config,
     setPendingData,
     requiresRestartForOverrides,
     skipSave,
@@ -1331,12 +1457,13 @@ export function ConfigSection({
               restartRequired: sectionConfig.restartRequired,
               requiresRestart,
               isProfile: !!profileName,
+              fieldOverride,
             }}
           />
         </LiveFormDataContext.Provider>
       </FieldMessagesContext.Provider>
 
-      {!embedded && (
+      {showSaveButton && !embedded && (
         <div
           className={cn(
             "w-full border-t border-secondary bg-background pt-0",

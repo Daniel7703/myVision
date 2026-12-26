@@ -240,7 +240,9 @@ class TestBrandCameraConnection(BaseTestHttp):
                 side_effect=self._swap,
             ),
             patch("myVision.api.app.sync_transcode_streams", return_value=True),
-            patch("myVision.brand_camera.config.get_adapter", return_value=self.adapter),
+            patch(
+                "myVision.brand_camera.config.get_adapter", return_value=self.adapter
+            ),
             patch(
                 "myVision.brand_camera.config.restart_go2rtc", side_effect=self._restart
             ),

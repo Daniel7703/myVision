@@ -28,7 +28,12 @@ import {
   type LiveTranscriptionMessage,
   type TranscriptionOrderState,
 } from "@/utils/liveTranscriptionSync";
-import { WsSendContext } from "./wsContext";
+import {
+  buildCameraStatusSubscription,
+  isSubscriptionFrame,
+  nextSubscriptionCursor,
+} from "@/utils/wsSubscriptionProtocol";
+import { WsSendContext, WsSubscriptionContext } from "./wsContext";
 import type { Update, WsSend } from "./wsContext";
 
 export type { Update };
@@ -49,6 +54,7 @@ type Listener = () => void;
 
 const wsState: WsState = {};
 const wsTopicListeners = new Map<string, Set<Listener>>();
+const subscriptionCursors = new Map<string, number>();
 
 // Reset all module-level state. Called on WsProvider unmount to prevent
 // stale data from leaking across mount/unmount cycles (e.g. HMR, logout)
@@ -59,17 +65,19 @@ export function resetWsStore() {
   wsTopicListeners.clear();
   lastCameraActivityPayload = null;
   wsMessageSubscribers.clear();
+  subscriptionCursors.clear();
   wsMessageIdCounter = 0;
+}
+
+export function getSubscriptionCursor(
+  subscriptionId: string,
+): number | undefined {
+  return subscriptionCursors.get(subscriptionId);
 }
 
 // Parse and apply a raw WS message synchronously.
 // Called directly from WsProvider's onmessage handler.
-export function processWsMessage(raw: string) {
-  const data: Update = JSON.parse(raw);
-  if (!data) return;
-
-  const { topic, payload } = data;
-
+function dispatchLegacyMessage(topic: string, payload: unknown) {
   if (topic === "camera_activity") {
     applyCameraActivity(payload as string);
   } else {
@@ -86,6 +94,30 @@ export function processWsMessage(raw: string) {
       }),
     );
   }
+}
+
+export function processWsMessage(raw: string) {
+  const parsed: unknown = JSON.parse(raw);
+  if (!parsed || typeof parsed !== "object") return;
+
+  if (isSubscriptionFrame(parsed)) {
+    const subscriptionId =
+      typeof parsed.subscription_id === "string"
+        ? parsed.subscription_id
+        : null;
+    const cursor = nextSubscriptionCursor(parsed);
+    if (subscriptionId && cursor !== undefined) {
+      subscriptionCursors.set(subscriptionId, cursor);
+    }
+    if (parsed.type === "delta" && typeof parsed.topic === "string") {
+      dispatchLegacyMessage(parsed.topic, parsed.payload);
+    }
+    return;
+  }
+
+  const data = parsed as Partial<Update>;
+  if (typeof data.topic !== "string") return;
+  dispatchLegacyMessage(data.topic, data.payload);
 }
 
 function applyTopicUpdate(topic: string, newVal: unknown) {
@@ -953,4 +985,22 @@ export function useWsMessageSubscribe(callback: (msg: WsFeedMessage) => void) {
       wsMessageSubscribers.delete(handler);
     };
   }, []);
+}
+
+export function useCameraStatusSubscription(cameras: string[]) {
+  const control = useContext(WsSubscriptionContext);
+  const cameraKey = useMemo(
+    () =>
+      [...new Set(cameras.filter((name) => name.trim().length > 0))]
+        .sort()
+        .join("|"),
+    [cameras],
+  );
+
+  useEffect(() => {
+    if (!control || !cameraKey) return;
+    const request = buildCameraStatusSubscription(cameraKey.split("|"));
+    control.subscribe(request);
+    return () => control.unsubscribe(request.subscription_id);
+  }, [cameraKey, control]);
 }

@@ -764,31 +764,60 @@ export function applySchemaDefaults(
     }
   }
 
-  if (!isSchemaObject(properties)) {
-    return result;
+  if (isSchemaObject(properties)) {
+    for (const [key, prop] of Object.entries(
+      properties as Record<string, unknown>,
+    )) {
+      if (!isSchemaObject(prop)) continue;
+
+      const propSchema = prop as Record<string, unknown>;
+
+      if (
+        result[key] === undefined &&
+        propSchema.default !== undefined &&
+        propSchema.default !== null
+      ) {
+        result[key] = propSchema.default;
+      } else if (
+        schemaHasType(propSchema, "object") &&
+        isSchemaObject(propSchema.properties) &&
+        result[key] !== undefined
+      ) {
+        result[key] = applySchemaDefaults(
+          prop as RJSFSchema,
+          result[key] as Record<string, unknown>,
+        );
+      }
+    }
   }
 
-  for (const [key, prop] of Object.entries(
-    properties as Record<string, unknown>,
-  )) {
-    if (!isSchemaObject(prop)) continue;
-
-    const propSchema = prop as Record<string, unknown>;
-
-    if (
-      result[key] === undefined &&
-      propSchema.default !== undefined &&
-      propSchema.default !== null
-    ) {
-      result[key] = propSchema.default;
-    } else if (
-      schemaHasType(propSchema, "object") &&
-      isSchemaObject(propSchema.properties) &&
-      result[key] !== undefined
-    ) {
+  // Dictionary sections (for example genai provider entries) carry their
+  // defaults on each additionalProperties value rather than on the map
+  // itself. RJSF materializes those defaults in the form, so mirror them on
+  // existing entries; otherwise the initial form state looks dirty against
+  // defaults that omit them.
+  const additional = schemaObj.additionalProperties;
+  if (
+    isSchemaObject(additional) &&
+    !Array.isArray(additional) &&
+    (isSchemaObject(additional.properties) ||
+      Array.isArray(additional.anyOf) ||
+      Array.isArray(additional.oneOf))
+  ) {
+    const declaredKeys = isSchemaObject(properties)
+      ? new Set(Object.keys(properties as Record<string, unknown>))
+      : undefined;
+    for (const [key, value] of Object.entries(result)) {
+      if (
+        declaredKeys?.has(key) ||
+        !isSchemaObject(value) ||
+        Array.isArray(value)
+      ) {
+        continue;
+      }
       result[key] = applySchemaDefaults(
-        prop as RJSFSchema,
-        result[key] as Record<string, unknown>,
+        additional as RJSFSchema,
+        value as Record<string, unknown>,
       );
     }
   }

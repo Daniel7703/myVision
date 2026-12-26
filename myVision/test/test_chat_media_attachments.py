@@ -15,7 +15,6 @@ from myVision.chat_attachments import media
 from myVision.chat_attachments.media import (
     DEFAULT_VIDEO_FRAMES_PER_MINUTE,
     IMAGE_MAX_BYTES,
-    MAX_VIDEO_FRAMES,
     MediaProcessingError,
     extract_video_frames,
     extract_video_thumbnail,
@@ -27,7 +26,6 @@ from myVision.chat_attachments.media import (
     validate_video_file,
 )
 from myVision.chat_attachments.store import (
-    attachment_path,
     write_attachment_file,
 )
 
@@ -53,9 +51,7 @@ class ChatMediaTestCase(unittest.TestCase):
         patch("myVision.chat_attachments.store.ATTACHMENT_ROOT", self.root).start()
         self.addCleanup(patch.stopall)
 
-    def write_source(
-        self, attachment_id: str, filename: str, data: bytes
-    ) -> str:
+    def write_source(self, attachment_id: str, filename: str, data: bytes) -> str:
         storage_path, _ = write_attachment_file(attachment_id, filename, data)
         return storage_path
 
